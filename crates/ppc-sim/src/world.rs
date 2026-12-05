@@ -324,6 +324,10 @@ pub struct World {
     /// `START_MODEL`'s session: he drives the model car while his own
     /// waits where he left it ([`ModelCar`]). `None` outside one.
     pub model_car: Option<ModelCar>,
+    /// He fired a gun this step (`GUN_TRIG` reads it). Set by the fire
+    /// key's tick and read by the script's later in the same step, so it is
+    /// neither checkpointed nor hashed.
+    pub(crate) shot: bool,
     pub pickups: Pickups,
     pub cones: Cones,
     pub barricades: Barricades,
@@ -417,6 +421,14 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"DML1");
                         bincode::options().serialize_into(&mut bytes, &vm.damage_latch)?;
                     }
+                    if let Some(red) = &vm.red_arrow {
+                        bytes.extend_from_slice(b"RED1");
+                        bincode::options().serialize_into(&mut bytes, red)?;
+                    }
+                    if !vm.drops.is_empty() {
+                        bytes.extend_from_slice(b"DRP1");
+                        bincode::options().serialize_into(&mut bytes, &vm.drops)?;
+                    }
                 }
                 // Who killed the named dead, after the mission's tails.
                 if !self.peds.killers.is_empty() {
@@ -502,6 +514,14 @@ macro_rules! checkpoint_fields {
                         if let Some(mut latch) = input.strip_prefix(b"DML1") {
                             vm.damage_latch = codec.deserialize_from(&mut latch)?;
                             input = latch;
+                        }
+                        if let Some(mut red) = input.strip_prefix(b"RED1") {
+                            vm.red_arrow = Some(codec.deserialize_from(&mut red)?);
+                            input = red;
+                        }
+                        if let Some(mut drops) = input.strip_prefix(b"DRP1") {
+                            vm.drops = codec.deserialize_from(&mut drops)?;
+                            input = drops;
                         }
                     } else if input.is_empty() {
                         // Older VMs loaded FUTUREPED with an empty handle.
@@ -671,6 +691,7 @@ impl World {
             kf_clock: [-1; 2],
             enter_frozen: false,
             model_car: None,
+            shot: false,
             pickups: Pickups::new(),
             cones,
             barricades,
@@ -1214,6 +1235,7 @@ impl World {
     /// (`gun_step`). On his feet, a punch is thrown or a shot fired, and the
     /// shot frightens the people around (AmiGTA1's main loop).
     fn trigger(&mut self, gun_step: bool) {
+        self.shot = false;
         let can = self.knocked == 0 && matches!(self.doing, Doing::OnFoot | Doing::Drowning(_));
         let p = &self.player;
         let (x, y, layer, angle) = (i64::from(p.x), i64::from(p.y), p.layer, p.angle);
@@ -1234,6 +1256,7 @@ impl World {
             Some(Trigger::Shot(w)) => {
                 let running = p.anim == Anim::Run;
                 if self.weapons.fire(w, x, y, layer, angle, running, None) {
+                    self.shot = true;
                     if let Some(id) = crate::audio::snd::for_weapon(w) {
                         self.emit_sfx(id, x as i32, y as i32, layer);
                     }

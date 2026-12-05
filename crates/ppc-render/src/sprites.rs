@@ -460,10 +460,32 @@ pub fn arrow_sprite(
     pos: [f32; 3],
     angle: i32,
 ) -> Option<SpriteInstance> {
+    arrow_sprite_in(style, atlas, pos, angle, 0)
+}
+
+/// [`arrow_sprite`] dressed in ped remap table `table` (0 for its own
+/// colours): the mission's red arrow is player 2's (`RED_ARROW_TABLE`).
+pub fn arrow_sprite_in(
+    style: &Style,
+    atlas: &SpriteAtlas,
+    pos: [f32; 3],
+    angle: i32,
+    table: u8,
+) -> Option<SpriteInstance> {
     let hires = style.sprite_count(SpriteCategory::Arrow) >= 49;
     let sprite = style.sprite_index(SpriteCategory::Arrow, if hires { 24 } else { 0 })?;
     let turn = -(angle as f32) * std::f32::consts::TAU / 1024.0;
-    own_sprite(style, atlas, sprite, pos, turn)
+    if table == 0 {
+        return own_sprite(style, atlas, sprite, pos, turn);
+    }
+    Some(SpriteInstance {
+        pos: [pos[0], pos[1], pos[2], turn],
+        rect: *atlas.rects.get(sprite)?,
+        palette_flags: [
+            sprite_palette(style, sprite, SpriteColours::Ped { table }),
+            0,
+        ],
+    })
 }
 
 /// Burnt-out wreck sprite index for a vehicle class (`vtype`), from the

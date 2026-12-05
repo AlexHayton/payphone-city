@@ -5939,3 +5939,63 @@ fn enter_in_the_model_car_ends_the_session_with_him_out_of_his_own_car() {
         "the model car stays where it stopped"
     );
 }
+
+#[test]
+fn drop_offs_and_the_red_arrow_survive_a_checkpoint() {
+    // [2]'s bag job's drop-off, put down where he stands, and [1]'s
+    // `8130 RED_ARROW 304`.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        241 (768,640,192) FUTURE 47 0\n304 (1600,640,256) TARGET 0 0\n-1\n\
+        1 DROP_ON 241 0 0 0 0\n2 RED_ARROW 304 0 0 0 0\n\
+        3 GOTO_DROPOFF 241 4 5 56 900\n4 DONOWT 0 0 0 0 0\n5 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let b = CmpBuilder::new(1);
+    let fresh = || world(&b, south(12, 10));
+    let mut w = fresh();
+    w.load_section(section);
+    assert!(w.start_mission());
+    let mut vm = w.mission.take().unwrap();
+    vm.run_frame(&mut w);
+    vm.run_frame(&mut w);
+    assert_eq!(vm.drops.len(), 1);
+    assert_eq!(vm.drops[0].at[..2], [800, 672], "half a block in");
+    assert!(vm.red_arrow.is_some());
+    w.mission = Some(vm);
+    let mut restored = fresh();
+    restored
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    assert_eq!(w.hash(), restored.hash());
+    let vm = restored.mission.as_ref().unwrap();
+    assert_eq!(vm.drops, w.mission.as_ref().unwrap().drops);
+    assert_eq!(vm.red_arrow, w.mission.as_ref().unwrap().red_arrow);
+    // He stands on block (12, 10), the drop-off's: reached on the 8th look.
+    for w in [&mut w, &mut restored] {
+        let mut vm = w.mission.take().unwrap();
+        for _ in 0..8 {
+            vm.run_frame(w);
+        }
+        assert_eq!(vm.running()[0].1, 4);
+        assert_eq!(w.score.score, 900);
+    }
+}
+
+#[test]
+fn kill_car_takes_the_parked_car_out_of_the_world_and_it_counts_as_gone() {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        277 1 (14,10,3) PARKED 1 0\n-1\n\
+        1 KILL_CAR 277 0 0 0 0\n2 IS_GOAL_DEAD 277 3 2 0 25\n3 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let b = CmpBuilder::new(1);
+    let mut w = world(&b, south(12, 10));
+    w.load_section(section);
+    assert!(w.start_mission());
+    let mut vm = w.mission.take().unwrap();
+    let car = vm.cars[0];
+    assert!(w.traffic.find_car(car).is_some());
+    vm.run_frame(&mut w);
+    assert!(w.traffic.find_car(car).is_none());
+    vm.run_frame(&mut w);
+    assert_eq!(vm.running()[0].1, 3);
+    assert_eq!(w.score.score, 25);
+}

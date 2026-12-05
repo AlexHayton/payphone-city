@@ -1,0 +1,76 @@
+# TARGET_SCORE in GTA8.EXE (docs/M6B_PROBES.md, TARGET_SCORE). Liberty City [1]
+# staged as level 1, with a TRIGGER on the player's start block (105,119)
+# whose line waits 100 frames, pays 10,000, waits 200 more and pays 3. Run on:
+#
+#   target_score_low     declaration 555's target cut to 7,001
+#   target_score_stock   the stock 1,000,000 (the control)
+#   target_score_career  the stock declaration; the career's own target
+#                        (PLAYER_A.DAT +0x009, 100,000 as shipped) cut to 5,000
+#   target_score_big     the line pays 1,100,000, past the stock target: the
+#                        script's `8011 SCORE_CHECK 1000000` loop ends the level
+#   target_score_big_nocheck  the same with 8011 blanked
+#
+# If a target is met at 10,000, the processes end and the 3 is never paid;
+# the frames show what the game does then. The dumps hold the score
+# (gta8.py peds) and, searched for 7,001, 1,000,000, 5,000 and 100,000, where
+# the target is kept.
+#
+#     python3 tools/dosprobe/target_score_scenarios.py
+#     for s in low stock career big big_nocheck; do python3 tools/dosprobe/run.py \
+#         --overlay tools/dosprobe/build/overlays/target_score_$s \
+#         --script tools/dosprobe/scripts/target_score.probe \
+#         --out tools/dosprobe/out/target_score_$s --run-name target_score_$s \
+#         --cycles 150000 --fast --png --timeout 600; done
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+11000 shot t011
+11000 memdump d_011 0 a00000
+12000 shot t012
+12000 memdump d_012 0 a00000
+13000 shot t013
+14000 shot t014
+15000 shot t015
+15000 memdump d_015 0 a00000
+16000 shot t016
+17000 shot t017
+18000 shot t018
+18000 memdump d_018 0 a00000
+19000 shot t019
+20000 shot t020
+21000 shot t021
+21000 memdump d_021 0 a00000
+22000 shot t022
+23000 shot t023
+24000 shot t024
+24000 memdump d_024 0 a00000
+25000 shot t025
+26000 shot t026
+27000 shot t027
+27000 memdump d_027 0 a00000
+28000 shot t028
+29000 shot t029
+30000 shot t030
+30000 memdump d_030 0 a00000
+31000 shot t031
+32000 shot t032
+33000 shot t033
+33000 memdump d_033 0 a00000
+34000 shot t034
+35000 shot t035
+36000 shot t036
+36000 memdump d_036 0 a00000
+37000 shot t037
+38000 shot t038
+39000 shot t039
+39000 memdump d_039 0 a00000
+40000 shot t040
+41000 shot t041
+42000 shot t042
+42000 memdump d_042 0 a00000
+43000 shot t043
+44000 shot t044
+45000 shot t045
+45000 memdump d_045 0 a00000
+46000 quit

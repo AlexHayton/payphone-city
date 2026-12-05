@@ -219,6 +219,14 @@ pub fn world_sprites(
             );
             out.extend(scene.phone_sprite(usize::from(p.frame), pos, p.turn));
         }
+        // The drop-offs DROP_ON put down, in the original's pixels (twice
+        // ours).
+        for o in vm.drops.iter().filter(|o| !o.gone) {
+            let [x, y, z] = o.at;
+            let layer = world.map.stand_layer(x >> 6, y >> 6).unwrap_or(z >> 6);
+            let pos = at(i64::from(x) << 15, i64::from(y) << 15, layer, 0);
+            out.extend(scene.drop_sprite(o.object.max(0) as usize, pos, o.turn));
+        }
     }
     for s in &world.pickups.smashes {
         if let Some(frame) = s.frame() {
@@ -345,6 +353,13 @@ pub fn world_sprites(
     {
         let [_, _, z] = world.player_pos();
         out.extend(scene.arrow_sprite([ax >> 1, ay >> 1, z + (1 << 16)], angle));
+    }
+    // The red arrow (RED_ARROW), in player 2's colours.
+    if let Some(arrow) = world.mission.as_ref().and_then(|vm| vm.red_arrow)
+        && let Some((ax, ay, angle)) = arrow.at
+    {
+        let [_, _, z] = world.player_pos();
+        out.extend(scene.red_arrow_sprite([ax >> 1, ay >> 1, z + (1 << 16)], angle));
     }
     push_weapons(scene, world, &mut out);
     out

@@ -1,0 +1,70 @@
+# THROW's timing (docs/M6B_PROBES.md, bag throw): the bag_throw staging
+# (overlay `bag_throw`), or `bag_throw_far`, whose THROW target 200 is a
+# car (FUTURECAR 22) 75 blocks south at (151,120) instead of the boat 7
+# blocks north. Nobody touches a key. Dumps and frames every 250 ms from
+# 20 s to 26 s say on which one the 50,000 lands, and whether a target out
+# of reach delays it.
+#
+#     python3 tools/dosprobe/level_overlay.py --section 2 --player 151,44,3 \
+#         --decl "200=200 (151,120,4) FUTURECAR 22 256" \
+#         --add-decl "9990 (151,44,3) TRIGGER 4190 0" --out tools/dosprobe/build/overlays/bag_throw_far
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/bag_throw_far \
+#         --script tools/dosprobe/scripts/bag_throw_timing.probe --out tools/dosprobe/out/bag_throw_far \
+#         --cycles 150000 --fast --png --timeout 600
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+20000 shot f_20000
+20000 memdump d_20000 0 a00000
+20250 shot f_20250
+20250 memdump d_20250 0 a00000
+20500 shot f_20500
+20500 memdump d_20500 0 a00000
+20750 shot f_20750
+20750 memdump d_20750 0 a00000
+21000 shot f_21000
+21000 memdump d_21000 0 a00000
+21250 shot f_21250
+21250 memdump d_21250 0 a00000
+21500 shot f_21500
+21500 memdump d_21500 0 a00000
+21750 shot f_21750
+21750 memdump d_21750 0 a00000
+22000 shot f_22000
+22000 memdump d_22000 0 a00000
+22250 shot f_22250
+22250 memdump d_22250 0 a00000
+22500 shot f_22500
+22500 memdump d_22500 0 a00000
+22750 shot f_22750
+22750 memdump d_22750 0 a00000
+23000 shot f_23000
+23000 memdump d_23000 0 a00000
+23250 shot f_23250
+23250 memdump d_23250 0 a00000
+23500 shot f_23500
+23500 memdump d_23500 0 a00000
+23750 shot f_23750
+23750 memdump d_23750 0 a00000
+24000 shot f_24000
+24000 memdump d_24000 0 a00000
+24250 shot f_24250
+24250 memdump d_24250 0 a00000
+24500 shot f_24500
+24500 memdump d_24500 0 a00000
+24750 shot f_24750
+24750 memdump d_24750 0 a00000
+25000 shot f_25000
+25000 memdump d_25000 0 a00000
+25250 shot f_25250
+25250 memdump d_25250 0 a00000
+25500 shot f_25500
+25500 memdump d_25500 0 a00000
+25750 shot f_25750
+25750 memdump d_25750 0 a00000
+26000 shot f_26000
+26000 memdump d_26000 0 a00000
+30000 shot f_30000
+30000 memdump d_30000 0 a00000
+31000 quit

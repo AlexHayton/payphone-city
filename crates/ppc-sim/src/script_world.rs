@@ -148,6 +148,12 @@ pub trait ScriptWorld {
     /// A driver of model 47 sets off no `MPHONES` (0xf4075).
     fn trigger_car_model(&self) -> Option<u8>;
 
+    /// Did he fire a gun this game frame? A punch is no shot. `GUN_TRIG`
+    /// fires on it (DOSBox-X, docs/M6B_PROBES.md, GUN_TRIG).
+    fn player_fired(&self) -> bool {
+        false
+    }
+
     /// His ped is in a car (its +0x66 is 7, `IS_PED_IN_CAR`'s test): in the
     /// probe, from when he sat down until he was out of it again, getting
     /// out included. The car's model.
@@ -383,9 +389,13 @@ pub trait ScriptWorld {
     /// before it come back.
     fn stop_endless(&mut self) {}
 
-    /// Has a player reached the level's points target (GTA8.EXE's 0xea550)?
-    /// The target comes from the career data, which the world does not
-    /// read yet (M8), so the default says no.
+    /// Has a player reached the network game's points target (GTA8.EXE's
+    /// 0xea550; the career's multiplayer target, `PLAYER_A.DAT` +0x009)?
+    /// Never in a single-player game: in DOSBox-X neither that target cut to
+    /// 5,000 nor `TARGET_SCORE` cut to 7,001 ended anything, and 3,300,006
+    /// points with the script's own `SCORE_CHECK` blanked ended nothing
+    /// either (docs/M6B_PROBES.md, TARGET_SCORE). Multiplayer is not ported,
+    /// so the default says no.
     fn target_reached(&self) -> bool {
         false
     }
@@ -454,6 +464,10 @@ impl ScriptWorld for World {
             | Doing::Exiting(_) => Some((self.player.x >> 21, self.player.y >> 21)),
             Doing::Drowning(_) => None,
         }
+    }
+
+    fn player_fired(&self) -> bool {
+        self.shot
     }
 
     fn trigger_car_model(&self) -> Option<u8> {

@@ -1,0 +1,147 @@
+# THROW and OBTAIN in GTA8.EXE (docs/M6B_PROBES.md, bag throw). Liberty City
+# [2] staged as level 1 with the player on the Eaglewood bridge at the drop-off
+# (151,44) and a TRIGGER on his block that starts the bag job at 4190
+# (DROP_ON 198, ... GOTO_DROPOFF 198, CAR_ON/DUMMYON boat 200, OBTAIN 199,
+# THROW 199 0 -1 200 50000). He stands still for 60 s; then Fire (lctrl) is
+# tapped, then held, then Enter is tapped. The score (THROW pays 50,000) in
+# each dump says when the throw happened; the frames show the bag and boat.
+#
+# The player stands on the deck, whose lid is at map layer 2 (z 3). The drop
+# object is drawn half a block south-east of the FUTURE's pixels, so the
+# stock (9664,2816) is block (151,44)'s centre, where he stands. Moved to
+# (9696,2848) (bag_throw_moved) it stood half a block off, and GOTO_DROPOFF
+# timed out with him on block centre.
+#
+#     python3 tools/dosprobe/level_overlay.py --section 2 --player 151,44,3 \
+#         --add-decl "9990 (151,44,3) TRIGGER 4190 0" --out tools/dosprobe/build/overlays/bag_throw
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/bag_throw \
+#         --script tools/dosprobe/scripts/bag_throw.probe --out tools/dosprobe/out/bag_throw \
+#         --cycles 150000 --fast --png --timeout 600
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/bag_throw/*.bin
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+15000 shot idle_015
+15000 memdump d_idle_015 0 a00000
+16000 shot idle_016
+17000 shot idle_017
+18000 shot idle_018
+18000 memdump d_idle_018 0 a00000
+19000 shot idle_019
+20000 shot idle_020
+21000 shot idle_021
+21000 memdump d_idle_021 0 a00000
+22000 shot idle_022
+23000 shot idle_023
+24000 shot idle_024
+24000 memdump d_idle_024 0 a00000
+25000 shot idle_025
+26000 shot idle_026
+27000 shot idle_027
+27000 memdump d_idle_027 0 a00000
+28000 shot idle_028
+29000 shot idle_029
+30000 shot idle_030
+30000 memdump d_idle_030 0 a00000
+31000 shot idle_031
+32000 shot idle_032
+33000 shot idle_033
+33000 memdump d_idle_033 0 a00000
+34000 shot idle_034
+35000 shot idle_035
+36000 shot idle_036
+36000 memdump d_idle_036 0 a00000
+37000 shot idle_037
+38000 shot idle_038
+39000 shot idle_039
+39000 memdump d_idle_039 0 a00000
+40000 shot idle_040
+41000 shot idle_041
+42000 shot idle_042
+42000 memdump d_idle_042 0 a00000
+43000 shot idle_043
+44000 shot idle_044
+45000 shot idle_045
+45000 memdump d_idle_045 0 a00000
+46000 shot idle_046
+47000 shot idle_047
+48000 shot idle_048
+48000 memdump d_idle_048 0 a00000
+49000 shot idle_049
+50000 shot idle_050
+51000 shot idle_051
+51000 memdump d_idle_051 0 a00000
+52000 shot idle_052
+53000 shot idle_053
+54000 shot idle_054
+54000 memdump d_idle_054 0 a00000
+55000 shot idle_055
+56000 shot idle_056
+57000 shot idle_057
+57000 memdump d_idle_057 0 a00000
+58000 shot idle_058
+59000 shot idle_059
+60000 shot idle_060
+60000 memdump d_idle_060 0 a00000
+61000 shot idle_061
+62000 shot idle_062
+63000 shot idle_063
+63000 memdump d_idle_063 0 a00000
+64000 shot idle_064
+65000 shot idle_065
+66000 shot idle_066
+66000 memdump d_idle_066 0 a00000
+67000 shot idle_067
+68000 shot idle_068
+69000 shot idle_069
+69000 memdump d_idle_069 0 a00000
+70000 shot idle_070
+71000 shot idle_071
+72000 shot idle_072
+72000 memdump d_idle_072 0 a00000
+73000 shot idle_073
+74000 shot idle_074
+75000 shot idle_075
+75000 memdump d_idle_075 0 a00000
+76000 tap lctrl 80
+76500 shot fire_076500
+77000 shot fire_077000
+77500 shot fire_077500
+78000 shot fire_078000
+78500 shot fire_078500
+79000 shot fire_079000
+79500 shot fire_079500
+80000 shot fire_080000
+80500 shot fire_080500
+81000 shot fire_081000
+81500 shot fire_081500
+82000 shot fire_082000
+82000 memdump d_fire_tap 0 a00000
+83000 down lctrl
+86000 up lctrl
+83000 shot hold_083000
+83500 shot hold_083500
+84000 shot hold_084000
+84500 shot hold_084500
+85000 shot hold_085000
+85500 shot hold_085500
+86000 shot hold_086000
+86500 shot hold_086500
+87000 shot hold_087000
+87000 memdump d_fire_hold 0 a00000
+88000 tap enter 80
+88500 shot enter_088500
+89000 shot enter_089000
+89500 shot enter_089500
+90000 shot enter_090000
+90500 shot enter_090500
+91000 shot enter_091000
+91500 shot enter_091500
+92000 shot enter_092000
+92500 shot enter_092500
+93000 shot enter_093000
+93500 shot enter_093500
+94000 shot enter_094000
+94000 memdump d_enter 0 a00000
+95000 quit

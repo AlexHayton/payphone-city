@@ -216,6 +216,22 @@ impl Scene {
                     turn,
                 ));
             }
+            // The drop-offs DROP_ON put down: their FUTURE's object, in the
+            // original's pixels (twice ours).
+            for o in vm.drops.iter().filter(|o| !o.gone) {
+                let [x, y, z] = o.at;
+                let layer = world.map.stand_layer(x >> 6, y >> 6).unwrap_or(z >> 6);
+                let pos = ground(i64::from(x) << 15, i64::from(y) << 15, layer, 0);
+                let turn = draw_angle(startup_heading(o.turn as i16));
+                out.extend(object_sprite(
+                    style,
+                    &self.atlas,
+                    o.object.max(0) as usize,
+                    0,
+                    pos,
+                    turn,
+                ));
+            }
         }
         // The mission arrow (GTA8.EXE's object at 0x3e7428, drawn over
         // everything by 0xf6cc0). It keeps the offset the simulation gave it
@@ -233,6 +249,23 @@ impl Scene {
                 &self.atlas,
                 pos,
                 angle,
+            ));
+        }
+        // The red arrow (RED_ARROW), placed as the first one is and drawn
+        // in player 2's colours.
+        if let Some(arrow) = world.mission.as_ref().and_then(|vm| vm.red_arrow)
+            && let Some((ax, ay, angle)) = arrow.at
+            && let Some(him) = frame.player.map(|p| p.0).or(frame.car.map(|c| c.0))
+        {
+            let (dx, dy) = (ax.wrapping_sub(arrow.from.0), ay.wrapping_sub(arrow.from.1));
+            let [x, y, z] = him.pos.to_array();
+            let pos = [x + dx as f32 / 65536.0, y + dy as f32 / 65536.0, z + 1.0];
+            out.extend(ppc_render::sprites::arrow_sprite_in(
+                style,
+                &self.atlas,
+                pos,
+                angle,
+                ppc_sim::mission::vm::RED_ARROW_TABLE,
             ));
         }
         for s in &world.pickups.smashes {

@@ -545,6 +545,38 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   - **Guessed, not measured:** a player who takes the car pulls its driver out, as from any occupied car; [2]'s and [202]'s `STEAL`s of `CAR_ON` cars rely on him getting it.
   - **ppc-sim:** `Op::CarOn` shares `Op::ParkedOn`'s case and calls `ScriptWorld::car_driver_in` (`Traffic::set_driver`), leaving the car parked with its driver. VM test `car_on_makes_the_car_with_its_driver_in_it_pays_and_takes_p2`; synthetic `car_on_parks_the_car_with_its_driver_in_it_until_dummyon_drives_it_off`.
 
+- [x] **Bag throw (`DROP_ON`, `GOTO_DROPOFF`, `OBTAIN`, `THROW`)**
+  - Liberty City [2]'s two money-bag jobs (`4190`–`4263`, `31100`–`31179`): `DROP_ON` puts a `FUTURE 47` drop-off on the Eaglewood bridge, `GOTO_DROPOFF` waits for him there, `CAR_ON`/`DUMMYON` make the boat, then `OBTAIN 199` and `THROW 199 0 -1 200 50000` (199 a `FUTURE 41` at (0,0,0), 200 the boat). AmiGTA1 only pays and moves on for `OBTAIN` and `THROW` and draws no bag. Open: does he have to do anything, and does the boat have to be near?
+  - **Overlay:** `level_overlay.py --section 2 --player 151,44,3 --add-decl "9990 (151,44,3) TRIGGER 4190 0"` (`bag_throw`): the player on the drop-off's block on the bridge deck, a trigger there starting the job at `4190` (no phone call). `bag_throw_far` also moves the `THROW` target 200 to a `FUTURECAR 22` 75 blocks south at (151,120). The lines are in the probes' headers.
+  - **Probes:** `tools/dosprobe/scripts/bag_throw.probe` (stands 60 s, then taps Fire, holds Fire, taps Enter; frames every second, dumps every 3 s); `bag_throw_timing.probe` on both overlays (nobody touches a key; frames and dumps every 250 ms from 20 s to 26 s). Score from `gta8.py peds`, his place from the camera block at `0x3bd4a8`.
+  - **Measured (2026-12-05):**
+    - **`THROW` needs nothing from the player and ignores where its target is.** Standing still, the 50,000 landed between 23.00 s and 23.25 s in both `bag_throw_timing` runs, the boat 7 blocks north or the car 75 blocks south. The drop-off ring is on screen at 23.00 s and gone (`KILL_OBJ 198`) at 23.25 s, so arrival, `ARROW_OFF`, `CAR_ON`, `DUMMYON`, `OBTAIN`, `THROW` and `KILL_OBJ` ran within those 250 ms. No bag is drawn at any point: `OBTAIN` and `THROW` are, in effect, AmiGTA1's pay-and-go.
+    - **The drop-off object stands half a block south-east of its `FUTURE`'s pixels.** The stock (9664,2816) draws at block (151,44)'s centre. Moved to (9696,2848) (`bag_throw_moved`), it drew half a block further on, and `GOTO_DROPOFF` timed out with the player standing on block (151,44)'s centre. So the reach is measured from the object, and it is less than half a block: AmiGTA1's 16 pixels (64 to a block) fits.
+    - **`GOTO_DROPOFF`'s clock** shows on the pager as `TIME LEFT…N`, counting seconds (16 at 26 s, 6 at 36 s). In `bag_throw_moved` it scrolled in at 23 s and `MISSION FAILED!` (its `p3`, `4300`) was up by 42 s: ≈19 s, which is `56 × 8` game frames (19.2 s), as AmiGTA1 has it.
+    - The first run (`bag_throw_air`) put him at `z=2`, a layer above the deck: he floated off the drop's block (camera x 151.98) and it timed out too.
+  - **Not measured:** whether arrival in a car counts (AmiGTA1 tests the player's position, car or not).
+
+- [x] **GUN_TRIG**
+  - Six in Liberty City, each `ENABLE`d by a job and opening its line with a `DISABLE` of itself, then turning a gang hostile (`CHANGE_PED_TYPE … 21/22/24/25`). AmiGTA1 reads them and never fires them. Open: what sets one off.
+  - **Overlay:** `tools/dosprobe/gun_trig_scenarios.py` on the `camera_runway` map: the player on foot at (72,128) facing west, a trigger on his block enabling GUN_TRIG A (60,128) radius 2 (its line pays 1,000) and B (40,128) radius 2 (10,000). Booted with the `suckmyrocket` name for the guns, fists in hand first.
+  - **Probe:** `tools/dosprobe/scripts/gun_trig.probe`: run into A's centre and stand 3 s, punch 1.5 s, `x` to the pistol and fire 1 s; run to B's east edge block (42,128) and fire 1 s. A dump after each act; his place from the camera block. He runs at 1.46 blocks a second. The first run (`gun_trig_short`) stopped him at x 63.9, a block east of A's square.
+  - **Measured (2026-12-05):**
+    - **It fires when he shoots a gun with his own block inside the radius.** Standing in A for 3 s: nothing. Punching in A: nothing. The pistol in A: 1,000.
+    - **The radius is the block test of `TRIGGER`s, edge included:** firing from block 42, B's edge (x 38–42), paid 10,000.
+    - **Shots from outside do not count:** in `gun_trig_short` he punched and then fired the pistol west from block 63, a block east of A's square, the bullets flying through it. A did not fire.
+  - **Guessed, not measured:** any gun counts (only the pistol was tried); firing from a car is not tried; the stock scripts all `ENABLE` theirs first, as `TRIGGER`s start armed.
+
+- [x] **TARGET_SCORE**
+  - One per city (`555 1 (0,0,0) TARGET_SCORE 1000000 0` in [1]; 2,000,000 to 5,000,000 in the others). AmiGTA1 names the kind and never reads it. `MISSION_VM.md` said the level's target came from the career data and ended every process once met. Open: what the declaration does, and what ends a level.
+  - **Overlays:** `tools/dosprobe/target_score_scenarios.py` stages [1] with a `TRIGGER` on his start block (105,119) whose line waits 100 frames, pays 10,000, waits 200 and pays 3 (`-1`, so it fires again while he stands there). `target_score_low` cuts 555 to 7,001; `target_score_stock` keeps 1,000,000; `target_score_career` keeps it and cuts `PLAYER_A.DAT` +0x009 (100,000 as shipped) to 5,000. `target_score_big` pays 1,100,000 instead; `target_score_big_nocheck` does that with `8011 SCORE_CHECK 1000000 0 8010` blanked.
+  - **Probe:** `tools/dosprobe/scripts/target_score.probe`: he stands still; a frame a second and a dump every 3 s, 11–45 s. Score from `gta8.py peds`.
+  - **Measured (2026-12-05):**
+    - **Neither target acts.** Low, stock and career ran alike: 10,000 at 18 s, 10,003 at 27 s, 20,003, 20,006, 30,006 at 45 s, the running line paying on past 7,001 and 5,000 and the trigger firing again. The frames differ only in traffic.
+    - **The declaration is kept:** its value is at 0x920614 from the load (7,001 in `low`, 1,000,000 in `stock`), after `22 02 00 00 23 02 00 00 0b 00 00 00 04 00 00 00 07 00 00 00`. Nothing seen reads it.
+    - **The career's +0x009 is in memory at 0x3f7c95** (100,000, or 5,000 in `career`). ppc-formats' career reader calls it the multiplayer target, next to the frag limit.
+    - **The script ends the level:** in `big`, past 1,000,000, the 3 was still paid and the trigger never fired again: `8011 SCORE_CHECK` went to `8111 RESET` (which disables the unflagged trigger), mobile brief 1136 and `8130 RED_ARROW 304`. In `big_nocheck` the score climbed to 3,300,006 and nothing happened.
+  - **Not found:** any use of the declaration's value, such as a menu showing it. The engine's per-command target check (0xea550) is taken to be the network game's; multiplayer is not probed.
+
 - [ ] **Gang roles state machine (for M7)**
   - Document the original state machine for script-spawned gang AI types (`gta_peds.c:1111`; AmiGTA1 only decoded police roles) (`IMPLEMENTATION_PLAN.md`, `docs/PARITY.md`).
   - **Probe script:** `tools/dosprobe/scripts/gang_roles.probe`

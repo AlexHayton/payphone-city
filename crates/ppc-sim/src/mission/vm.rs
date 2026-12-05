@@ -72,7 +72,25 @@ const TYPE_DUM_MISSION_TRIG: u8 = 14;
 const TYPE_MPHONES: u8 = 12;
 const TYPE_PHONE_TOGG: u8 = 13;
 const TYPE_DAMAGE_TRIG: u8 = 25;
+const TYPE_GUN_TRIG: u8 = 26;
 const TYPE_ALT_DAMAGE_TRIG: u8 = 33;
+/// `HELL_ON`'s car: the original makes this model (a bike) whatever its
+/// `FUTURECAR` says (AmiGTA1's `GTA_HELL_MODEL`).
+const HELL_MODEL: i32 = 3;
+/// `GOTO_DROPOFF` looks for him once every this many frames, and its `p4`
+/// counts in them: 56 is 19 seconds (DOSBox-X, docs/M6B_PROBES.md, bag
+/// throw).
+const DROPOFF_EVERY: i16 = 8;
+/// He reaches a drop-off within this many of the original's pixels of it
+/// on both axes, edge included (AmiGTA1; DOSBox-X: half a block off is out).
+const DROPOFF_REACH: i32 = 16;
+/// A drop-off stands this many of the original's pixels east and south of
+/// its `FUTURE`'s: half a block. The stock ones, written at block corners,
+/// stand at a block's centre (DOSBox-X, docs/M6B_PROBES.md, bag throw).
+const DROP_OFFSET: i32 = 32;
+/// The red arrow's colours: the ped remap table the original gives player
+/// 2's arrow (AmiGTA1).
+pub const RED_ARROW_TABLE: u8 = 3;
 /// A player driving this model sets off no `MPHONES`.
 const MPHONES_IGNORES_MODEL: u8 = 47;
 /// A `PHONE_TOGG` re-arms its phone once the player is outside this many
@@ -396,6 +414,22 @@ pub enum Brief {
     Clear,
 }
 
+/// An object the script put down with `DROP_ON`: a `FUTURE`'s drop-off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DropOff {
+    /// The `FUTURE` it stands for.
+    pub label: i32,
+    /// Where it stands, in the original's pixels: x, y and z.
+    pub at: [i32; 3],
+    /// Its object in the style's object list (the `FUTURE`'s first number).
+    pub object: i32,
+    /// Its turn, 1024 steps a turn (the `FUTURE`'s second number).
+    pub turn: i32,
+    /// Taken away by `KILL_DROP` or `KILL_OBJ`. The record stays, so a
+    /// later `KILL_DROP` still finds it and `DROP_ON` puts it back.
+    pub gone: bool,
+}
+
 /// The lowest key a brief can have: below it the original stops (error -246).
 const FIRST_BRIEF_KEY: i32 = 1000;
 
@@ -416,6 +450,13 @@ pub struct Vm {
     started: bool,
     /// The arrow, while it is up.
     pub arrow: Option<Arrow>,
+    /// The second, red arrow (`RED_ARROW`), while it is up. It points at a
+    /// fixed point.
+    #[serde(skip)]
+    pub red_arrow: Option<Arrow>,
+    /// The objects `DROP_ON` put down, in the order it did.
+    #[serde(skip)]
+    pub drops: Vec<DropOff>,
     /// The door records, in load order.
     pub doors: Vec<Door>,
     #[serde(skip)]
@@ -509,6 +550,8 @@ impl Vm {
             kicks: Vec::new(),
             started: false,
             arrow: None,
+            red_arrow: None,
+            drops: Vec::new(),
             doors: Vec::new(),
             cranes: Vec::new(),
             ringing: false,
@@ -747,9 +790,12 @@ impl Vm {
     pub(crate) fn place_parked(&mut self, w: &mut dyn ScriptWorld) {
         for d in &mut self.decls {
             // `PARKED_PIXELS` is a `PARKED` written in the original's
-            // pixels, 64 to a block (Vice City's tank, 3000).
+            // pixels, 64 to a block (Vice City's tank, 3000). A `HELLS` is
+            // a parked bike, written as a `PARKED` is: [2]'s `9330 STEAL
+            // 273` has him take one, so it stands from the start (not
+            // measured; AmiGTA1 makes none).
             let pixels = match d.kind {
-                Some(DeclKind::Parked) => false,
+                Some(DeclKind::Parked | DeclKind::Hells) => false,
                 Some(DeclKind::ParkedPixels) => true,
                 _ => continue,
             };
@@ -1258,8 +1304,10 @@ impl Vm {
                 continue;
             }
             self.step(slot, w);
-            // After every command: the level's target met ends every
-            // process (the slots freed, nothing re-armed).
+            // After every command: the network game's points target met
+            // ends every process (the slots freed, nothing re-armed). Never
+            // in a single-player game (DOSBox-X): there a level ends by its
+            // own `SCORE_CHECK`.
             if w.target_reached() {
                 for p in &mut self.procs {
                     p.in_use = false;
@@ -1274,11 +1322,8 @@ impl Vm {
         self.place_arrow(w);
     }
 
-    /// The arrow's frame: it points from the
-    /// player towards its target and stands a margin plus a quarter of the
-    /// camera's depth out from him. While the target is in his view it eases
-    /// further out, 8 pixels a frame, until it stands the margin short of
-    /// the target; out of view it eases back to 0.
+    /// The arrows' frame: each is placed by [`ease_arrow`], the red one
+    /// at its fixed point and the first at its target read again.
     ///
     /// A car's position is read again first; if it is gone from
     /// the world, the arrow keeps pointing where it last was.
@@ -1289,7 +1334,10 @@ impl Vm {
     /// case. A player standing on the ground is 2 pixels above a
     /// declaration's z, so a fixed point never passes the test.
     fn place_arrow(&mut self, w: &dyn ScriptWorld) {
-        use ppc_fixed::dos_trig::{cos, sin, towards};
+        // The red arrow points at a fixed point, placed as the first is.
+        if let Some(red) = &mut self.red_arrow {
+            ease_arrow(red, w);
+        }
         // A passenger's car needs no driver to be followed.
         let carries = |car: u64| self.passengers.values().any(|&c| c == car);
         let held = match self.arrow {
@@ -1325,32 +1373,7 @@ impl Vm {
         if let Follows::Ped(slot) = arrow.follows {
             arrow.target = w.ped_pos(slot).unwrap_or([0; 3]);
         }
-        let v = w.player_view();
-        let (px, py) = v.at;
-        let [tx, ty, _] = arrow.target;
-        let (m, q) = (ARROW_MARGIN, v.depth >> 2);
-        let a = towards((px, py), (tx, ty));
-        if v.shows(tx >> 16, ty >> 16) {
-            let ady = ((py >> 16) - (ty >> 16)).abs() - m;
-            let adx = ((px >> 16) - (tx >> 16)).abs() - m;
-            let d = adx.max(ady).max(0) - m;
-            if d > arrow.ease + m + q {
-                arrow.ease += ARROW_EASE_STEP;
-            } else {
-                arrow.ease = d - q;
-            }
-        } else if arrow.ease > 0 {
-            arrow.ease = (arrow.ease - ARROW_EASE_STEP).max(0);
-        } else {
-            arrow.ease = 0;
-        }
-        let r = arrow.ease + m + q;
-        arrow.from = (px, py);
-        arrow.at = Some((
-            px.wrapping_sub(sin(a).wrapping_mul(r)),
-            py.wrapping_sub(cos(a).wrapping_mul(r)),
-            a,
-        ));
+        ease_arrow(arrow, w);
     }
 
     /// Queue an event `frames` from now. It goes before the
@@ -1360,7 +1383,6 @@ impl Vm {
         let at = self.events.partition_point(|&(d, _)| d < due);
         self.events.insert(at, (due, e));
     }
-
     /// The events due now, then the clock moves on.
     fn run_events(&mut self, w: &mut dyn ScriptWorld) {
         while self.events.first().is_some_and(|&(d, _)| d == self.clock) {
@@ -1390,6 +1412,7 @@ impl Vm {
         };
         self.door_pass(w, (bx, by));
         let car = w.trigger_car_model();
+        let fired = w.player_fired();
         for t in 0..self.triggers.len() {
             let (state, kind) = (self.triggers[t].state, self.triggers[t].kind);
             if state == TriggerState::Disabled
@@ -1402,8 +1425,16 @@ impl Vm {
                         | TYPE_DUM_MISSION_TRIG
                         | TYPE_DAMAGE_TRIG
                         | TYPE_ALT_DAMAGE_TRIG
+                        | TYPE_GUN_TRIG
                 )
             {
+                continue;
+            }
+            // `GUN_TRIG`'s own check: he fired a gun this frame, on his own
+            // block in its square. Standing there, punching, or shooting
+            // into it from outside does nothing (DOSBox-X,
+            // docs/M6B_PROBES.md, GUN_TRIG).
+            if kind == TYPE_GUN_TRIG && !fired {
                 continue;
             }
             // `DAMAGE_TRIG`'s own check: the car it has latched on to,
@@ -1514,7 +1545,8 @@ impl Vm {
             | TYPE_CARTRIGGER
             | TYPE_DUM_MISSION_TRIG
             | TYPE_DAMAGE_TRIG
-            | TYPE_ALT_DAMAGE_TRIG => self.fire_start(t),
+            | TYPE_ALT_DAMAGE_TRIG
+            | TYPE_GUN_TRIG => self.fire_start(t),
             // Not while a phone rings or the phone lock is on; it
             // stays firing, and the check puts it back next frame.
             TYPE_MPHONES => {
@@ -1789,8 +1821,12 @@ impl Vm {
                 d.on = false;
             }
         }
-        // The arrow goes out.
+        // The arrows go out (the red one too: not measured).
         self.arrow = None;
+        self.red_arrow = None;
+        // The drop-offs without the flag are taken away.
+        let (decls, labels) = (&self.decls, &self.decl_labels);
+        self.drops.retain(|o| !temporary(&o.label, decls, labels));
     }
 
     /// The root of a process's chain: the player who is paid.
@@ -2295,11 +2331,16 @@ impl Vm {
             // 1280` / `5516 GET_DRIVER_INFO 1280` need (DOSBox-X,
             // docs/M6B_PROBES.md, CAR_ON). A player who takes it pulls him
             // out. AmiGTA1 makes it empty, as PARKED_ON.
-            Op::ParkedOn | Op::CarOn => {
-                let what = if op == Op::CarOn {
-                    "CAR_ON"
-                } else {
-                    "PARKED_ON"
+            // HELL_ON car: `CAR_ON`'s car, with its rider sitting on it, but
+            // always of the original's own model 3 (a bike), whatever the
+            // `FUTURECAR` says ([1]'s and [2]'s are all `FUTURECAR 41`s;
+            // AmiGTA1, from the original's routine). He does not ride off:
+            // taking it is a carjacking.
+            Op::ParkedOn | Op::CarOn | Op::HellOn => {
+                let what = match op {
+                    Op::CarOn => "CAR_ON",
+                    Op::HellOn => "HELL_ON",
+                    _ => "PARKED_ON",
                 };
                 let d = self.decl_index(p1);
                 let decl = &self.decls[d];
@@ -2310,10 +2351,11 @@ impl Vm {
                     }
                     _ => {
                         return Step::Wait(
-                            "PARKED_ON or CAR_ON of a declaration that is not a FUTURECAR: the original reads its numbers as one",
+                            "PARKED_ON, CAR_ON or HELL_ON of a declaration that is not a FUTURECAR: the original reads its numbers as one",
                         );
                     }
                 };
+                let model = if op == Op::HellOn { HELL_MODEL } else { model };
                 let block = decl.pos;
                 let turn = decl.nums.get(1).copied().unwrap_or(0);
                 let Some(car) = w.car_on(model, block, turn) else {
@@ -2325,7 +2367,7 @@ impl Vm {
                 self.cars.push(car);
                 self.decls[d].handle = (self.cars.len() - 1) as i32;
                 self.decls[d].kind = Some(DeclKind::Car);
-                if op == Op::CarOn {
+                if op != Op::ParkedOn {
                     w.car_driver_in(car);
                     self.log
                         .push(format!("mission: car {p1} parked, its driver in it"));
@@ -3330,7 +3372,11 @@ impl Vm {
             // Is p1's position inside the player's view? Then pay
             // and take p2, otherwise p3. The original tests it in pixels against
             // the rectangle in his player record. Positions are in whole pixels.
-            Op::GeneralOnscreen => {
+            // PLAYER_ARE_BOTH_ONSCREEN is the same test, of a car or the car
+            // its person sits in (AmiGTA1, from the original's routine):
+            // [1]'s `5270` waits while the car is in view, then
+            // `KILL_CAR` takes it away.
+            Op::GeneralOnscreen | Op::PlayerAreBothOnscreen => {
                 if self
                     .target_pixels(p1, w)
                     .is_some_and(|[x, y, _]| w.player_view().shows(x, y))
@@ -3340,8 +3386,265 @@ impl Vm {
                     self.failure(slot)
                 }
             }
+            // KILL_CAR car: p1's car is taken out of the world, no wreck and
+            // no score, as `PARK`'s garage takes one. While he drives it, it
+            // is left alone (AmiGTA1). It stays bound, so `IS_GOAL_DEAD` and
+            // `DESTROY` count it gone. An unmade car changes nothing. Pays
+            // p5, takes p2.
+            Op::KillCar => {
+                if let Some(i) = self.bound_car(self.decl_index(p1)) {
+                    let car = self.cars[i];
+                    if w.player_car() == Some(car) {
+                        self.log
+                            .push(format!("mission: car {p1} is his: left alone"));
+                    } else {
+                        w.car_remove(car);
+                        self.log.push(format!("mission: car {p1} taken away"));
+                    }
+                }
+                self.paid(slot, w)
+            }
+            // FREEUP_CAR car: the script lets go of p1's car, unlocked and
+            // no longer the mission's, as `RESET` leaves a temporary one
+            // (AmiGTA1's `car_release`). It stays bound: the stock scripts
+            // free a car its driver has just left and still watch it with
+            // `IS_GOAL_DEAD`. Pays p5, takes p2.
+            Op::FreeupCar => {
+                if let Some(i) = self.bound_car(self.decl_index(p1)) {
+                    w.car_unmark(self.cars[i]);
+                    self.log.push(format!("mission: car {p1} let go"));
+                }
+                self.paid(slot, w)
+            }
+            // RED_ARROW who: the second arrow, drawn in player 2's colours.
+            // It points at a fixed point: where p1 is as the command runs (a
+            // made pedestrian where he stands now, otherwise its
+            // declaration's place, a block's centre), and does not follow
+            // (AmiGTA1). `RED_ARROW -1` leaves it alone and puts the first
+            // arrow out instead. Pays p5, takes p2.
+            Op::RedArrow => {
+                if p1 < 0 {
+                    self.arrow = None;
+                } else if let Some([x, y, z]) = self.walk_point(p1, w) {
+                    let (at, from) = self.red_arrow.map_or((None, (0, 0)), |a| (a.at, a.from));
+                    self.red_arrow = Some(Arrow {
+                        follows: Follows::Point,
+                        target: [x << 16, y << 16, z << 16],
+                        ease: 0,
+                        at,
+                        from,
+                    });
+                    self.log.push(format!("mission: red arrow at {p1}"));
+                }
+                self.paid(slot, w)
+            }
+            Op::RedArrowOff => {
+                self.red_arrow = None;
+                self.paid(slot, w)
+            }
+            // DROP_ON future: the object p1's `FUTURE` names (its first
+            // number, in the style's object list: the drop-off marker in
+            // GTA's scripts), put down half a block east and south of its
+            // pixels (DOSBox-X). `DROP_ON` again puts the same one back.
+            // Pays p5, takes p2.
+            Op::DropOn => {
+                let Some(at) = self.drop_point(p1) else {
+                    return Step::Wait("DROP_ON of a declaration that is not a FUTURE");
+                };
+                let d = &self.decls[self.decl_index(p1)];
+                let (object, turn) = (d.handle, d.second);
+                match self.drops.iter_mut().find(|o| o.label == p1) {
+                    Some(o) => o.gone = false,
+                    None => self.drops.push(DropOff {
+                        label: p1,
+                        at,
+                        object,
+                        turn,
+                        gone: false,
+                    }),
+                }
+                self.log.push(format!(
+                    "mission: drop-off {p1} put down at ({}, {})",
+                    at[0], at[1]
+                ));
+                self.paid(slot, w)
+            }
+            // GOTO_DROPOFF future _ _ time: waits for him (on foot or in a
+            // car) to reach p1's drop-off, within 16 of the original's
+            // pixels on both axes, looking once every 8 frames; then pays
+            // p5 and takes p2. With p4 above 0 it takes p3 after p4 × 8
+            // frames, the pager's `TIME LEFT` (AmiGTA1; DOSBox-X: 56 is 19
+            // seconds). The counter of 8 is the process's second counter.
+            Op::GotoDropoff => {
+                if self.procs[slot].state == 1 {
+                    self.cur_x2 = 0;
+                }
+                let frames = p4.saturating_mul(i32::from(DROPOFF_EVERY));
+                self.arm_timeout(slot, frames.min(i32::from(u16::MAX) - 5));
+                if self.timeout_over(slot) {
+                    self.log
+                        .push(format!("mission: drop-off {p1} not reached in time"));
+                    return self.failure(slot);
+                }
+                self.cur_x2 += 1;
+                if self.cur_x2 < DROPOFF_EVERY {
+                    return Step::Stay;
+                }
+                self.cur_x2 = 0;
+                let (x, y, _) = w.player_pos();
+                let (px, py) = (x >> 15, y >> 15);
+                if self.drop_point(p1).is_some_and(|[dx, dy, _]| {
+                    (dx - px).abs() <= DROPOFF_REACH && (dy - py).abs() <= DROPOFF_REACH
+                }) {
+                    self.log.push(format!("mission: drop-off {p1} reached"));
+                    return self.paid(slot, w);
+                }
+                Step::Stay
+            }
+            // KILL_DROP future: p1's drop-off is taken away and it takes p2,
+            // unpaid; with none put down it takes p3 (AmiGTA1).
+            Op::KillDrop => match self.drops.iter_mut().find(|o| o.label == p1) {
+                Some(o) => {
+                    o.gone = true;
+                    self.success(slot)
+                }
+                None => self.failure(slot),
+            },
+            // KILL_OBJ object: p1's object is taken away, if it was put
+            // down. [1]'s `816 KILL_OBJ 140` names a bag never put down.
+            // Pays p5, takes p2.
+            Op::KillObj => {
+                if let Some(o) = self.drops.iter_mut().find(|o| o.label == p1) {
+                    o.gone = true;
+                }
+                self.paid(slot, w)
+            }
+            // OBTAIN bag / THROW bag _ _ boat: he takes the money bag and
+            // throws it to the boat. Nothing is drawn and nothing asked of
+            // him: in DOSBox-X both ran within a frame or so of his arrival
+            // at the drop-off, the boat 7 blocks off or the target car 75
+            // (docs/M6B_PROBES.md, bag throw). Each pays p5 and takes p2.
+            Op::Obtain | Op::Throw => {
+                if op == Op::Throw {
+                    self.log.push(format!("mission: bag {p1} thrown to {p4}"));
+                }
+                self.paid(slot, w)
+            }
+            // SETUP_REPO car _ _ owner: p1's car remembers its owner, the
+            // `FUTUREPED` p4, in its turn (+8), which `PARKED_ON` has read
+            // already (AmiGTA1, as the original keeps it). Takes p2 unpaid.
+            Op::SetupRepo => {
+                if let Some(&d) = self.decl_labels.get(&p1) {
+                    self.decls[d].second = p4;
+                }
+                self.success(slot)
+            }
+            Op::DoRepo => self.do_repo(p, slot, ci, w),
             _ => Step::Wait("not ported yet"),
         }
+    }
+
+    /// Where `FUTURE` `label`'s drop-off stands, in the original's pixels:
+    /// half a block east and south of its own pixels. `None` for any other
+    /// kind.
+    fn drop_point(&self, label: i32) -> Option<[i32; 3]> {
+        let d = self.decls.get(*self.decl_labels.get(&label)?)?;
+        if d.kind != Some(DeclKind::Future) {
+            return None;
+        }
+        let [x, y, z] = original_pixels(d);
+        Some([x + DROP_OFFSET, y + DROP_OFFSET, z])
+    }
+
+    /// `DO_REPO car _ _ wait`: waits for him to drive p1's car, then pays
+    /// p5 and takes p2. Meanwhile its p4 counts down a frame at a time in
+    /// the command itself, so a second run of the job finds it spent
+    /// (AmiGTA1, as the original does). When it reaches 0 the car's owner
+    /// (`SETUP_REPO`) is made where his `FUTUREPED` stands and walks to the
+    /// car; there he gets in and drives it off as traffic. He can still be
+    /// robbed of it. The state is 2 waiting, 3 once the owner walks, 4 once
+    /// he drives.
+    fn do_repo(&mut self, p: [i32; 5], slot: usize, ci: usize, w: &mut dyn ScriptWorld) -> Step {
+        let p1 = p[0];
+        let Some(&index) = self.decl_labels.get(&p1) else {
+            return Step::Stay;
+        };
+        let Some(i) = self.bound_car(index) else {
+            return Step::Stay;
+        };
+        let car = self.cars[i];
+        if w.player_car() == Some(car) {
+            self.log.push(format!("mission: he has repo car {p1}"));
+            return self.paid(slot, w);
+        }
+        if self.procs[slot].state == 1 {
+            self.procs[slot].state = 2;
+        }
+        let owner = self.decls[index].second;
+        if self.cmds[ci].p[3] > 0 {
+            self.cmds[ci].p[3] -= 1;
+            if self.cmds[ci].p[3] == 0 && self.repo_owner_comes(owner, car, w) {
+                self.procs[slot].state = 3;
+            }
+            return Step::Stay;
+        }
+        if self.procs[slot].state == 3
+            && let Some(serial) = self.ped_on_foot(owner, w)
+            && let Some((x, y)) = w.car_pos(car)
+            && w.ped_at(serial, [x >> 16, y >> 16, 0])
+        {
+            w.ped_remove(serial);
+            self.temporary_peds.retain(|&s| s != serial);
+            self.ped_serials.remove(&owner);
+            if let Some(&o) = self.decl_labels.get(&owner) {
+                self.decls[o].handle = -1;
+            }
+            // Seated, he is the car's driver, as `GET_DRIVER_INFO` binds one.
+            self.seated_drivers.insert(owner, car);
+            w.car_driver_in(car);
+            w.car_dummy_on(car);
+            self.log
+                .push(format!("mission: the owner drives repo car {p1} off"));
+            self.procs[slot].state = 4;
+        }
+        Step::Stay
+    }
+
+    /// `DO_REPO`'s owner `owner` walks to `car`: made at his
+    /// `FUTUREPED`'s place first, as `PED_ON` makes one with no remap,
+    /// unless he is about already. False when he cannot be.
+    fn repo_owner_comes(&mut self, owner: i32, car: u64, w: &mut dyn ScriptWorld) -> bool {
+        let Some(&index) = self.decl_labels.get(&owner) else {
+            return false;
+        };
+        let serial = match self.ped_on_foot(owner, w) {
+            Some(serial) => serial,
+            None => {
+                let d = &self.decls[index];
+                if d.kind != Some(DeclKind::Futureped) {
+                    return false;
+                }
+                let turn = d.nums.get(1).copied().unwrap_or(0);
+                let Some((ped, serial)) = w.ped_on(d.pos, turn, 0) else {
+                    return false;
+                };
+                let d = &mut self.decls[index];
+                d.kind = Some(DeclKind::Ped);
+                d.handle = ped as i32;
+                if d.flag == 0 {
+                    self.temporary_peds.push(serial);
+                }
+                self.ped_serials.insert(owner, serial);
+                serial
+            }
+        };
+        let Some((x, y)) = w.car_pos(car) else {
+            return false;
+        };
+        w.ped_sendto(serial, [x >> 16, y >> 16, 0], 0);
+        self.log
+            .push(format!("mission: owner {owner} walks back to his car"));
+        true
     }
 
     /// `MPHONE`: p3 phones, labelled from p1 on, ring until he
@@ -3795,6 +4098,29 @@ impl Vm {
             }
         }
         h.bytes(&self.park_car.unwrap_or(0).to_le_bytes());
+        // Only when there, so hashes from before them stand.
+        if let Some(a) = self.red_arrow {
+            h.bytes(b"RED1");
+            for v in a.target {
+                h.i32(v);
+            }
+            h.i32(a.ease);
+            for v in a.at.map_or([0; 3], |(x, y, t)| [x, y, t]) {
+                h.i32(v);
+            }
+        }
+        if !self.drops.is_empty() {
+            h.bytes(b"DRP1");
+            for o in &self.drops {
+                h.i32(o.label);
+                for v in o.at {
+                    h.i32(v);
+                }
+                h.i32(o.object);
+                h.i32(o.turn);
+                h.bool(o.gone);
+            }
+        }
     }
 }
 
@@ -3814,6 +4140,41 @@ fn park_inside(p4: i32, (x, y): (i32, i32), length: i32, (dx, dy): (i32, i32)) -
         2 => y > dy + half && by < (dy >> 6) + 3 && along_x,
         _ => x < dx + 64 - half && bx > (dx >> 6) - 3 && along_y,
     }
+}
+
+/// An arrow's frame, its target read: it points from the player towards
+/// the target and stands a margin plus a quarter of the camera's depth out
+/// from him. While the target is in his view it eases further out, 8
+/// pixels a frame, until it stands the margin short of the target; out of
+/// view it eases back to 0.
+fn ease_arrow(arrow: &mut Arrow, w: &dyn ScriptWorld) {
+    use ppc_fixed::dos_trig::{cos, sin, towards};
+    let v = w.player_view();
+    let (px, py) = v.at;
+    let [tx, ty, _] = arrow.target;
+    let (m, q) = (ARROW_MARGIN, v.depth >> 2);
+    let a = towards((px, py), (tx, ty));
+    if v.shows(tx >> 16, ty >> 16) {
+        let ady = ((py >> 16) - (ty >> 16)).abs() - m;
+        let adx = ((px >> 16) - (tx >> 16)).abs() - m;
+        let d = adx.max(ady).max(0) - m;
+        if d > arrow.ease + m + q {
+            arrow.ease += ARROW_EASE_STEP;
+        } else {
+            arrow.ease = d - q;
+        }
+    } else if arrow.ease > 0 {
+        arrow.ease = (arrow.ease - ARROW_EASE_STEP).max(0);
+    } else {
+        arrow.ease = 0;
+    }
+    let r = arrow.ease + m + q;
+    arrow.from = (px, py);
+    arrow.at = Some((
+        px.wrapping_sub(sin(a).wrapping_mul(r)),
+        py.wrapping_sub(cos(a).wrapping_mul(r)),
+        a,
+    ));
 }
 
 /// Is block `(bx, by)` within `r` blocks of `block` on both axes, edges
@@ -3981,6 +4342,8 @@ mod tests {
         model_ready: bool,
         model_starts: usize,
         model_returns: usize,
+        /// He fired a gun this frame.
+        fired: bool,
     }
 
     /// A car `car_on` made: its handle, what it was asked for, and where it
@@ -4026,6 +4389,9 @@ mod tests {
         }
         fn trigger_car_model(&self) -> Option<u8> {
             self.car
+        }
+        fn player_fired(&self) -> bool {
+            self.fired
         }
         fn pay(&mut self, points: i32) {
             self.paid.push(points);
@@ -4362,9 +4728,9 @@ mod tests {
         );
 
         let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
-            100 KILL_OBJ 0 0 0 0 0\n-1\n");
+            100 MAKEOBJ 0 0 0 0 0\n-1\n");
         frames(&mut v, &mut w, 3);
-        assert_eq!(jobs(&v), vec![(4, 100, "KILL_OBJ")], "it waits on it");
+        assert_eq!(jobs(&v), vec![(4, 100, "MAKEOBJ")], "it waits on it");
         let log = v.drain_log();
         assert_eq!(
             log.iter().filter(|l| l.contains("waits")).count(),
@@ -6684,7 +7050,7 @@ mod tests {
             // The parked car had a fleet serial before it disappeared.
             w.made.clear();
             frames(&mut v, &mut w, 1);
-            if kind == "PARKED" {
+            if kind == "PARKED" || kind == "HELLS" {
                 assert_eq!(on(&v), (151, "DONOWT"));
                 assert_eq!(w.paid, vec![40]);
             } else {
@@ -7651,5 +8017,291 @@ mod tests {
         assert!(park_inside(1, (door.0 + 33, mid.1), 62, door));
         assert!(park_inside(0, (mid.0, door.1 + 31), 62, door));
         assert!(park_inside(2, (mid.0, door.1 + 33), 62, door));
+    }
+
+    #[test]
+    fn kill_car_takes_the_car_away_unless_he_drives_it_and_it_counts_as_gone() {
+        // [1]'s `5270 PLAYER_ARE_BOTH_ONSCREEN 485 5269 0` then `5271
+        // KILL_CAR 485`.
+        let mut v = vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 KILL_CAR 189 0 0 0 30\n\
+             2 IS_GOAL_DEAD 189 3 2 0 0\n3 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.parked, vec!["remove 7000"]);
+        assert_eq!(w.paid, vec![30]);
+        assert_eq!(v.decls[0].kind, Some(DeclKind::Car), "still bound");
+        w.made[0].health = 0; // The world finds it gone.
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (3, "DONOWT"));
+        // At his wheel it stays.
+        let mut v = vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 KILL_CAR 189 0 0 0 30\n2 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake {
+            driving: Some(7000),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 2);
+        assert!(w.parked.is_empty());
+        assert_eq!((w.paid.as_slice(), on(&v)), (&[30][..], (2, "DONOWT")));
+        // An unmade car: nothing to take, it still moves on.
+        let mut v = vm(&format!(
+            "{CAR_189}0 KILL_CAR 189 0 0 0 0\n1 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert!(w.parked.is_empty());
+        assert_eq!(on(&v), (1, "DONOWT"));
+    }
+
+    #[test]
+    fn freeup_car_lets_the_car_go_and_keeps_it_bound() {
+        // [2]'s `7311 FREEUP_CAR 319`, still watched by `IS_GOAL_DEAD`.
+        let mut v = vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 FREEUP_CAR 189 0 0 0 10\n2 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.parked, vec!["unmark 7000"]);
+        assert_eq!(w.paid, vec![10]);
+        assert_eq!(v.decls[0].kind, Some(DeclKind::Car));
+        assert_eq!(on(&v), (2, "DONOWT"));
+    }
+
+    #[test]
+    fn player_are_both_onscreen_is_general_onscreen_of_a_car() {
+        let mut v = vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 PLAYER_ARE_BOTH_ONSCREEN 189 2 1 0 0\n\
+             2 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake {
+            block: Some((10, 10)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 3);
+        assert_eq!(on(&v), (1, "PLAYER_ARE_BOTH_ONSCREEN"));
+        w.block = Some((167, 97));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (2, "DONOWT"));
+    }
+
+    #[test]
+    fn hell_on_makes_a_model_3_bike_with_its_rider_and_hells_stand_from_the_start() {
+        // [1]'s `221 (…) FUTURECAR 41 0` named by HELL_ON; [2]'s `273 HELLS
+        // 41 256`, a parked bike.
+        let mut v = vm(
+            "221 (167,97,4) FUTURECAR 41 0\n273 (20,30,4) HELLS 41 256\n-1\n\
+             0 HELL_ON 221 1 2 0 0\n1 DONOWT 0 0 0 0 0\n2 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake::default();
+        v.place_parked(&mut w);
+        assert_eq!(w.made.len(), 1);
+        assert_eq!((w.made[0].model, w.made[0].block), (41, [20, 30, 4]));
+        assert_eq!(v.decls[1].kind, Some(DeclKind::Car));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.made[1].model, HELL_MODEL);
+        assert_eq!(w.drivers_in, vec![7001]);
+        assert_eq!(on(&v), (1, "DONOWT"));
+        // No room for it: p3.
+        let mut v = vm("221 (167,97,4) FUTURECAR 41 0\n-1\n\
+             0 HELL_ON 221 1 2 0 0\n1 DONOWT 0 0 0 0 0\n2 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            no_room: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (2, "DONOWT"));
+    }
+
+    #[test]
+    fn a_gun_trig_fires_on_a_shot_from_inside_its_square_only() {
+        // DOSBox-X: standing in it, or shooting from a block outside, does
+        // nothing; a shot from its edge block fires it.
+        let mut v = vm("20 (60,128,4) GUN_TRIG 300 2\n-1\n\
+             0 DONOWT 0 0 0 0 0\n300 DONOWT 0 -1 0 0 0\n-1\n");
+        let mut w = Fake {
+            block: Some((63, 128)),
+            fired: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 2);
+        assert!(jobs(&v).is_empty(), "three blocks off");
+        w.block = Some((62, 128));
+        w.fired = false;
+        frames(&mut v, &mut w, 2);
+        assert!(jobs(&v).is_empty(), "in it, no shot");
+        w.fired = true;
+        frames(&mut v, &mut w, 1);
+        assert_eq!(jobs(&v), vec![(4, 300, "DONOWT")]);
+    }
+
+    /// [2]'s bag job: `241 (12992,5184,192) FUTURE 47 0`.
+    const BAG_DECLS: &str = "241 (12992,5184,192) FUTURE 47 0\n240 (0,0,0) FUTURE 41 0\n-1\n";
+
+    #[test]
+    fn drop_on_puts_the_object_half_a_block_in_and_kill_drop_takes_it_away() {
+        let mut v = vm(&format!(
+            "{BAG_DECLS}0 DROP_ON 241 0 0 0 20\n1 KILL_DROP 241 0 9 0 50\n\
+             2 KILL_DROP 240 3 4 0 0\n3 DONOWT 0 0 0 0 0\n4 DROP_ON 241 0 0 0 0\n\
+             5 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert_eq!(
+            v.drops,
+            vec![DropOff {
+                label: 241,
+                at: [13024, 5216, 192],
+                object: 47,
+                turn: 0,
+                gone: false,
+            }]
+        );
+        assert_eq!(w.paid, vec![20]);
+        frames(&mut v, &mut w, 1);
+        assert!(v.drops[0].gone);
+        assert_eq!(w.paid, vec![20], "KILL_DROP pays nothing");
+        // None put down for 240: p3.
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (4, "DROP_ON"));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.drops.len(), 1, "the same one, back");
+        assert!(!v.drops[0].gone);
+    }
+
+    #[test]
+    fn goto_dropoff_looks_every_eight_frames_and_times_out_after_p4_eights() {
+        let script = format!(
+            "{BAG_DECLS}0 DROP_ON 241 0 0 0 0\n1 GOTO_DROPOFF 241 2 3 4 500\n\
+             2 DONOWT 0 0 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n"
+        );
+        // 16 pixels off on both axes is in.
+        let mut v = vm(&script);
+        let mut w = Fake {
+            at: Some((13024 + 16, 5216 - 16)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 8);
+        assert_eq!(on(&v), (1, "GOTO_DROPOFF"));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (2, "DONOWT"));
+        assert_eq!(w.paid, vec![500]);
+        // 17 off never is; p4 of 4 is 32 frames.
+        let mut v = vm(&script);
+        let mut w = Fake {
+            at: Some((13024 + 17, 5216)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 32);
+        assert_eq!(on(&v), (1, "GOTO_DROPOFF"));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (3, "DONOWT"));
+        assert!(w.paid.is_empty());
+    }
+
+    #[test]
+    fn obtain_and_throw_pay_and_move_on_at_once() {
+        let mut v = vm("240 (0,0,0) FUTURE 41 0\n-1\n\
+             0 OBTAIN 240 1 -1 0 0\n1 THROW 240 2 -1 242 50000\n2 KILL_OBJ 240 3 -1 0 0\n\
+             3 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 3);
+        assert_eq!(w.paid, vec![50000]);
+        assert_eq!(on(&v), (3, "DONOWT"));
+    }
+
+    #[test]
+    fn red_arrow_points_at_a_fixed_point_and_red_arrow_minus_one_puts_out_the_first() {
+        // [1]'s `8130 RED_ARROW 304 -1 -1`.
+        let mut v = vm(
+            "304 1 (8207,5583,256) FUTUREPED 0 256\n305 (6400,6400,256) TARGET 0 0\n-1\n\
+             0 ARROW 305 0 0 0 0\n1 RED_ARROW 304 0 0 0 0\n2 SURVIVE 0 0 0 3 0\n\
+             3 RED_ARROW -1 0 0 0 0\n4 SURVIVE 0 0 0 3 0\n5 RED_ARROW_OFF 0 0 0 0 0\n\
+             6 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake {
+            block: Some((10, 10)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 2);
+        let red = v.red_arrow.expect("up");
+        assert_eq!(red.follows, Follows::Point);
+        assert_eq!(
+            red.target[..2],
+            [8207 << 16, 5583 << 16],
+            "a FUTUREPED not made: its own pixels"
+        );
+        assert!(red.at.is_some(), "placed each frame");
+        assert!(v.arrow.is_some());
+        frames(&mut v, &mut w, 5);
+        assert!(v.arrow.is_none(), "RED_ARROW -1 puts out the first");
+        assert!(v.red_arrow.is_some());
+        frames(&mut v, &mut w, 5);
+        assert_eq!(on(&v), (6, "DONOWT"));
+        assert!(v.red_arrow.is_none());
+    }
+
+    #[test]
+    fn do_repo_pays_when_he_drives_it_else_the_owner_walks_back_and_drives_off() {
+        // [1]'s `405 PARKED_ON 189`, `420 SETUP_REPO 189 0 0 190`, `430
+        // DO_REPO 189 0 0 200 15000`, the wait shortened.
+        let mut v = vm(
+            "189 (167,97,4) FUTURECAR 18 256\n190 (3616,7648,256) FUTUREPED 1 0\n-1\n\
+             0 PARKED_ON 189 0 0 0 0\n1 SETUP_REPO 189 0 0 190 0\n\
+             2 DO_REPO 189 0 0 3 15000\n3 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake {
+            spawns_peds: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.decls[0].second, 190, "the owner in its turn");
+        frames(&mut v, &mut w, 2);
+        assert!(w.sent.is_empty());
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.cmds[2].p[3], 0, "counted down in the command");
+        assert_eq!(w.sent, vec![(9001, [167 * 64 + 32, 97 * 64 + 32, 0])]);
+        frames(&mut v, &mut w, 2);
+        assert!(w.dummied.is_empty(), "not there yet");
+        w.arrived.push(9001);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.removed, vec![9001]);
+        assert_eq!(
+            (w.drivers_in.as_slice(), w.dummied.as_slice()),
+            (&[7000][..], &[7000][..])
+        );
+        assert_eq!(v.seated_drivers.get(&190), Some(&7000));
+        // He takes it back: paid.
+        w.driving = Some(7000);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (3, "DONOWT"));
+        assert_eq!(w.paid, vec![15000]);
+    }
+
+    #[test]
+    fn drops_and_the_red_arrow_change_the_hash() {
+        let hash = |v: &Vm| {
+            let mut h = crate::hash::StateHasher::default();
+            v.sim_hash(&mut h);
+            h.finish()
+        };
+        let mut v = vm(&format!(
+            "{BAG_DECLS}0 DROP_ON 241 0 0 0 0\n1 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let before = hash(&v);
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        let dropped = hash(&v);
+        assert_ne!(before, dropped);
+        v.red_arrow = Some(Arrow {
+            follows: Follows::Point,
+            target: [0; 3],
+            ease: 0,
+            at: None,
+            from: (0, 0),
+        });
+        assert_ne!(dropped, hash(&v));
     }
 }

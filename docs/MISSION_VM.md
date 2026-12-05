@@ -28,9 +28,11 @@ AmiGTA1's 25 Hz. Each step does:
 2. **The processes.** Slots 0 to 31 run in order, one command each for every
    slot in use. A process started earlier in the same frame runs its first
    command in that frame if its slot comes later in the loop.
-3. **After every command**, each player's score is checked against the level's
-   target (from the career data). Once any player reaches it, every process
-   ends at once: jobs stop the moment the level's points target is met.
+3. **After every command**, each player's score is checked against the
+   network game's points target (the career's multiplayer target,
+   `PLAYER_A.DAT` +0x009). Once any player reaches it, every process ends at
+   once. In a single-player game this never happens: a level's end is its
+   script's own `SCORE_CHECK` (see _The points target_).
 
 ## Processes
 
@@ -961,6 +963,11 @@ create triggers.
 - `PARKED` spawns its car immediately, as `PARKED_ON` does (see _Cars_).
   `PARKED_PIXELS` does the same at a position in pixels (64 to a block):
   Vice City's tank, 3000 at (15872,8384), stands at a block's corner.
+- `HELLS` (Liberty City's bikes, `HELLS 41 256`) is read as a `PARKED`: its
+  car stands from the start. Not measured; AmiGTA1 makes none. [2]'s
+  `9330 STEAL 273` has him take one, which needs it to stand there.
+- `FUTURE` keeps its two numbers, an object of the style's object list and
+  its turn, for `DROP_ON` (see _Drop-offs_).
 - `MISSION_COUNTER`, `SECRET_MISSION_COUNTER` and `MISSION_TOTAL` store their
   first number in both fields and in the level's mission counters.
 
@@ -1036,6 +1043,16 @@ trigger it checks every player:
 - Every stock one is `ENABLE`d just before its job needs it, and ppc-sim
   starts them disabled, as `DUM_MISSION_TRIG`. Not measured.
 - `ALT_DAMAGE_TRIG` differs only in skipping the kill link.
+
+**`GUN_TRIG` (type 26):**
+- Its line is its first number and its radius its second. It starts armed.
+- It fires on the game frame he fires a gun with his own block in its
+  square, the inclusive block test, edge included. It then starts its line
+  as `TRIGGER` does (DOSBox-X, `docs/M6B_PROBES.md`, GUN_TRIG).
+- Standing in the square does nothing, and neither does punching there. A
+  shot from one block outside that crosses the square does nothing either.
+- Not measured: whether every gun counts (the probe fired the pistol), and
+  shots from a car. ppc-sim counts any gun he fires on foot.
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`, `SPRAY`
 and `COUNTER`, `ENABLE` simply re-arms the trigger. Doors/gates and watch
@@ -1389,6 +1406,51 @@ Verified against DOSBox-X RAM dumps
 - **Sprite:** Arrow sprite 0 (12 × 10) for 8-bit/font-set-1 styles, or Arrow
   sprite 24 (20 × 28) for G24/`*2.FON` styles, drawn centred and rotated
   counter-clockwise by its angle over everything.
+- **The red arrow** (`RED_ARROW`) is a second arrow with the same
+  placement. It points at a fixed point, taken when the command runs, and
+  is drawn in player 2's arrow colours, ped remap table 3 (AmiGTA1). Not
+  measured: its colours and whether `RESET` puts it out; ppc-sim does.
+
+## The points target
+
+Measured in DOSBox-X (`docs/M6B_PROBES.md`, TARGET_SCORE; Liberty City [1],
+a trigger on his start block paying 10,000, or 1,100,000, again and again):
+- **`TARGET_SCORE`** (`555 1 (0,0,0) TARGET_SCORE 1000000 0`, one per city)
+  is kept: its value is in memory from the level's load. Nothing in play
+  acts on it. Cut to 7,001, the score passed it and nothing happened: the
+  running line paid on, and the trigger fired again.
+- **The career's target** (`PLAYER_A.DAT` +0x009, 100,000 as shipped) is
+  the network game's. Cut to 5,000, it ended nothing in a single-player
+  game.
+- **The level's end is the script's.** [1]'s `8011 SCORE_CHECK 1000000`
+  loop (every 65 frames) found 1,100,000 and went on to `8111 RESET`,
+  mobile brief 1136 and `8130 RED_ARROW 304`. With `8011` blanked, the
+  score reached 3,300,006 and nothing happened.
+- Not found: any other use of `TARGET_SCORE`'s value, such as a menu
+  showing it.
+
+## Drop-offs
+
+Measured in DOSBox-X (`docs/M6B_PROBES.md`, bag throw; Liberty City [2]'s
+bag job at 4190):
+- `DROP_ON future` puts down the `FUTURE`'s object (its first number) at
+  the `FUTURE`'s pixels plus 32 on x and y: half a block east and south. The
+  stock ones are written at block corners and so stand at block centres. A
+  `FUTURE` moved half a block put the object half a block off, and
+  `GOTO_DROPOFF` then timed out with him on the old centre.
+- `GOTO_DROPOFF future _ fail time` looks for him every 8 frames, on foot or
+  in a car, within 16 pixels of the object on both axes (AmiGTA1; out at
+  half a block in the probe). `time` counts in 8-frame steps: 56 ran out
+  after 19.2 seconds, the pager showing `TIME LEFT` in seconds.
+- `OBTAIN` and `THROW` (the money bag he throws to the boat) need nothing
+  of him. In the probe, his arrival at the drop-off, `ARROW_OFF`, `CAR_ON`,
+  `DUMMYON`, `OBTAIN`, `THROW` and `KILL_OBJ` all ran within 250 ms.
+  `THROW`'s 50,000 was paid whether the boat stood 7 blocks off or a car 75
+  blocks off, and no bag was drawn.
+- `KILL_DROP` takes p3 when no drop-off was put down (AmiGTA1), and p2
+  without pay otherwise. `KILL_OBJ` pays.
+- `RESET` takes away the drop-offs of unflagged `FUTURE`s, as it releases
+  their cars (not measured).
 
 ## Kill frenzies
 
@@ -1459,15 +1521,18 @@ level's `POWERUP`s are cleared and the script's `POWERUP_ON`s spawn them
   - the frame loop (23.333 Hz), slots, parents, states, keep classes, and
     player slots starting at command 0;
   - crate records, with kill frenzies standing loose;
-  - command advance (`p2`/`p3`), score payout (`p5`), and points-target check;
+  - command advance (`p2`/`p3`), score payout (`p5`), and the network
+    game's points-target check (never met in a single-player game);
   - trigger records in load order and trigger scan for types 4, 9, 12, 13,
-    14, 25 and 33;
+    14, 25, 26 and 33;
   - the model car (see _The model car_);
   - `DOOR`s: map placement, door scan, animation and rendering (see _Doors_);
   - phones (`object 0x28`), `MPHONE` ringing and phone lock, and `ANSWER`
     with `second_counter`;
   - timed event queue for the ported commands;
-  - view rectangle and mission arrow (fixed point, car, and ped);
+  - view rectangle and mission arrow (fixed point, car, and ped), and the
+    red arrow;
+  - drop-offs (`DROP_ON`, `GOTO_DROPOFF`), drawn as their objects;
   - briefs (brief box, pager, and big card via AmiGTA1's layout);
   - `PARKED` and `PARKED_ON` cars (cleanup releases unflagged cars to traffic
     as in AmiGTA1; clearing the spawn spot is still pending);

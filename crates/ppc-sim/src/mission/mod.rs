@@ -421,6 +421,20 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::StartModel,
     Op::DoModel,
     Op::ReturnControl,
+    Op::KillCar,
+    Op::FreeupCar,
+    Op::PlayerAreBothOnscreen,
+    Op::RedArrow,
+    Op::RedArrowOff,
+    Op::DropOn,
+    Op::GotoDropoff,
+    Op::KillDrop,
+    Op::KillObj,
+    Op::Obtain,
+    Op::Throw,
+    Op::SetupRepo,
+    Op::DoRepo,
+    Op::HellOn,
 ];
 
 /// Commands the VM carries out for only some of their uses.
@@ -430,9 +444,10 @@ pub const PARTIAL_OPS: &[Op] = &[Op::PedOn];
 /// shops with the level (`World::load_section`, `Pickups::from_section`);
 /// when the mission runs, the crates are the script's `POWERUP_ON`s'. The
 /// VM fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s, `CARTRIGGER`s,
-/// `DUM_MISSION_TRIG`s, `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s, counts
-/// with the counters, points at `TARGET`s, rings the `TELEPHONE`s, makes
-/// the `PARKED`, `PARKED_PIXELS` and `FUTURECAR` cars, makes the `DOOR`s in
+/// `DUM_MISSION_TRIG`s, `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s and
+/// `GUN_TRIG`s, counts with the counters, points at `TARGET`s, rings the
+/// `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
+/// `FUTURECAR` cars, puts down the `FUTURE` drop-offs, makes the `DOOR`s in
 /// the map and opens and shuts
 /// them, edits the map at the `BLOCK_INFO`s and sets off
 /// blasts at the `DUMMY`s. Every other
@@ -467,6 +482,12 @@ pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::DumMissionTrig,
     DeclKind::DamageTrig,
     DeclKind::AltDamageTrig,
+    DeclKind::GunTrig,
+    DeclKind::Hells,
+    DeclKind::Future,
+    // Kept by the original, but nothing in a single-player game acts on it
+    // (DOSBox-X, docs/M6B_PROBES.md): there is nothing to do.
+    DeclKind::TargetScore,
     DeclKind::MissionCounter,
     DeclKind::SecretMissionCounter,
     DeclKind::MissionTotal,

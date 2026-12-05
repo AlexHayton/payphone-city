@@ -348,6 +348,31 @@ impl Scene {
         )
     }
 
+    /// [`Self::arrow_sprite`] in player 2's colours: the mission's red arrow.
+    pub fn red_arrow_sprite(&self, pos16: [i32; 3], angle: i32) -> Option<SpriteInstance> {
+        ppc_render::sprites::arrow_sprite_in(
+            &self.style,
+            &self.atlas,
+            ppc_render::sprites::from_sim(pos16),
+            angle,
+            ppc_sim::mission::vm::RED_ARROW_TABLE,
+        )
+    }
+
+    /// A drop-off the mission script put down: object `object`, turned
+    /// `turn` (1024 a turn) as a phone is.
+    pub fn drop_sprite(&self, object: usize, pos16: [i32; 3], turn: i32) -> Option<SpriteInstance> {
+        use ppc_render::sprites::{draw_angle, startup_heading};
+        ppc_render::sprites::object_sprite(
+            &self.style,
+            &self.atlas,
+            object,
+            0,
+            ppc_render::sprites::from_sim(pos16),
+            draw_angle(startup_heading(turn as i16)),
+        )
+    }
+
     /// A payphone the mission script made (object 0x28), in frame `frame`,
     /// on block `block` (x, y and the layer it stands on), turned `turn`
     /// as the app draws it.

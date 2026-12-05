@@ -135,7 +135,27 @@ them.
   - `LOCATE` waits for the player to reach a target on foot. Its p5 sets the
     distance in original pixels. Arrival takes p2 and timeout takes p3.
   - `GENERAL_ONSCREEN` tests the current target position against the camera
-    rectangle on each visit, using declaration coordinates for unspawned targets;
+    rectangle on each visit, using declaration coordinates for unspawned targets.
+    `PLAYER_ARE_BOTH_ONSCREEN` is the same test (AmiGTA1);
+  - the drop-off (DOSBox-X, `M6B_PROBES.md`, bag throw): `DROP_ON` puts
+    down the object its `FUTURE` names (the first number, from the style's
+    object list), half a block east and south of the `FUTURE`'s pixels.
+    It is drawn, and a second `DROP_ON` puts the same one back. It pays p5
+    and takes p2. `GOTO_DROPOFF` looks for him every 8 frames, on foot or
+    in a car. Within 16 of the original's pixels of the object on both axes,
+    it pays p5 and takes p2. A positive p4 times it out after p4 × 8 frames
+    (56 is 19 seconds), taking p3. `KILL_DROP` takes the object away and
+    takes p2 without pay; with none put down it takes p3. `KILL_OBJ` takes
+    it away, pays p5 and takes p2. `OBTAIN` and `THROW` (the money bag he
+    throws to the boat) pay p5 and take p2 at once: in DOSBox-X both ran
+    within a frame of his arrival, with no key pressed and nothing drawn,
+    wherever the boat was;
+  - `RED_ARROW` puts up the second arrow, drawn in player 2's colours
+    (AmiGTA1). It points at a fixed point: where p1 is as the command runs
+    (a made pedestrian where he stands, otherwise its declaration). It is
+    placed as the first arrow is. `RED_ARROW -1` puts out the first arrow
+    instead. `RED_ARROW_OFF` puts the red arrow out. Both pay p5 and take
+    p2, and `RESET` puts it out too;
   - `ARROW` marks a fixed position, including the declared position of an
     unspawned mission target. `ARROWCAR` follows a bound mission car and
     leaves the current marker alone when its target has no car.
@@ -207,6 +227,22 @@ them.
     blows up a fleet car. It pays p5 and takes p2. `ARMEDMESS` and
     `DISARMMESS` show `bomb_on` and `bomb_off` on the big card, pay p5 and
     take p2 (AmiGTA1).
+    `KILL_CAR` takes the named car out of the world, with no wreck and no
+    score, unless he drives it (AmiGTA1). `IS_GOAL_DEAD` and `DESTROY`
+    then count it gone. `FREEUP_CAR` lets the named car go to traffic,
+    unlocked and no longer the mission's, as `RESET` releases a temporary
+    one, and the script still watches it. Both pay p5 and take p2; a car
+    not made is left alone.
+    `HELL_ON` makes a `FUTURECAR`'s car as `CAR_ON` does, its rider sitting
+    on it, but always as model 3, a bike, whatever the declaration says
+    (AmiGTA1). It takes p3 when there is no room.
+    `SETUP_REPO` stores the `FUTUREPED` p4 as the named car's owner, where
+    the original keeps it (the car's turn), and takes p2 without pay.
+    `DO_REPO` waits for him to drive the car, then pays p5 and takes p2.
+    Meanwhile its p4 counts down a frame at a time in the command itself.
+    At 0 the owner is made at his declaration and walks to the car; there
+    he gets in and drives it off as traffic, and he can still be robbed of
+    it (AmiGTA1).
     `FREEZE_ENTER` turns the Enter key off, so the player cannot leave the
     rigged car he has just stolen, until `UNFREEZE_ENTER`; both pay p5 and
     take p2. `FREEZE_TIMED`'s countdown does not block Enter (DOSBox-X).
@@ -258,12 +294,22 @@ them.
   AmiGTA1 takes it for a command it lacks.
 - **Declarations:**
   - The interpreter fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s,
-    `DUM_MISSION_TRIG`s (once `ENABLE`d, when their car comes near) and
+    `DUM_MISSION_TRIG`s (once `ENABLE`d, when their car comes near),
     `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s (once `ENABLE`d, when the car he
-    drove into their square, a model car included, is wrecked there), counts
+    drove into their square, a model car included, is wrecked there) and
+    `GUN_TRIG`s (when he fires a gun with his own block in their square,
+    edge included; a punch, or a shot into the square from outside, does
+    not count: DOSBox-X, `M6B_PROBES.md`), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
-    and places each `PARKED` car in the fleet. It keeps each `FUTURECAR`'s
-    model and turn for its `PARKED_ON`.
+    and places each `PARKED` car in the fleet. A `HELLS` is a parked bike
+    and stands from the start in the same way. This is a guess: [2]'s
+    `STEAL 273` has him take one, and AmiGTA1 makes none. It keeps each
+    `FUTURECAR`'s model and turn for its `PARKED_ON`, and each `FUTURE`'s
+    object and turn for its `DROP_ON`.
+  - `TARGET_SCORE` (one per city) needs nothing: the original keeps its
+    value, but nothing in a single-player game acts on it. A level ends by
+    its script's own `SCORE_CHECK` (DOSBox-X; `MISSION_VM.md`, "The points
+    target"). `OBJECT` ([1]'s `200`, which no command names) is not read.
   - Each `PED` stands in the level from its start, as the original makes
     them when it loads, and takes its type as `CHANGE_PED_TYPE` gives one:
     a type 5 follows the pedestrian its fourth number names.
@@ -289,9 +335,9 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 101 of them, 19545 of the 20130 lines (97.0%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 115 of them, 19616 of the 20130 lines (97.4%), and 1 more in part (392 lines).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 33 of them, 4341 of the 4568 lines (95.0%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -374,7 +420,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 | 148 | `INC_HEADS`                |    22 |   0 |   2 |     0 |     0 |    15 |     5 | yes     |
 | 137 | `KF_BRIEF_TIMED`           |    22 |   0 |   0 |     6 |     6 |     5 |     5 | yes     |
 |  46 | `EXPLODE_CAR`              |    21 |   0 |   2 |     9 |     4 |     0 |     6 | yes     |
-|  43 | `KILL_OBJ`                 |    21 |   1 |   4 |    10 |     2 |     4 |     0 |         |
+|  43 | `KILL_OBJ`                 |    21 |   1 |   4 |    10 |     2 |     4 |     0 | yes     |
 |  73 | `OPEN_DOOR`                |    21 |   0 |   6 |     8 |     7 |     0 |     0 | yes     |
 | 124 | `SET_PED_SPEED`            |    20 |   2 |   2 |     5 |     1 |     2 |     8 | yes     |
 | 118 | `PED_POLICE`               |    19 |   0 |   0 |     6 |    10 |     3 |     0 |         |
@@ -392,37 +438,37 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  16 | `MPHONE`                   |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
 |  47 | `START_MODEL`              |    12 |   0 |   1 |     2 |     3 |     3 |     3 | yes     |
 | 107 | `GET_CAR_INFO`             |     9 |   0 |   0 |     3 |     4 |     1 |     1 |         |
-| 121 | `HELL_ON`                  |     9 |   3 |   2 |     0 |     0 |     4 |     0 |         |
+| 121 | `HELL_ON`                  |     9 |   3 |   2 |     0 |     0 |     4 |     0 | yes     |
 |  96 | `KILL_PROCESS`             |     9 |   0 |   0 |     9 |     0 |     0 |     0 | yes     |
 |  97 | `NEXT_KICK`                |     8 |   0 |   0 |     7 |     0 |     1 |     0 | yes     |
-| 144 | `RED_ARROW`                |     8 |   2 |   2 |     1 |     1 |     1 |     1 |         |
+| 144 | `RED_ARROW`                |     8 |   2 |   2 |     1 |     1 |     1 |     1 | yes     |
 | 102 | `SCORE_CHECK`              |     8 |   1 |   1 |     2 |     2 |     1 |     1 | yes     |
 |  10 | `END`                      |     7 |   2 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  93 | `FREEZE_ENTER`             |     7 |   2 |   1 |     0 |     4 |     0 |     0 | yes     |
 |  92 | `FREEZE_TIMED`             |     7 |   1 |   0 |     0 |     3 |     2 |     1 | yes     |
 |  58 | `MODEL_HUNT`               |     7 |   0 |   0 |     0 |     0 |     4 |     3 |         |
-|  50 | `KILL_CAR`                 |     6 |   1 |   3 |     1 |     0 |     0 |     1 |         |
+|  50 | `KILL_CAR`                 |     6 |   1 |   3 |     1 |     0 |     0 |     1 | yes     |
 | 112 | `PIXEL_CAR_ON`             |     6 |   0 |   0 |     0 |     5 |     0 |     1 |         |
 |  60 | `STARTUP`                  |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  80 | `BANK_ALARM_ON`            |     5 |   2 |   1 |     1 |     0 |     1 |     0 | yes     |
-| 146 | `RED_ARROW_OFF`            |     5 |   2 |   1 |     0 |     0 |     2 |     0 |         |
+| 146 | `RED_ARROW_OFF`            |     5 |   2 |   1 |     0 |     0 |     2 |     0 | yes     |
 |  34 | `ARMEDMESS`                |     4 |   2 |   2 |     0 |     0 |     0 |     0 | yes     |
-|  32 | `KILL_DROP`                |     4 |   2 |   2 |     0 |     0 |     0 |     0 |         |
+|  32 | `KILL_DROP`                |     4 |   2 |   2 |     0 |     0 |     0 |     0 | yes     |
 |  35 | `DISARMMESS`               |     3 |   2 |   1 |     0 |     0 |     0 |     0 | yes     |
 |  44 | `DO_GTA`                   |     3 |   2 |   1 |     0 |     0 |     0 |     0 | yes     |
-|  30 | `DROP_ON`                  |     3 |   1 |   2 |     0 |     0 |     0 |     0 |         |
-|  57 | `GOTO_DROPOFF`             |     3 |   1 |   2 |     0 |     0 |     0 |     0 |         |
+|  30 | `DROP_ON`                  |     3 |   1 |   2 |     0 |     0 |     0 |     0 | yes     |
+|  57 | `GOTO_DROPOFF`             |     3 |   1 |   2 |     0 |     0 |     0 |     0 | yes     |
 |   6 | `HUNTOFF`                  |     3 |   0 |   0 |     0 |     0 |     2 |     1 |         |
 |   5 | `HUNTON`                   |     3 |   0 |   0 |     0 |     0 |     2 |     1 |         |
 | 125 | `IS_PLAYER_ON_TRAIN`       |     3 |   1 |   2 |     0 |     0 |     0 |     0 | yes     |
-|  42 | `DO_REPO`                  |     2 |   0 |   2 |     0 |     0 |     0 |     0 |         |
-| 115 | `FREEUP_CAR`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 |         |
-|  13 | `OBTAIN`                   |     2 |   0 |   2 |     0 |     0 |     0 |     0 |         |
+|  42 | `DO_REPO`                  |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
+| 115 | `FREEUP_CAR`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
+|  13 | `OBTAIN`                   |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 117 | `PARKED_PIXELS_ON`         |     2 |   0 |   0 |     0 |     2 |     0 |     0 |         |
-|  84 | `PLAYER_ARE_BOTH_ONSCREEN` |     2 |   1 |   0 |     0 |     0 |     0 |     1 |         |
+|  84 | `PLAYER_ARE_BOTH_ONSCREEN` |     2 |   1 |   0 |     0 |     0 |     0 |     1 | yes     |
 | 145 | `RESET_WITH_BRIEFS`        |     2 |   0 |   0 |     2 |     0 |     0 |     0 |         |
-|  41 | `SETUP_REPO`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 |         |
-|  14 | `THROW`                    |     2 |   0 |   2 |     0 |     0 |     0 |     0 |         |
+|  41 | `SETUP_REPO`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
+|  14 | `THROW`                    |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 126 | `WRECK_A_TRAIN`            |     2 |   1 |   1 |     0 |     0 |     0 |     0 | yes     |
 
 In the original's table but used by none of these sections: `LOCATE_STOPPED`, `DRIVEON`, `ESCORT`, `EXPL_LAST`, `REMAP_CAR`, `ARE_BOTH_ONSCREEN`, `THROW_TO_POINT`, `MODEL_FUTURE`, `CHECK_PEDBACK`, `START_HIRED_ESC`, `DUMMY_OFF`, `WRECK_CURR_TRAIN`, `DELAY_CRIME`, `GARAGE_SEND`, `WAIT_FOR_PLAYER`, `START_CHOPPER`, `XXXX`, `SET_COLLIDE`, `WAIT_FOR_PLAYERS`, `IS_A_TRAIN_WRECKED`.
@@ -446,13 +492,13 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  16 | `SPRAY`                  |    50 |  15 |  15 |     5 |     5 |     5 |     5 | yes     |
 |   1 | `PED`                    |    39 |   0 |   0 |     1 |     1 |    14 |    23 | yes     |
 |  20 | `BOMBSHOP`               |    28 |   7 |   7 |     3 |     3 |     4 |     4 | yes     |
-|  11 | `FUTURE`                 |    25 |   3 |   4 |    10 |     2 |     5 |     1 |         |
+|  11 | `FUTURE`                 |    25 |   3 |   4 |    10 |     2 |     5 |     1 | yes     |
 |  17 | `BARRIER`                |    24 |   0 |   8 |     8 |     8 |     0 |     0 | yes     |
 |  13 | `CRANE`                  |    24 |   4 |   4 |     4 |     4 |     4 |     4 | yes     |
 |  59 | `CARDESTROY_TRIG`        |    23 |   0 |   0 |     1 |     4 |     9 |     9 |         |
 |  58 | `GUN_SCREEN_TRIG`        |    23 |   0 |   0 |     3 |     6 |     2 |    12 |         |
 |  60 | `CARWAIT_TRIG`           |    22 |   0 |   0 |     6 |     8 |     2 |     6 |         |
-|  57 | `GUN_TRIG`               |    20 |   3 |   3 |     0 |     0 |     5 |     9 |         |
+|  57 | `GUN_TRIG`               |    20 |   3 |   3 |     0 |     0 |     5 |     9 | yes     |
 |  40 | `SPECIFIC_DOOR`          |    19 |   0 |   0 |     4 |     2 |    11 |     2 | yes     |
 |  53 | `MOVING_TRIG_HIRED`      |    14 |   0 |   0 |     3 |     5 |     4 |     2 |         |
 |  34 | `MPHONES`                |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
@@ -460,12 +506,12 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  55 | `CARBOMB_TRIG`           |     9 |   0 |   0 |     2 |     1 |     3 |     3 |         |
 |  66 | `MISSION_COUNTER`        |     8 |   2 |   2 |     1 |     1 |     1 |     1 | yes     |
 |  32 | `MOVING_TRIG`            |     8 |   0 |   0 |     0 |     4 |     0 |     4 |         |
-|  27 | `HELLS`                  |     7 |   4 |   3 |     0 |     0 |     0 |     0 |         |
+|  27 | `HELLS`                  |     7 |   4 |   3 |     0 |     0 |     0 |     0 | yes     |
 |  68 | `MISSION_TOTAL`          |     7 |   1 |   1 |     1 |     2 |     1 |     1 | yes     |
 |  36 | `GTA_DEMAND`             |     6 |   3 |   3 |     0 |     0 |     0 |     0 | yes     |
 |   3 | `PLAYER`                 |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  67 | `SECRET_MISSION_COUNTER` |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
-|  41 | `TARGET_SCORE`           |     6 |   1 |   1 |     1 |     1 |     1 |     1 |         |
+|  41 | `TARGET_SCORE`           |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  69 | `CARSTUCK_TRIG`          |     5 |   0 |   0 |     0 |     0 |     3 |     2 |         |
 |  70 | `BASIC_BARRIER`          |     4 |   0 |   0 |     0 |     4 |     0 |     0 | yes     |
 |  64 | `PARKED_PIXELS`          |     4 |   0 |   0 |     0 |     0 |     2 |     2 | yes     |

@@ -1,0 +1,69 @@
+# GUN_TRIG in GTA8.EXE (docs/M6B_PROBES.md, GUN_TRIG), on the `gun_trig`
+# overlay (tools/dosprobe/gun_trig_scenarios.py): A (60,128) pays 1,000 and
+# B (40,128) 10,000, both radius 2. Booted with `suckmyrocket` for the guns;
+# fists first, `x` then gives the pistol. Each `d*` dump comes after one act:
+#   d0 start (72,128)   d1 ran into A's centre, stood 3 s   d2 punched in A
+#   d3 pistol fired in A   d4 ran to B's east edge block (42,128), fired
+# He runs 1.46 blocks a second (gun_trig_short: 8.6 blocks in 5.9 s); the
+# camera block at 0x3bd4a8 (x, y 16.16 at +2/+6, pixels) says where he is.
+# gun_trig_short, run with the walks 30% too short, stopped him at x 63.9,
+# a block east of A's square, and there his punches and pistol fire west
+# (bullets through A's square) did not set A off.
+#
+#     python3 tools/dosprobe/gun_trig_scenarios.py tools/dosprobe/build/overlays/gun_trig
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/gun_trig \
+#         --script tools/dosprobe/scripts/gun_trig.probe --out tools/dosprobe/out/gun_trig \
+#         --cycles 150000 --fast --png --timeout 600
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/gun_trig/d*.bin
+3500 tap esc 80
++2000 tap enter 80
++3000 tap delete 60
++300 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap s 50
++120 tap u 50
++120 tap c 50
++120 tap k 50
++120 tap m 50
++120 tap y 50
++120 tap r 50
++120 tap o 50
++120 tap c 50
++120 tap k 50
++120 tap e 50
++120 tap t 50
++150 tap enter 80
++500 tap enter 80
++1200 tap enter 80
+
+20000 shot start
+20100 memdump d0 0 a00000
+21000 down up
+29200 up up
+29300 shot in_a
+32000 memdump d1 0 a00000
+32100 shot in_a_stood
+32500 down lctrl
+34000 up lctrl
+34500 shot punched
+35500 memdump d2 0 a00000
+36000 tap x 60
+36500 shot pistol
+37000 down lctrl
+38000 up lctrl
+38500 shot fired_a
+39500 memdump d3 0 a00000
+40000 down up
+52300 up up
+52400 shot at_b_edge
+52600 down lctrl
+53600 up lctrl
+53800 shot fired_b
+55000 memdump d4 0 a00000
+56000 quit
