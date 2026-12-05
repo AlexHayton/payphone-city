@@ -310,6 +310,23 @@ pub trait ScriptWorld {
     /// frozen, so he cannot leave the car he drives.
     fn freeze_enter(&mut self, _frozen: bool) {}
 
+    /// `START_MODEL`: he drives a model car made where his own car stands,
+    /// which waits for him there. False when not now (he is not driving,
+    /// or a model car is out).
+    fn model_start(&mut self) -> bool {
+        false
+    }
+
+    /// The model car session as `DO_MODEL` reads it: out (`Alive`, its
+    /// wreck watched included), gone off (`Dead`), or got out of
+    /// (`Cancel`); `None` with no session.
+    fn model_state(&self) -> Option<crate::world::ModelState> {
+        None
+    }
+
+    /// `RETURN_CONTROL`: he has his own car back and the session is over.
+    fn model_return(&mut self) {}
+
     /// The car he is in, by his state (record +0xb9 0, +0xbd the car): at
     /// the wheel with the door shut. `STEAL`'s test (0xee930) comes to the
     /// same: the car's driver is his ped, in it, and his ped's sprite
@@ -921,6 +938,18 @@ impl ScriptWorld for World {
             c.damage = 0;
         }
         self.say(format!("car: bomb kind {kind} fitted to {car}"));
+    }
+
+    fn model_start(&mut self) -> bool {
+        self.start_model_car()
+    }
+
+    fn model_state(&self) -> Option<crate::world::ModelState> {
+        self.model_car_state()
+    }
+
+    fn model_return(&mut self) {
+        self.return_control();
     }
 
     fn freeze_enter(&mut self, frozen: bool) {

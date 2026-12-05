@@ -12,7 +12,7 @@ use ppc_sim::replay::{self, RunOptions};
 use ppc_sim::script::Script;
 use ppc_sim::vehicle::body_blocked;
 use ppc_sim::view::SimView;
-use ppc_sim::world::{Doing, Start, World};
+use ppc_sim::world::{Doing, ModelState, Start, World};
 
 const ROAD: u16 = 0x20;
 const PAVEMENT: u16 = 0x30;
@@ -5758,5 +5758,145 @@ fn run_bytes_plays_a_script_from_file_contents_and_names_what_is_wrong() {
             opts
         ))
         .is_empty()
+    );
+}
+
+/// The car table with a model car (style model 47) as record 2.
+fn model_car_world(b: &CmpBuilder, start: Start) -> World {
+    let cmp = Cmp::parse(&b.build()).unwrap();
+    let model_car = CarInfo {
+        width: 16,
+        length: 24,
+        model: 47,
+        ..saloon()
+    };
+    let mut w = World::new(
+        SimMap::new(cmp, WallTiles::gta(1)),
+        vec![saloon(), bus(), model_car],
+        SimView::GAME,
+        start,
+    );
+    w.drain_log();
+    w
+}
+
+/// [202]'s RC frenzy, cut down: one model car, a `DAMAGE_TRIG` three
+/// blocks south of his car (paying 1000), and `RETURN_CONTROL` paying 500.
+fn model_car_scene() -> World {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         5 (15,15,4) DUMMY 0 0\n40 (15,18,4) DAMAGE_TRIG 30 1\n-1\n\
+         9 ENABLE 40 0 0 0 0\n\
+         10 START_MODEL 5 11 0 -1 1\n11 DO_MODEL 10 -1 20 -1 0\n\
+         20 RETURN_CONTROL 10 21 0 0 500\n21 DONOWT 0 0 0 0 0\n\
+         30 DISABLE 40 0 0 0 0\n31 ARROW_OFF 0 -1 0 0 1000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..40);
+    let mut w = model_car_world(&b, south(14, 15));
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.put_in_car(0, 15, 15, 128);
+    w.drain_log();
+    w
+}
+
+/// Step until the log says `text`.
+fn run_until(w: &mut World, b: Buttons, text: &str, most: u32) {
+    for _ in 0..most {
+        w.step(press(b));
+        if log_has(w, text) {
+            return;
+        }
+    }
+    panic!("no '{text}' in {most} ticks");
+}
+
+#[test]
+fn the_model_car_drives_off_from_under_his_car_goes_off_and_he_is_back_in_it() {
+    let mut w = model_car_scene();
+    run_until(&mut w, Buttons::NONE, "model car: his car", 20);
+    let van = *w.model_car.as_ref().unwrap();
+    let d = w.driven.as_ref().unwrap();
+    assert_eq!(d.veh.model, 2, "at the wheel of the model car");
+    assert_eq!(
+        (d.veh.ox >> 21, d.veh.oy >> 21),
+        (15, 15),
+        "made where his car is"
+    );
+    let parked = w.traffic.standing().find(|c| c.serial == van.van).unwrap();
+    assert!(parked.locked && parked.model == 0, "his car waits, locked");
+    // A checkpoint mid-session restores it.
+    let saved = w.checkpoint().unwrap();
+    let mut again = model_car_scene();
+    again.restore_checkpoint(&saved).unwrap();
+    assert_eq!(again.model_car, w.model_car);
+    assert_eq!(again.hash(), w.hash());
+    // It drives clear of his car, south into the DAMAGE_TRIG's square.
+    let mut ticks = 0;
+    while w.driven.as_ref().unwrap().veh.oy >> 21 < 18 {
+        run(&mut w, Buttons::UP, 1);
+        ticks += 1;
+        assert!(ticks < 300, "the model car never got there");
+    }
+    assert!(w.model_car.unwrap().clear);
+    w.drain_log();
+    // Fire: it goes off, and he is in his own car with the camera on the wreck.
+    let before = w.score.score;
+    w.step(press(Buttons::FIRE));
+    let log: Vec<_> = w.drain_log().into_iter().map(|l| l.text).collect();
+    assert!(log.iter().any(|l| l.contains("went off")), "{log:?}");
+    assert!(log.iter().any(|l| l.contains("back in his own car")));
+    let d = w.driven.as_ref().unwrap();
+    assert_eq!((d.veh.model, d.serial), (0, van.van));
+    assert!(
+        w.traffic.standing().any(|c| c.model == 2 && c.wrecked),
+        "the wreck stays"
+    );
+    // He waits while the camera is on the wreck: his car does not move.
+    let at = (d.veh.ox, d.veh.oy);
+    run(&mut w, Buttons::UP, 20);
+    let d = w.driven.as_ref().unwrap();
+    assert_eq!((d.veh.ox, d.veh.oy), at, "inputs held");
+    assert_eq!(w.model_car.unwrap().state, ModelState::Watching);
+    // The wreck in the square sets off the DAMAGE_TRIG; with no car left
+    // DO_MODEL takes p3 and RETURN_CONTROL pays.
+    run_until(&mut w, Buttons::NONE, "model car: control returned", 400);
+    assert!(w.model_car.is_none());
+    run(&mut w, Buttons::NONE, 5);
+    assert!(
+        w.score.score - before >= 1500,
+        "{} paid",
+        w.score.score - before
+    );
+    assert!(
+        !w.traffic.standing().any(|c| c.serial == van.van),
+        "he has it"
+    );
+    run(&mut w, Buttons::UP, 20);
+    assert_ne!(w.driven.as_ref().unwrap().veh.oy, at.1, "he drives again");
+}
+
+#[test]
+fn enter_in_the_model_car_ends_the_session_with_him_out_of_his_own_car() {
+    let mut w = model_car_scene();
+    run_until(&mut w, Buttons::NONE, "model car: his car", 20);
+    let van = w.model_car.unwrap().van;
+    run(&mut w, Buttons::UP, 30);
+    run(&mut w, Buttons::NONE, 40);
+    let model_at = w.driven.as_ref().unwrap().veh.oy;
+    w.step(press(Buttons::ENTER));
+    assert!(log_has(&mut w, "model car: he got out"));
+    assert!(matches!(w.doing, Doing::Exiting(_)), "{:?}", w.doing);
+    run_until(&mut w, Buttons::NONE, "model car: control returned", 20);
+    run(&mut w, Buttons::NONE, 40);
+    assert_eq!(w.doing, Doing::OnFoot);
+    assert_eq!((w.player.y >> 21), 15, "by his own car");
+    let parked = w.traffic.standing().find(|c| c.serial == van).unwrap();
+    assert!(!parked.locked, "unlocked again");
+    assert!(
+        w.traffic
+            .standing()
+            .any(|c| c.model == 2 && !c.wrecked && c.y == model_at),
+        "the model car stays where it stopped"
     );
 }

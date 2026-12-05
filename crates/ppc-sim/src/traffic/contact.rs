@@ -226,7 +226,7 @@ impl Traffic {
     }
 
     /// A burnt-out wreck where the player's car blew up: every panel
-    /// dented, and nobody can get into it.
+    /// dented, and nobody can get into it. Returns its serial.
     #[allow(clippy::too_many_arguments)]
     pub fn leave_wreck(
         &mut self,
@@ -237,25 +237,14 @@ impl Traffic {
         face: i32,
         layer: i32,
         remap: i32,
-    ) -> bool {
-        if self
-            .abandon(cars, model, x, y, face, layer, remap, cars::WRECKED)
-            .is_none()
-        {
-            return false;
-        }
-        let n = self.n;
-        if let Some(c) = self.cars[..n]
-            .iter_mut()
-            .find(|c| !c.done && c.abandoned && !c.wrecked && c.x == x && c.y == y)
-        {
-            c.wrecked = true;
-            c.dmg_bits = cars::DAMAGE_MASK;
-            c.fuse = 0;
-            c.fire_ticks = 400;
-            return true;
-        }
-        false
+    ) -> Option<u64> {
+        let serial = self.abandon(cars, model, x, y, face, layer, remap, cars::WRECKED)?;
+        let c = self.car_mut(serial)?;
+        c.wrecked = true;
+        c.dmg_bits = cars::DAMAGE_MASK;
+        c.fuse = 0;
+        c.fire_ticks = 400;
+        Some(c.serial)
     }
 
     /// The car in the fleet with this serial.

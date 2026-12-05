@@ -207,6 +207,21 @@ them.
     `FREEZE_ENTER` turns the Enter key off, so the player cannot leave the
     rigged car he has just stolen, until `UNFREEZE_ENTER`; both pay p5 and
     take p2. `FREEZE_TIMED`'s countdown does not block Enter (DOSBox-X).
+  - the model car (`MISSION_VM.md`, "The model car"; DOSBox-X):
+    `START_MODEL` waits until he drives, then leaves his car standing,
+    locked, and puts him at the wheel of a model car (style model 47) made
+    where it is, with its heading. p5 is how many model cars the job has;
+    each start spends one, and with none left it takes p3. It takes p2
+    without pay. `DO_MODEL` watches the session. Fire sets the model car
+    off as a car wreck, the player's blast. The camera stays on the wreck
+    for 101 game frames, and then he is back in his own car with the next
+    model car under it. After the last one, `DO_MODEL` takes p3. Enter in
+    the model car also takes p3 at once, and he is out of his own car on
+    foot. The car p4 names written off takes p2 some 100 frames later
+    (AmiGTA1), and his death ends the session and the process. It never
+    pays. `RETURN_CONTROL` gives him his own car back and ends the session.
+    It pays p5 and takes p2. His own car is not protected: wrecked, it
+    takes him with it.
   - map: `CHANGE_BLOCK` sets a `BLOCK_INFO`'s block type word (and, from
     bits 16–23, its extra byte), and `CHANGE_TYPE` one of its face tiles,
     as measured in GTA8.EXE. The city is drawn again where it changed. Both
@@ -239,8 +254,10 @@ them.
   its section and line once. It never takes the command's success path.
   AmiGTA1 takes it for a command it lacks.
 - **Declarations:**
-  - The interpreter fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s and
-    `DUM_MISSION_TRIG`s (once `ENABLE`d, when their car comes near), counts
+  - The interpreter fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s,
+    `DUM_MISSION_TRIG`s (once `ENABLE`d, when their car comes near) and
+    `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s (once `ENABLE`d, when the car he
+    drove into their square, a model car included, is wrecked there), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
     and places each `PARKED` car in the fleet. It keeps each `FUTURECAR`'s
     model and turn for its `PARKED_ON`.
@@ -269,9 +286,9 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 97 of them, 19470 of the 20130 lines (96.7%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 100 of them, 19531 of the 20130 lines (97.0%), and 1 more in part (392 lines).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 31 of them, 4338 of the 4568 lines (94.9%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 33 of them, 4341 of the 4568 lines (95.0%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -337,7 +354,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  27 | `LOCK_DOOR`                |    41 |   0 |   2 |    14 |    10 |     3 |    12 | yes     |
 |  78 | `GET_DRIVER_INFO`          |    40 |   0 |   3 |     6 |    11 |    10 |    10 | yes     |
 |  75 | `PED_OUT_OF_CAR`           |    40 |   0 |   3 |     6 |    11 |    10 |    10 | yes     |
-|  49 | `RETURN_CONTROL`           |    37 |   0 |   5 |     6 |     8 |     9 |     9 |         |
+|  49 | `RETURN_CONTROL`           |    37 |   0 |   5 |     6 |     8 |     9 |     9 | yes     |
 |  24 | `SETBOMB`                  |    35 |   7 |   6 |     1 |     1 |    10 |    10 | yes     |
 |  21 | `GOTO`                     |    33 |   0 |   0 |    13 |     6 |    12 |     2 | yes     |
 | 139 | `KF_BRIEF_GENERAL`         |    32 |   0 |   0 |     0 |     0 |    15 |    17 | yes     |
@@ -367,10 +384,10 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 |         |
 |  94 | `UNFREEZE_ENTER`           |    14 |   5 |   4 |     0 |     5 |     0 |     0 | yes     |
 |  76 | `BANK_ROBBERY`             |    13 |   3 |   3 |     1 |     5 |     1 |     0 | yes     |
-|  48 | `DO_MODEL`                 |    12 |   0 |   1 |     2 |     3 |     3 |     3 |         |
+|  48 | `DO_MODEL`                 |    12 |   0 |   1 |     2 |     3 |     3 |     3 | yes     |
 |  87 | `EXPL_PED`                 |    12 |   0 |   0 |     6 |     3 |     1 |     2 |         |
 |  16 | `MPHONE`                   |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
-|  47 | `START_MODEL`              |    12 |   0 |   1 |     2 |     3 |     3 |     3 |         |
+|  47 | `START_MODEL`              |    12 |   0 |   1 |     2 |     3 |     3 |     3 | yes     |
 | 107 | `GET_CAR_INFO`             |     9 |   0 |   0 |     3 |     4 |     1 |     1 |         |
 | 121 | `HELL_ON`                  |     9 |   3 |   2 |     0 |     0 |     4 |     0 |         |
 |  96 | `KILL_PROCESS`             |     9 |   0 |   0 |     9 |     0 |     0 |     0 | yes     |
@@ -452,11 +469,11 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 |         |
 |  65 | `CHOPPER_ENDPOINT`       |     2 |   0 |   0 |     0 |     0 |     1 |     1 |         |
 |  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 |         |
-|  56 | `DAMAGE_TRIG`            |     2 |   0 |   0 |     0 |     2 |     0 |     0 |         |
+|  56 | `DAMAGE_TRIG`            |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  31 | `MODEL_BARRIER`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
 |  61 | `PEDCAR_TRIG`            |     2 |   0 |   0 |     1 |     0 |     0 |     1 |         |
 |  33 | `SPECIFIC_BARR`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
-|  71 | `ALT_DAMAGE_TRIG`        |     1 |   0 |   0 |     1 |     0 |     0 |     0 |         |
+|  71 | `ALT_DAMAGE_TRIG`        |     1 |   0 |   0 |     1 |     0 |     0 |     0 | yes     |
 |  38 | `BOMBSHOP_COST`          |     1 |   0 |   1 |     0 |     0 |     0 |     0 | yes     |
 |   2 | `OBJECT`                 |     1 |   1 |   0 |     0 |     0 |     0 |     0 |         |
 

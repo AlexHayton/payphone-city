@@ -417,6 +417,9 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::KfCancelBriefing,
     Op::KfBriefGeneral,
     Op::KfCancelGeneral,
+    Op::StartModel,
+    Op::DoModel,
+    Op::ReturnControl,
 ];
 
 /// Commands the VM carries out for only some of their uses.
@@ -425,8 +428,8 @@ pub const PARTIAL_OPS: &[Op] = &[Op::PedOn];
 /// The declarations ppc-sim reads. The world loads the start, crates and
 /// shops with the level (`World::load_section`, `Pickups::from_section`);
 /// when the mission runs, the crates are the script's `POWERUP_ON`s'. The
-/// VM fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s, `CARTRIGGER`s and
-/// `DUM_MISSION_TRIG`s, counts
+/// VM fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s, `CARTRIGGER`s,
+/// `DUM_MISSION_TRIG`s, `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s, counts
 /// with the counters, points at `TARGET`s, rings the `TELEPHONE`s, makes
 /// the `PARKED`, `PARKED_PIXELS` and `FUTURECAR` cars, makes the `DOOR`s in
 /// the map and opens and shuts
@@ -461,6 +464,8 @@ pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::ParkedPixels,
     DeclKind::Cartrigger,
     DeclKind::DumMissionTrig,
+    DeclKind::DamageTrig,
+    DeclKind::AltDamageTrig,
     DeclKind::MissionCounter,
     DeclKind::SecretMissionCounter,
     DeclKind::MissionTotal,

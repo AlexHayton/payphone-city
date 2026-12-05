@@ -26,6 +26,9 @@ use ppc_fixed::trig::{cos, dir16, sin, step_dir};
 use ppc_formats::mission::Section;
 use ppc_formats::style::CarInfo;
 
+mod model_car;
+pub use model_car::{ModelCar, ModelState};
+
 /// Health at the start and after a respawn.
 pub const FULL_HEALTH: i32 = 100;
 /// Ticks he burns once set alight, a point of health each.
@@ -318,6 +321,9 @@ pub struct World {
     /// so the script holds him in the car he drives (AmiGTA1's
     /// `freeze_enter`). `FREEZE_TIMED` does not set it (DOSBox-X).
     pub enter_frozen: bool,
+    /// `START_MODEL`'s session: he drives the model car while his own
+    /// waits where he left it ([`ModelCar`]). `None` outside one.
+    pub model_car: Option<ModelCar>,
     pub pickups: Pickups,
     pub cones: Cones,
     pub barricades: Barricades,
@@ -407,6 +413,10 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"JOB1");
                         bincode::options().serialize_into(&mut bytes, &vm.jobs)?;
                     }
+                    if !vm.damage_latch.is_empty() {
+                        bytes.extend_from_slice(b"DML1");
+                        bincode::options().serialize_into(&mut bytes, &vm.damage_latch)?;
+                    }
                 }
                 // Who killed the named dead, after the mission's tails.
                 if !self.peds.killers.is_empty() {
@@ -437,6 +447,11 @@ macro_rules! checkpoint_fields {
                 // FREEZE_ENTER, while it holds him.
                 if self.enter_frozen {
                     bytes.extend_from_slice(b"FRE1");
+                }
+                // START_MODEL's session, while it runs.
+                if let Some(m) = &self.model_car {
+                    bytes.extend_from_slice(b"MDL1");
+                    bincode::options().serialize_into(&mut bytes, m)?;
                 }
                 Ok(bytes)
             }
@@ -484,6 +499,10 @@ macro_rules! checkpoint_fields {
                             vm.jobs = codec.deserialize_from(&mut jobs)?;
                             input = jobs;
                         }
+                        if let Some(mut latch) = input.strip_prefix(b"DML1") {
+                            vm.damage_latch = codec.deserialize_from(&mut latch)?;
+                            input = latch;
+                        }
                     } else if input.is_empty() {
                         // Older VMs loaded FUTUREPED with an empty handle.
                         for d in &mut vm.decls {
@@ -525,6 +544,11 @@ macro_rules! checkpoint_fields {
                 if let Some(rest) = input.strip_prefix(b"FRE1") {
                     self.enter_frozen = true;
                     input = rest;
+                }
+                self.model_car = None;
+                if let Some(mut session) = input.strip_prefix(b"MDL1") {
+                    self.model_car = Some(codec.deserialize_from(&mut session)?);
+                    input = session;
                 }
                 if !input.is_empty() || self.traffic.n > self.traffic.cars.len()
                     || self.arms.weapon >= self.arms.ammo.len() {
@@ -646,6 +670,7 @@ impl World {
             frenzy: false,
             kf_clock: [-1; 2],
             enter_frozen: false,
+            model_car: None,
             pickups: Pickups::new(),
             cones,
             barricades,
@@ -793,7 +818,12 @@ impl World {
             .collect();
         let prev_kills = self.score.kills;
         let raw_fire = input.buttons.contains(Buttons::FIRE);
-        let (b, twin_stick) = if self.bust_timer > 0 || self.foot_arrest > 0 || self.game_over {
+        // While the camera watches a model car's wreck he does nothing.
+        let (b, twin_stick) = if self.bust_timer > 0
+            || self.foot_arrest > 0
+            || self.game_over
+            || self.model_watching()
+        {
             (Buttons::NONE, None)
         } else {
             (input.buttons, input.twin_stick)
@@ -852,6 +882,10 @@ impl World {
                 self.hud_pager(crate::hud::HudText::literal("BOMB ARMED!"), Some(5));
             }
         }
+        // In the model car, fire sets it off.
+        if pressed.contains(Buttons::FIRE) && self.in_model_car() {
+            self.model_car_blast();
+        }
         if pressed.contains(Buttons::ALL_WEAPONS) {
             self.arms.ammo[weapons::weapon::PISTOL..].fill(99);
             self.say("cheat: keypad-* - every weapon, 99 rounds".into());
@@ -867,6 +901,8 @@ impl World {
                         self.try_enter();
                     }
                 }
+                // Out of the model car is out of the van (DOSBox-X).
+                Doing::Driving if self.in_model_car() => self.model_car_cancel(),
                 Doing::Driving => self.try_exit(),
                 Doing::Riding(t) => self.try_get_off(t),
                 // A press mid-animation is dropped, not queued.
@@ -929,6 +965,7 @@ impl World {
             };
             self.drive(pedals, dos_frame);
         }
+        self.model_car_tick(dos_frame);
         self.trigger(dos_frame);
         self.cannon_tick(dos_frame);
         // The DOS camera and weapons share the 23.333 Hz game-frame cadence.
@@ -944,6 +981,7 @@ impl World {
                     self.camera.lock_centre(pos, target);
                 }
             }
+            self.model_car_camera();
         }
         let centre = self.run_traffic();
         self.run_trains();
@@ -2126,6 +2164,7 @@ impl World {
     fn finish_card(&mut self) {
         let was = self.card;
         self.card = Card::None;
+        self.model_car_end();
         if self.doing == Doing::Driving {
             let face = self.driven.as_ref().map_or(0, |d| d.veh.angle());
             self.park_driven(face);
@@ -2921,10 +2960,8 @@ impl World {
     /// Leave the driven car standing in the fleet where it is, facing
     /// `face`, under the serial it had before (AmiGTA1's `leave_car`). Its
     /// dents go with it, which AmiGTA1 drops.
-    pub(crate) fn park_driven(&mut self, face: i32) {
-        let Some(d) = self.driven.take() else {
-            return;
-        };
+    pub(crate) fn park_driven(&mut self, face: i32) -> Option<u64> {
+        let d = self.driven.take()?;
         let v = &d.veh;
         let remap = i32::from(v.remap.unwrap_or(0)) - 1;
         let (x, y) = (v.ox, v.oy);
@@ -2933,7 +2970,7 @@ impl World {
             .abandon(&self.cars, v.model, x, y, face, d.layer, remap, v.damage)
         else {
             self.say("car: fleet full, car lost".into());
-            return;
+            return None;
         };
         if d.serial != 0 {
             self.traffic.rename_car(serial, d.serial);
@@ -2943,9 +2980,13 @@ impl World {
             c.dmg_bits = v.dmg_bits;
             c.mission |= d.mission;
         }
+        Some(serial)
     }
 
     fn drive(&mut self, pedals: Pedals, dos_frame: bool) {
+        // The model car starts out under the van: the van is no obstacle
+        // to it until it has driven clear.
+        let van_under = self.model_van_under();
         let Some(d) = self.driven.as_mut() else {
             return;
         };
@@ -3072,6 +3113,9 @@ impl World {
                 }
             } else {
                 let (hl, hw) = (traffic::half_len(ci), traffic::half_wid(ci));
+                if let Some(i) = van_under {
+                    self.traffic.cars[i].done = true;
+                }
                 let mut pos = (v.ox, v.oy, v.ang16);
                 if self
                     .traffic
@@ -3097,6 +3141,9 @@ impl World {
                     v.mass,
                     d.layer,
                 );
+                if let Some(i) = van_under {
+                    self.traffic.cars[i].done = false;
+                }
                 if r.dvx != 0 || r.dvy != 0 || r.dyaw != 0 {
                     v.vx += r.dvx;
                     v.vy += r.dvy;
@@ -4246,6 +4293,10 @@ impl World {
         }
         if self.enter_frozen {
             h.u8(0xfe);
+        }
+        if let Some(m) = &self.model_car {
+            h.u8(0xfd);
+            m.sim_hash(&mut h);
         }
         match self.doing {
             Doing::OnFoot => h.u8(0),

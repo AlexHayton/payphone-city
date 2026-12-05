@@ -1,0 +1,153 @@
+# model_car_runway --cars 2: drive east 1 s, brake, then Enter in the model car.
+# Cancel should take DO_MODEL's p3 (10,000), then RETURN_CONTROL's p2 (100,000).
+3500 tap esc 80
+5500 tap enter 80
+8500 tap enter 80
+10000 tap enter 80
+17000 shot start
+17050 tap enter 70
+21550 shot boarded
+21600 memdump ram_swap 0 a00000
+22000 down up
+22000 memdump cam_drive_000 3bd4a8 40
+22043 memdump cam_drive_001 3bd4a8 40
+22086 memdump cam_drive_002 3bd4a8 40
+22129 memdump cam_drive_003 3bd4a8 40
+22172 memdump cam_drive_004 3bd4a8 40
+22215 memdump cam_drive_005 3bd4a8 40
+22258 memdump cam_drive_006 3bd4a8 40
+22301 memdump cam_drive_007 3bd4a8 40
+22344 memdump cam_drive_008 3bd4a8 40
+22387 memdump cam_drive_009 3bd4a8 40
+22430 memdump cam_drive_010 3bd4a8 40
+22473 memdump cam_drive_011 3bd4a8 40
+22516 memdump cam_drive_012 3bd4a8 40
+22559 memdump cam_drive_013 3bd4a8 40
+22602 memdump cam_drive_014 3bd4a8 40
+22645 memdump cam_drive_015 3bd4a8 40
+22688 memdump cam_drive_016 3bd4a8 40
+22731 memdump cam_drive_017 3bd4a8 40
+22774 memdump cam_drive_018 3bd4a8 40
+22817 memdump cam_drive_019 3bd4a8 40
+22860 memdump cam_drive_020 3bd4a8 40
+22903 memdump cam_drive_021 3bd4a8 40
+22946 memdump cam_drive_022 3bd4a8 40
+22989 memdump cam_drive_023 3bd4a8 40
+23000 up up
+23000 down down
+23032 memdump cam_drive_024 3bd4a8 40
+23075 memdump cam_drive_025 3bd4a8 40
+23118 memdump cam_drive_026 3bd4a8 40
+23161 memdump cam_drive_027 3bd4a8 40
+23204 memdump cam_drive_028 3bd4a8 40
+23247 memdump cam_drive_029 3bd4a8 40
+23290 memdump cam_drive_030 3bd4a8 40
+23333 memdump cam_drive_031 3bd4a8 40
+23376 memdump cam_drive_032 3bd4a8 40
+23419 memdump cam_drive_033 3bd4a8 40
+23462 memdump cam_drive_034 3bd4a8 40
+23505 memdump cam_drive_035 3bd4a8 40
+23548 memdump cam_drive_036 3bd4a8 40
+23591 memdump cam_drive_037 3bd4a8 40
+23634 memdump cam_drive_038 3bd4a8 40
+23677 memdump cam_drive_039 3bd4a8 40
+23720 memdump cam_drive_040 3bd4a8 40
+23763 memdump cam_drive_041 3bd4a8 40
+23806 memdump cam_drive_042 3bd4a8 40
+23849 memdump cam_drive_043 3bd4a8 40
+23892 memdump cam_drive_044 3bd4a8 40
+23935 memdump cam_drive_045 3bd4a8 40
+23978 memdump cam_drive_046 3bd4a8 40
+24000 up down
+24021 memdump cam_drive_047 3bd4a8 40
+24064 memdump cam_drive_048 3bd4a8 40
+24107 memdump cam_drive_049 3bd4a8 40
+25000 shot pre_enter
+25000 memdump ram_pre 0 a00000
+25100 tap enter 70
+25100 burst enter 40 100
+25150 memdump cam_enter_000 3bd4a8 40
+25250 memdump cam_enter_001 3bd4a8 40
+25350 memdump cam_enter_002 3bd4a8 40
+25450 memdump cam_enter_003 3bd4a8 40
+25550 memdump cam_enter_004 3bd4a8 40
+25650 memdump cam_enter_005 3bd4a8 40
+25750 memdump cam_enter_006 3bd4a8 40
+25850 memdump cam_enter_007 3bd4a8 40
+25950 memdump cam_enter_008 3bd4a8 40
+26050 memdump cam_enter_009 3bd4a8 40
+26150 memdump cam_enter_010 3bd4a8 40
+26250 memdump cam_enter_011 3bd4a8 40
+26350 memdump cam_enter_012 3bd4a8 40
+26450 memdump cam_enter_013 3bd4a8 40
+26550 memdump cam_enter_014 3bd4a8 40
+26650 memdump cam_enter_015 3bd4a8 40
+26750 memdump cam_enter_016 3bd4a8 40
+26850 memdump cam_enter_017 3bd4a8 40
+26950 memdump cam_enter_018 3bd4a8 40
+27050 memdump cam_enter_019 3bd4a8 40
+27150 memdump cam_enter_020 3bd4a8 40
+27250 memdump cam_enter_021 3bd4a8 40
+27350 memdump cam_enter_022 3bd4a8 40
+27450 memdump cam_enter_023 3bd4a8 40
+27550 memdump cam_enter_024 3bd4a8 40
+27650 memdump cam_enter_025 3bd4a8 40
+27750 memdump cam_enter_026 3bd4a8 40
+27850 memdump cam_enter_027 3bd4a8 40
+27950 memdump cam_enter_028 3bd4a8 40
+28050 memdump cam_enter_029 3bd4a8 40
+28150 memdump cam_enter_030 3bd4a8 40
+28250 memdump cam_enter_031 3bd4a8 40
+28350 memdump cam_enter_032 3bd4a8 40
+28450 memdump cam_enter_033 3bd4a8 40
+28550 memdump cam_enter_034 3bd4a8 40
+28650 memdump cam_enter_035 3bd4a8 40
+28750 memdump cam_enter_036 3bd4a8 40
+28850 memdump cam_enter_037 3bd4a8 40
+28950 memdump cam_enter_038 3bd4a8 40
+29050 memdump cam_enter_039 3bd4a8 40
+29150 memdump cam_enter_040 3bd4a8 40
+29250 memdump cam_enter_041 3bd4a8 40
+29350 memdump cam_enter_042 3bd4a8 40
+29450 memdump cam_enter_043 3bd4a8 40
+29550 memdump cam_enter_044 3bd4a8 40
+29650 memdump cam_enter_045 3bd4a8 40
+29750 memdump cam_enter_046 3bd4a8 40
+29850 memdump cam_enter_047 3bd4a8 40
+29950 memdump cam_enter_048 3bd4a8 40
+30050 memdump cam_enter_049 3bd4a8 40
+30150 memdump cam_enter_050 3bd4a8 40
+30250 memdump cam_enter_051 3bd4a8 40
+30350 memdump cam_enter_052 3bd4a8 40
+30450 memdump cam_enter_053 3bd4a8 40
+30550 memdump cam_enter_054 3bd4a8 40
+30650 memdump cam_enter_055 3bd4a8 40
+30750 memdump cam_enter_056 3bd4a8 40
+30850 memdump cam_enter_057 3bd4a8 40
+30950 memdump cam_enter_058 3bd4a8 40
+31050 memdump cam_enter_059 3bd4a8 40
+31150 memdump cam_enter_060 3bd4a8 40
+31250 memdump cam_enter_061 3bd4a8 40
+31350 memdump cam_enter_062 3bd4a8 40
+31450 memdump cam_enter_063 3bd4a8 40
+31550 memdump cam_enter_064 3bd4a8 40
+31650 memdump cam_enter_065 3bd4a8 40
+31750 memdump cam_enter_066 3bd4a8 40
+31850 memdump cam_enter_067 3bd4a8 40
+31950 memdump cam_enter_068 3bd4a8 40
+32050 memdump cam_enter_069 3bd4a8 40
+32150 memdump cam_enter_070 3bd4a8 40
+32250 memdump cam_enter_071 3bd4a8 40
+32350 memdump cam_enter_072 3bd4a8 40
+32450 memdump cam_enter_073 3bd4a8 40
+32550 memdump cam_enter_074 3bd4a8 40
+32650 memdump cam_enter_075 3bd4a8 40
+32750 memdump cam_enter_076 3bd4a8 40
+32850 memdump cam_enter_077 3bd4a8 40
+32950 memdump cam_enter_078 3bd4a8 40
+33050 memdump cam_enter_079 3bd4a8 40
+33500 memdump ram_after 0 a00000
+33600 shot after
+38000 memdump ram_end 0 a00000
+38100 shot end
+38500 quit

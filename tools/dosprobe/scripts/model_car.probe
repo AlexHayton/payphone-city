@@ -1,0 +1,404 @@
+# model_car_runway (tools/dosprobe/model_car_scenarios.py): three model cars.
+# Board the van; START_MODEL swaps him into car 1. Car 1: accelerate east
+# 2.5 s, brake 1.5 s, stop, fire (DAMAGE_TRIG). Car 2 (~100 ticks later):
+# full-lock left circle 3 s, brake, fire. Car 3: fire at once, beside the van.
+# `cam_*` dumps the camera block (u16 lens, i32 16.16 camera x/y at +2/+6,
+# u16 plane at +12, tracked car i32 24.8 x/y at +36/+40, half-pixels);
+# `ram_*` the whole of RAM for the score (gta8.py peds).
+3500 tap esc 80
+5500 tap enter 80
+8500 tap enter 80
+10000 tap enter 80
+17000 shot start
+17050 tap enter 70
+19000 shot s19
+19000 memdump cam_rest_000 3bd4a8 40
+19860 memdump cam_rest_001 3bd4a8 40
+20000 shot s20
+20720 memdump cam_rest_002 3bd4a8 40
+21000 shot s21
+21550 shot boarded
+21580 memdump cam_rest_003 3bd4a8 40
+21600 memdump ram_swap 0 a00000
+22000 down up
+22000 burst accel 58 43
+22000 memdump cam_accel_000 3bd4a8 40
+22043 memdump cam_accel_001 3bd4a8 40
+22086 memdump cam_accel_002 3bd4a8 40
+22129 memdump cam_accel_003 3bd4a8 40
+22172 memdump cam_accel_004 3bd4a8 40
+22215 memdump cam_accel_005 3bd4a8 40
+22258 memdump cam_accel_006 3bd4a8 40
+22301 memdump cam_accel_007 3bd4a8 40
+22344 memdump cam_accel_008 3bd4a8 40
+22387 memdump cam_accel_009 3bd4a8 40
+22430 memdump cam_accel_010 3bd4a8 40
+22473 memdump cam_accel_011 3bd4a8 40
+22516 memdump cam_accel_012 3bd4a8 40
+22559 memdump cam_accel_013 3bd4a8 40
+22602 memdump cam_accel_014 3bd4a8 40
+22645 memdump cam_accel_015 3bd4a8 40
+22688 memdump cam_accel_016 3bd4a8 40
+22731 memdump cam_accel_017 3bd4a8 40
+22774 memdump cam_accel_018 3bd4a8 40
+22817 memdump cam_accel_019 3bd4a8 40
+22860 memdump cam_accel_020 3bd4a8 40
+22903 memdump cam_accel_021 3bd4a8 40
+22946 memdump cam_accel_022 3bd4a8 40
+22989 memdump cam_accel_023 3bd4a8 40
+23032 memdump cam_accel_024 3bd4a8 40
+23075 memdump cam_accel_025 3bd4a8 40
+23118 memdump cam_accel_026 3bd4a8 40
+23161 memdump cam_accel_027 3bd4a8 40
+23204 memdump cam_accel_028 3bd4a8 40
+23247 memdump cam_accel_029 3bd4a8 40
+23290 memdump cam_accel_030 3bd4a8 40
+23333 memdump cam_accel_031 3bd4a8 40
+23376 memdump cam_accel_032 3bd4a8 40
+23419 memdump cam_accel_033 3bd4a8 40
+23462 memdump cam_accel_034 3bd4a8 40
+23505 memdump cam_accel_035 3bd4a8 40
+23548 memdump cam_accel_036 3bd4a8 40
+23591 memdump cam_accel_037 3bd4a8 40
+23634 memdump cam_accel_038 3bd4a8 40
+23677 memdump cam_accel_039 3bd4a8 40
+23720 memdump cam_accel_040 3bd4a8 40
+23763 memdump cam_accel_041 3bd4a8 40
+23806 memdump cam_accel_042 3bd4a8 40
+23849 memdump cam_accel_043 3bd4a8 40
+23892 memdump cam_accel_044 3bd4a8 40
+23935 memdump cam_accel_045 3bd4a8 40
+23978 memdump cam_accel_046 3bd4a8 40
+24021 memdump cam_accel_047 3bd4a8 40
+24064 memdump cam_accel_048 3bd4a8 40
+24107 memdump cam_accel_049 3bd4a8 40
+24150 memdump cam_accel_050 3bd4a8 40
+24193 memdump cam_accel_051 3bd4a8 40
+24236 memdump cam_accel_052 3bd4a8 40
+24279 memdump cam_accel_053 3bd4a8 40
+24322 memdump cam_accel_054 3bd4a8 40
+24365 memdump cam_accel_055 3bd4a8 40
+24408 memdump cam_accel_056 3bd4a8 40
+24451 memdump cam_accel_057 3bd4a8 40
+24500 up up
+24500 down down
+24543 memdump cam_brake_000 3bd4a8 40
+24586 memdump cam_brake_001 3bd4a8 40
+24629 memdump cam_brake_002 3bd4a8 40
+24672 memdump cam_brake_003 3bd4a8 40
+24715 memdump cam_brake_004 3bd4a8 40
+24758 memdump cam_brake_005 3bd4a8 40
+24801 memdump cam_brake_006 3bd4a8 40
+24844 memdump cam_brake_007 3bd4a8 40
+24887 memdump cam_brake_008 3bd4a8 40
+24930 memdump cam_brake_009 3bd4a8 40
+24973 memdump cam_brake_010 3bd4a8 40
+25016 memdump cam_brake_011 3bd4a8 40
+25059 memdump cam_brake_012 3bd4a8 40
+25102 memdump cam_brake_013 3bd4a8 40
+25145 memdump cam_brake_014 3bd4a8 40
+25188 memdump cam_brake_015 3bd4a8 40
+25231 memdump cam_brake_016 3bd4a8 40
+25274 memdump cam_brake_017 3bd4a8 40
+25317 memdump cam_brake_018 3bd4a8 40
+25360 memdump cam_brake_019 3bd4a8 40
+25403 memdump cam_brake_020 3bd4a8 40
+25446 memdump cam_brake_021 3bd4a8 40
+25489 memdump cam_brake_022 3bd4a8 40
+25532 memdump cam_brake_023 3bd4a8 40
+25575 memdump cam_brake_024 3bd4a8 40
+25618 memdump cam_brake_025 3bd4a8 40
+25661 memdump cam_brake_026 3bd4a8 40
+25704 memdump cam_brake_027 3bd4a8 40
+25747 memdump cam_brake_028 3bd4a8 40
+25790 memdump cam_brake_029 3bd4a8 40
+25833 memdump cam_brake_030 3bd4a8 40
+25876 memdump cam_brake_031 3bd4a8 40
+25919 memdump cam_brake_032 3bd4a8 40
+25962 memdump cam_brake_033 3bd4a8 40
+26000 up down
+26005 memdump cam_brake_034 3bd4a8 40
+26500 memdump cam_stop1_000 3bd4a8 40
+26700 memdump cam_stop1_001 3bd4a8 40
+26900 memdump cam_stop1_002 3bd4a8 40
+27100 memdump cam_stop1_003 3bd4a8 40
+27300 memdump cam_stop1_004 3bd4a8 40
+27500 memdump ram_prefire1 0 a00000
+27600 down lctrl
+27600 burst blast1 40 100
+27650 memdump cam_blast1_000 3bd4a8 40
+27750 up lctrl
+27750 memdump cam_blast1_001 3bd4a8 40
+27850 memdump cam_blast1_002 3bd4a8 40
+27950 memdump cam_blast1_003 3bd4a8 40
+28050 memdump cam_blast1_004 3bd4a8 40
+28150 memdump cam_blast1_005 3bd4a8 40
+28250 memdump cam_blast1_006 3bd4a8 40
+28350 memdump cam_blast1_007 3bd4a8 40
+28450 memdump cam_blast1_008 3bd4a8 40
+28550 memdump cam_blast1_009 3bd4a8 40
+28650 memdump cam_blast1_010 3bd4a8 40
+28750 memdump cam_blast1_011 3bd4a8 40
+28850 memdump cam_blast1_012 3bd4a8 40
+28950 memdump cam_blast1_013 3bd4a8 40
+29050 memdump cam_blast1_014 3bd4a8 40
+29150 memdump cam_blast1_015 3bd4a8 40
+29250 memdump cam_blast1_016 3bd4a8 40
+29350 memdump cam_blast1_017 3bd4a8 40
+29450 memdump cam_blast1_018 3bd4a8 40
+29550 memdump cam_blast1_019 3bd4a8 40
+29650 memdump cam_blast1_020 3bd4a8 40
+29750 memdump cam_blast1_021 3bd4a8 40
+29850 memdump cam_blast1_022 3bd4a8 40
+29950 memdump cam_blast1_023 3bd4a8 40
+30050 memdump cam_blast1_024 3bd4a8 40
+30150 memdump cam_blast1_025 3bd4a8 40
+30250 memdump cam_blast1_026 3bd4a8 40
+30350 memdump cam_blast1_027 3bd4a8 40
+30450 memdump cam_blast1_028 3bd4a8 40
+30550 memdump cam_blast1_029 3bd4a8 40
+30650 memdump cam_blast1_030 3bd4a8 40
+30750 memdump cam_blast1_031 3bd4a8 40
+30850 memdump cam_blast1_032 3bd4a8 40
+30950 memdump cam_blast1_033 3bd4a8 40
+31050 memdump cam_blast1_034 3bd4a8 40
+31150 memdump cam_blast1_035 3bd4a8 40
+31250 memdump cam_blast1_036 3bd4a8 40
+31350 memdump cam_blast1_037 3bd4a8 40
+31450 memdump cam_blast1_038 3bd4a8 40
+31550 memdump cam_blast1_039 3bd4a8 40
+31650 memdump cam_blast1_040 3bd4a8 40
+31700 memdump ram_after1 0 a00000
+31750 memdump cam_blast1_041 3bd4a8 40
+31850 memdump cam_blast1_042 3bd4a8 40
+31950 memdump cam_blast1_043 3bd4a8 40
+32050 memdump cam_blast1_044 3bd4a8 40
+32150 memdump cam_blast1_045 3bd4a8 40
+32250 memdump cam_blast1_046 3bd4a8 40
+32350 memdump cam_blast1_047 3bd4a8 40
+32450 memdump cam_blast1_048 3bd4a8 40
+32550 memdump cam_blast1_049 3bd4a8 40
+32650 memdump cam_blast1_050 3bd4a8 40
+32750 memdump cam_blast1_051 3bd4a8 40
+32850 memdump cam_blast1_052 3bd4a8 40
+32950 memdump cam_blast1_053 3bd4a8 40
+33050 memdump cam_blast1_054 3bd4a8 40
+33150 memdump cam_blast1_055 3bd4a8 40
+33250 memdump cam_blast1_056 3bd4a8 40
+33350 memdump cam_blast1_057 3bd4a8 40
+33450 memdump cam_blast1_058 3bd4a8 40
+33500 shot wait1
+33500 memdump cam_car2_000 3bd4a8 40
+33550 memdump cam_blast1_059 3bd4a8 40
+34500 memdump cam_car2_001 3bd4a8 40
+35000 shot wait2
+35500 memdump cam_car2_002 3bd4a8 40
+36500 shot car2
+36500 memdump cam_car2_003 3bd4a8 40
+37500 memdump ram_car2 0 a00000
+38000 down up
+38000 down left
+38000 burst turn 70 43
+38000 memdump cam_turn_000 3bd4a8 40
+38043 memdump cam_turn_001 3bd4a8 40
+38086 memdump cam_turn_002 3bd4a8 40
+38129 memdump cam_turn_003 3bd4a8 40
+38172 memdump cam_turn_004 3bd4a8 40
+38215 memdump cam_turn_005 3bd4a8 40
+38258 memdump cam_turn_006 3bd4a8 40
+38301 memdump cam_turn_007 3bd4a8 40
+38344 memdump cam_turn_008 3bd4a8 40
+38387 memdump cam_turn_009 3bd4a8 40
+38430 memdump cam_turn_010 3bd4a8 40
+38473 memdump cam_turn_011 3bd4a8 40
+38516 memdump cam_turn_012 3bd4a8 40
+38559 memdump cam_turn_013 3bd4a8 40
+38602 memdump cam_turn_014 3bd4a8 40
+38645 memdump cam_turn_015 3bd4a8 40
+38688 memdump cam_turn_016 3bd4a8 40
+38731 memdump cam_turn_017 3bd4a8 40
+38774 memdump cam_turn_018 3bd4a8 40
+38817 memdump cam_turn_019 3bd4a8 40
+38860 memdump cam_turn_020 3bd4a8 40
+38903 memdump cam_turn_021 3bd4a8 40
+38946 memdump cam_turn_022 3bd4a8 40
+38989 memdump cam_turn_023 3bd4a8 40
+39032 memdump cam_turn_024 3bd4a8 40
+39075 memdump cam_turn_025 3bd4a8 40
+39118 memdump cam_turn_026 3bd4a8 40
+39161 memdump cam_turn_027 3bd4a8 40
+39204 memdump cam_turn_028 3bd4a8 40
+39247 memdump cam_turn_029 3bd4a8 40
+39290 memdump cam_turn_030 3bd4a8 40
+39333 memdump cam_turn_031 3bd4a8 40
+39376 memdump cam_turn_032 3bd4a8 40
+39419 memdump cam_turn_033 3bd4a8 40
+39462 memdump cam_turn_034 3bd4a8 40
+39505 memdump cam_turn_035 3bd4a8 40
+39548 memdump cam_turn_036 3bd4a8 40
+39591 memdump cam_turn_037 3bd4a8 40
+39634 memdump cam_turn_038 3bd4a8 40
+39677 memdump cam_turn_039 3bd4a8 40
+39720 memdump cam_turn_040 3bd4a8 40
+39763 memdump cam_turn_041 3bd4a8 40
+39806 memdump cam_turn_042 3bd4a8 40
+39849 memdump cam_turn_043 3bd4a8 40
+39892 memdump cam_turn_044 3bd4a8 40
+39935 memdump cam_turn_045 3bd4a8 40
+39978 memdump cam_turn_046 3bd4a8 40
+40021 memdump cam_turn_047 3bd4a8 40
+40064 memdump cam_turn_048 3bd4a8 40
+40107 memdump cam_turn_049 3bd4a8 40
+40150 memdump cam_turn_050 3bd4a8 40
+40193 memdump cam_turn_051 3bd4a8 40
+40236 memdump cam_turn_052 3bd4a8 40
+40279 memdump cam_turn_053 3bd4a8 40
+40322 memdump cam_turn_054 3bd4a8 40
+40365 memdump cam_turn_055 3bd4a8 40
+40408 memdump cam_turn_056 3bd4a8 40
+40451 memdump cam_turn_057 3bd4a8 40
+40494 memdump cam_turn_058 3bd4a8 40
+40537 memdump cam_turn_059 3bd4a8 40
+40580 memdump cam_turn_060 3bd4a8 40
+40623 memdump cam_turn_061 3bd4a8 40
+40666 memdump cam_turn_062 3bd4a8 40
+40709 memdump cam_turn_063 3bd4a8 40
+40752 memdump cam_turn_064 3bd4a8 40
+40795 memdump cam_turn_065 3bd4a8 40
+40838 memdump cam_turn_066 3bd4a8 40
+40881 memdump cam_turn_067 3bd4a8 40
+40924 memdump cam_turn_068 3bd4a8 40
+40967 memdump cam_turn_069 3bd4a8 40
+41000 up up
+41000 up left
+41000 down down
+41000 memdump cam_stop2_000 3bd4a8 40
+41200 memdump cam_stop2_001 3bd4a8 40
+41400 memdump cam_stop2_002 3bd4a8 40
+41600 memdump cam_stop2_003 3bd4a8 40
+41800 memdump cam_stop2_004 3bd4a8 40
+42000 up down
+42000 memdump cam_stop2_005 3bd4a8 40
+42200 memdump cam_stop2_006 3bd4a8 40
+42400 memdump cam_stop2_007 3bd4a8 40
+42600 memdump cam_stop2_008 3bd4a8 40
+42800 memdump cam_stop2_009 3bd4a8 40
+43000 memdump ram_prefire2 0 a00000
+43100 down lctrl
+43100 burst blast2 30 100
+43150 memdump cam_blast2_000 3bd4a8 40
+43250 up lctrl
+43250 memdump cam_blast2_001 3bd4a8 40
+43350 memdump cam_blast2_002 3bd4a8 40
+43450 memdump cam_blast2_003 3bd4a8 40
+43550 memdump cam_blast2_004 3bd4a8 40
+43650 memdump cam_blast2_005 3bd4a8 40
+43750 memdump cam_blast2_006 3bd4a8 40
+43850 memdump cam_blast2_007 3bd4a8 40
+43950 memdump cam_blast2_008 3bd4a8 40
+44050 memdump cam_blast2_009 3bd4a8 40
+44150 memdump cam_blast2_010 3bd4a8 40
+44250 memdump cam_blast2_011 3bd4a8 40
+44350 memdump cam_blast2_012 3bd4a8 40
+44450 memdump cam_blast2_013 3bd4a8 40
+44550 memdump cam_blast2_014 3bd4a8 40
+44650 memdump cam_blast2_015 3bd4a8 40
+44750 memdump cam_blast2_016 3bd4a8 40
+44850 memdump cam_blast2_017 3bd4a8 40
+44950 memdump cam_blast2_018 3bd4a8 40
+45050 memdump cam_blast2_019 3bd4a8 40
+45150 memdump cam_blast2_020 3bd4a8 40
+45250 memdump cam_blast2_021 3bd4a8 40
+45350 memdump cam_blast2_022 3bd4a8 40
+45450 memdump cam_blast2_023 3bd4a8 40
+45550 memdump cam_blast2_024 3bd4a8 40
+45650 memdump cam_blast2_025 3bd4a8 40
+45750 memdump cam_blast2_026 3bd4a8 40
+45850 memdump cam_blast2_027 3bd4a8 40
+45950 memdump cam_blast2_028 3bd4a8 40
+46050 memdump cam_blast2_029 3bd4a8 40
+46150 memdump cam_blast2_030 3bd4a8 40
+46250 memdump cam_blast2_031 3bd4a8 40
+46350 memdump cam_blast2_032 3bd4a8 40
+46450 memdump cam_blast2_033 3bd4a8 40
+46550 memdump cam_blast2_034 3bd4a8 40
+46650 memdump cam_blast2_035 3bd4a8 40
+46750 memdump cam_blast2_036 3bd4a8 40
+46850 memdump cam_blast2_037 3bd4a8 40
+46950 memdump cam_blast2_038 3bd4a8 40
+47000 memdump cam_car3_000 3bd4a8 40
+47050 memdump cam_blast2_039 3bd4a8 40
+47500 shot wait3
+48000 memdump cam_car3_001 3bd4a8 40
+49000 shot car3
+49000 memdump cam_car3_002 3bd4a8 40
+50000 memdump cam_car3_003 3bd4a8 40
+50500 memdump ram_car3 0 a00000
+51000 down lctrl
+51000 burst blast3 60 100
+51050 memdump cam_blast3_000 3bd4a8 40
+51150 up lctrl
+51150 memdump cam_blast3_001 3bd4a8 40
+51250 memdump cam_blast3_002 3bd4a8 40
+51350 memdump cam_blast3_003 3bd4a8 40
+51450 memdump cam_blast3_004 3bd4a8 40
+51550 memdump cam_blast3_005 3bd4a8 40
+51650 memdump cam_blast3_006 3bd4a8 40
+51750 memdump cam_blast3_007 3bd4a8 40
+51850 memdump cam_blast3_008 3bd4a8 40
+51950 memdump cam_blast3_009 3bd4a8 40
+52050 memdump cam_blast3_010 3bd4a8 40
+52150 memdump cam_blast3_011 3bd4a8 40
+52250 memdump cam_blast3_012 3bd4a8 40
+52350 memdump cam_blast3_013 3bd4a8 40
+52450 memdump cam_blast3_014 3bd4a8 40
+52550 memdump cam_blast3_015 3bd4a8 40
+52650 memdump cam_blast3_016 3bd4a8 40
+52750 memdump cam_blast3_017 3bd4a8 40
+52850 memdump cam_blast3_018 3bd4a8 40
+52950 memdump cam_blast3_019 3bd4a8 40
+53050 memdump cam_blast3_020 3bd4a8 40
+53150 memdump cam_blast3_021 3bd4a8 40
+53250 memdump cam_blast3_022 3bd4a8 40
+53350 memdump cam_blast3_023 3bd4a8 40
+53450 memdump cam_blast3_024 3bd4a8 40
+53550 memdump cam_blast3_025 3bd4a8 40
+53650 memdump cam_blast3_026 3bd4a8 40
+53750 memdump cam_blast3_027 3bd4a8 40
+53850 memdump cam_blast3_028 3bd4a8 40
+53950 memdump cam_blast3_029 3bd4a8 40
+54050 memdump cam_blast3_030 3bd4a8 40
+54150 memdump cam_blast3_031 3bd4a8 40
+54250 memdump cam_blast3_032 3bd4a8 40
+54350 memdump cam_blast3_033 3bd4a8 40
+54450 memdump cam_blast3_034 3bd4a8 40
+54550 memdump cam_blast3_035 3bd4a8 40
+54650 memdump cam_blast3_036 3bd4a8 40
+54750 memdump cam_blast3_037 3bd4a8 40
+54850 memdump cam_blast3_038 3bd4a8 40
+54950 memdump cam_blast3_039 3bd4a8 40
+55050 memdump cam_blast3_040 3bd4a8 40
+55150 memdump cam_blast3_041 3bd4a8 40
+55250 memdump cam_blast3_042 3bd4a8 40
+55350 memdump cam_blast3_043 3bd4a8 40
+55450 memdump cam_blast3_044 3bd4a8 40
+55550 memdump cam_blast3_045 3bd4a8 40
+55650 memdump cam_blast3_046 3bd4a8 40
+55750 memdump cam_blast3_047 3bd4a8 40
+55850 memdump cam_blast3_048 3bd4a8 40
+55950 memdump cam_blast3_049 3bd4a8 40
+56050 memdump cam_blast3_050 3bd4a8 40
+56150 memdump cam_blast3_051 3bd4a8 40
+56250 memdump cam_blast3_052 3bd4a8 40
+56350 memdump cam_blast3_053 3bd4a8 40
+56450 memdump cam_blast3_054 3bd4a8 40
+56550 memdump cam_blast3_055 3bd4a8 40
+56650 memdump cam_blast3_056 3bd4a8 40
+56750 memdump cam_blast3_057 3bd4a8 40
+56850 memdump cam_blast3_058 3bd4a8 40
+56950 memdump cam_blast3_059 3bd4a8 40
+57500 memdump ram_after3 0 a00000
+58000 shot after3
+62500 memdump ram_end 0 a00000
+62600 shot end
+63000 quit

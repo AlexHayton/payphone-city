@@ -49,6 +49,7 @@ use crate::hash::StateHasher;
 use crate::hud::BriefKind;
 use crate::peds::Killer;
 use crate::script_world::{DoorPlace, DriverExit, PedGoal, ScriptWorld};
+use crate::world::ModelState;
 
 /// Process slots.
 pub const SLOTS: usize = 32;
@@ -70,6 +71,8 @@ const TYPE_CARTRIGGER: u8 = 9;
 const TYPE_DUM_MISSION_TRIG: u8 = 14;
 const TYPE_MPHONES: u8 = 12;
 const TYPE_PHONE_TOGG: u8 = 13;
+const TYPE_DAMAGE_TRIG: u8 = 25;
+const TYPE_ALT_DAMAGE_TRIG: u8 = 33;
 /// A player driving this model sets off no `MPHONES`.
 const MPHONES_IGNORES_MODEL: u8 = 47;
 /// A `PHONE_TOGG` re-arms its phone once the player is outside this many
@@ -186,6 +189,10 @@ pub struct DoorAnim {
     /// Game frames on this step.
     pub count: u8,
 }
+
+/// `DO_MODEL` takes p2 this many frames after the car it watches is
+/// written off (AmiGTA1's count past 99).
+const MODEL_TARGET_WAIT: u16 = 101;
 
 /// A door's frames: the loader gives every door 8.
 const DOOR_FRAMES: u8 = 8;
@@ -455,6 +462,10 @@ pub struct Vm {
     /// does not start while one of them runs (the owner's ruling).
     #[serde(skip)]
     pub(crate) jobs: u32,
+    /// The car each `DAMAGE_TRIG` (by trigger index) has latched on to:
+    /// the one he drove into its square.
+    #[serde(skip)]
+    pub(crate) damage_latch: BTreeMap<usize, u64>,
     /// The car the player is parking (`PARK`), from the first
     /// frame he sits in one with the command running.
     park_car: Option<u64>,
@@ -513,6 +524,7 @@ impl Vm {
             passengers: BTreeMap::new(),
             park_car: None,
             jobs: 0,
+            damage_latch: BTreeMap::new(),
             clock: 0,
             events: Vec::new(),
             briefs: Vec::new(),
@@ -643,6 +655,20 @@ impl Vm {
                     .and_then(|h| self.triggers.get_mut(h))
                 {
                     t.arg = d.nums.get(2).copied().unwrap_or(-1);
+                    t.state = TriggerState::Disabled;
+                }
+            }
+            // A `DAMAGE_TRIG` or `ALT_DAMAGE_TRIG` starts disarmed, as a
+            // `DUM_MISSION_TRIG` does: each stock script `ENABLE`s its own
+            // just before the job needs it (not measured; armed, a car
+            // wrecked there before the job would start its line).
+            Some(k @ (DeclKind::DamageTrig | DeclKind::AltDamageTrig)) => {
+                let kind = trigger_type(k).unwrap_or(TYPE_DAMAGE_TRIG);
+                decl.handle = self.make_trigger(kind, index, &decl, a, b);
+                if let Some(t) = usize::try_from(decl.handle)
+                    .ok()
+                    .and_then(|h| self.triggers.get_mut(h))
+                {
                     t.state = TriggerState::Disabled;
                 }
             }
@@ -1374,8 +1400,25 @@ impl Vm {
                         | TYPE_PHONE_TOGG
                         | TYPE_CARTRIGGER
                         | TYPE_DUM_MISSION_TRIG
+                        | TYPE_DAMAGE_TRIG
+                        | TYPE_ALT_DAMAGE_TRIG
                 )
             {
+                continue;
+            }
+            // `DAMAGE_TRIG`'s own check: the car it has latched on to,
+            // wrecked inside its square.
+            if matches!(kind, TYPE_DAMAGE_TRIG | TYPE_ALT_DAMAGE_TRIG) {
+                if state == TriggerState::Armed && self.damage_check(t, w, (bx, by)) {
+                    self.triggers[t].state = TriggerState::Firing;
+                    self.fire(t, bx, by);
+                    // Only `DAMAGE_TRIG` ends a `SET_KILLTRIG` process
+                    // (AmiGTA1's `kill_on_fire`).
+                    let kill = self.triggers[t].kill;
+                    if kind == TYPE_DAMAGE_TRIG && kill > -1 {
+                        self.kill(kill as usize);
+                    }
+                }
                 continue;
             }
             // `CARTRIGGER`'s own check: he is at the wheel of the car its
@@ -1434,12 +1477,44 @@ impl Vm {
         }
     }
 
+    /// `DAMAGE_TRIG`'s test (AmiGTA1's `GTA_DECL_DAMAGE_TRIG`): it latches
+    /// on to the car he drives when it comes within its square, lets go
+    /// if that car leaves it, and is met when the car is written off
+    /// there. The car may be the model car (DOSBox-X, `model_car.probe`).
+    fn damage_check(&mut self, t: usize, w: &dyn ScriptWorld, (bx, by): (i32, i32)) -> bool {
+        let (block, radius) = (self.triggers[t].block, self.triggers[t].radius);
+        let Some(&car) = self.damage_latch.get(&t) else {
+            if let Some(car) = w.player_car()
+                && near(block, radius, bx, by)
+            {
+                self.damage_latch.insert(t, car);
+            }
+            return false;
+        };
+        let inside = w
+            .car_pos(car)
+            .is_some_and(|(x, y)| near(block, radius, x >> 22, y >> 22));
+        if !inside {
+            self.damage_latch.remove(&t);
+            return false;
+        }
+        if w.car_health(car) > 0 {
+            return false;
+        }
+        self.damage_latch.remove(&t);
+        true
+    }
+
     /// A firing trigger's case, by type.
     fn fire(&mut self, t: usize, bx: i32, by: i32) {
         let trig = self.triggers[t].clone();
         match trig.kind {
             // Its line starts, which marks it started.
-            TYPE_TRIGGER | TYPE_CARTRIGGER | TYPE_DUM_MISSION_TRIG => self.fire_start(t),
+            TYPE_TRIGGER
+            | TYPE_CARTRIGGER
+            | TYPE_DUM_MISSION_TRIG
+            | TYPE_DAMAGE_TRIG
+            | TYPE_ALT_DAMAGE_TRIG => self.fire_start(t),
             // Not while a phone rings or the phone lock is on; it
             // stays firing, and the check puts it back next frame.
             TYPE_MPHONES => {
@@ -2261,6 +2336,84 @@ impl Vm {
             }
             Op::FreezeTimed => {
                 self.freeze_timer = p1;
+                self.paid(slot, w)
+            }
+            // START_MODEL dummy _ _ _ cars: once he drives, he is put in a
+            // model car made where his car stands, which waits for him
+            // (`docs/MISSION_VM.md`, "The model car"). p5 is how many model
+            // cars the job has, spent one at a time, here and by DO_MODEL;
+            // with none left it takes p3. It waits while he is not driving.
+            // Takes p2, never pays. p1 names a DUMMY on his car's block in
+            // every stock use, which the car does not need.
+            Op::StartModel => {
+                if p5 <= 0 {
+                    return self.failure(slot);
+                }
+                if !w.model_start() {
+                    return Step::Stay;
+                }
+                let cmd = self.procs[slot].cmd;
+                self.cmds[cmd].p[4] -= 1;
+                self.log.push(format!(
+                    "mission: model car out, {} left",
+                    self.cmds[cmd].p[4]
+                ));
+                self.success(slot)
+            }
+            // DO_MODEL start target_won got_out target _: watches the
+            // session START_MODEL p1 began (AmiGTA1's `GTA_CMD_DO_MODEL`).
+            // Him dead or busted ends the session and the process. The car
+            // p4 names written off or gone: p2, some 100 frames later. He
+            // got out of the model car: p3. It went off: another, while
+            // START_MODEL has any left, else p3. Never pays.
+            Op::DoModel => {
+                if w.player_arrested() || w.player_health() <= 0 {
+                    w.model_return();
+                    self.log
+                        .push("mission: model car session ends with him".into());
+                    return self.advance(slot, -1);
+                }
+                if p4 >= 0
+                    && let Some(i) = self.bound_car(self.decl_index(p4))
+                    && w.car_health(self.cars[i]) <= 0
+                {
+                    let p = &mut self.procs[slot];
+                    p.state = p.state.saturating_add(1);
+                    if p.state > MODEL_TARGET_WAIT {
+                        self.log
+                            .push(format!("mission: model car target {p4} wrecked"));
+                        return self.success(slot);
+                    }
+                    return Step::Stay;
+                }
+                match w.model_state() {
+                    Some(ModelState::Cancel) => self.failure(slot),
+                    Some(ModelState::Dead) => {
+                        let start = self.cmd_index(p1);
+                        let left = self
+                            .cmds
+                            .get(start)
+                            .filter(|c| c.op == Some(Op::StartModel));
+                        if left.is_some_and(|c| c.p[4] > 0) && w.model_start() {
+                            self.cmds[start].p[4] -= 1;
+                            self.log.push(format!(
+                                "mission: another model car, {} left",
+                                self.cmds[start].p[4]
+                            ));
+                            return Step::Stay;
+                        }
+                        self.failure(slot)
+                    }
+                    _ => Step::Stay,
+                }
+            }
+            // RETURN_CONTROL start: he has his own car back, wherever the
+            // session is, and it is over; with none running it does nothing.
+            // Every stock use follows the job's end, its failure or the
+            // frenzy's. Pays p5 and takes p2 (DOSBox-X).
+            Op::ReturnControl => {
+                w.model_return();
+                self.log.push("mission: control returned".into());
                 self.paid(slot, w)
             }
             // FREEZE_ENTER / UNFREEZE_ENTER: the Enter key does nothing
@@ -3553,6 +3706,13 @@ impl Vm {
                 h.bytes(&serial.to_le_bytes());
             }
         }
+        if !self.damage_latch.is_empty() {
+            h.bytes(b"DML1");
+            for (&t, &car) in &self.damage_latch {
+                h.i32(t as i32);
+                h.bytes(&car.to_le_bytes());
+            }
+        }
         if !self.passengers.is_empty() {
             h.bytes(b"PAS1");
             for (&label, &serial) in &self.passengers {
@@ -3805,6 +3965,11 @@ mod tests {
         kf_clocks: Vec<(usize, i32)>,
         /// How many times `stop_endless` was asked.
         endless_stopped: usize,
+        /// The model car session, and whether `model_start` may begin one.
+        model: Option<ModelState>,
+        model_ready: bool,
+        model_starts: usize,
+        model_returns: usize,
     }
 
     /// A car `car_on` made: its handle, what it was asked for, and where it
@@ -4049,6 +4214,21 @@ mod tests {
         fn freeze_enter(&mut self, frozen: bool) {
             self.freezes.push(frozen);
         }
+        fn model_start(&mut self) -> bool {
+            if !self.model_ready || self.model == Some(ModelState::Alive) {
+                return false;
+            }
+            self.model_starts += 1;
+            self.model = Some(ModelState::Alive);
+            true
+        }
+        fn model_state(&self) -> Option<ModelState> {
+            self.model
+        }
+        fn model_return(&mut self) {
+            self.model_returns += 1;
+            self.model = None;
+        }
         fn car_dummy_on(&mut self, car: u64) {
             self.dummied.push(car);
         }
@@ -4168,9 +4348,9 @@ mod tests {
         );
 
         let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
-            100 RETURN_CONTROL 0 0 0 0 0\n-1\n");
+            100 KILL_OBJ 0 0 0 0 0\n-1\n");
         frames(&mut v, &mut w, 3);
-        assert_eq!(jobs(&v), vec![(4, 100, "RETURN_CONTROL")], "it waits on it");
+        assert_eq!(jobs(&v), vec![(4, 100, "KILL_OBJ")], "it waits on it");
         let log = v.drain_log();
         assert_eq!(
             log.iter().filter(|l| l.contains("waits")).count(),
@@ -5533,6 +5713,196 @@ mod tests {
         frames(&mut v, &mut w, 2);
         assert_eq!(jobs(&v), vec![(4, 51, "SURVIVE")]);
         assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+    }
+
+    /// [202]'s model car frenzy, cut down: `START_MODEL` with p5 cars,
+    /// `DO_MODEL` on it, and the end each way.
+    fn model_vm(cars: i32, target: i32) -> Vm {
+        vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0
+             1 START_MODEL 5 2 20 -1 {cars}
+2 DO_MODEL 1 10 30 {target} 0
+             10 RETURN_CONTROL 1 11 0 0 100
+11 DONOWT 0 0 0 0 0
+             20 DONOWT 0 0 0 0 0
+             30 RETURN_CONTROL 1 31 0 0 7
+31 DONOWT 0 0 0 0 0
+-1
+"
+        ))
+    }
+
+    #[test]
+    fn start_model_waits_until_he_drives_spends_a_car_and_takes_p2_unpaid() {
+        let mut v = model_vm(3, -1);
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (1, "START_MODEL"), "on foot it waits");
+        w.model_ready = true;
+        frames(&mut v, &mut w, 2);
+        assert_eq!(on(&v), (2, "DO_MODEL"));
+        assert_eq!(w.model_starts, 1);
+        assert_eq!(v.cmds[v.cmd_index(1)].p[4], 2, "a car spent");
+        assert!(w.paid.is_empty());
+        frames(&mut v, &mut w, 10);
+        assert_eq!(on(&v), (2, "DO_MODEL"), "it waits while the car is out");
+    }
+
+    #[test]
+    fn start_model_with_no_cars_takes_p3() {
+        let mut v = model_vm(0, -1);
+        let mut w = Fake {
+            model_ready: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 3);
+        assert_eq!(on(&v), (20, "DONOWT"));
+        assert_eq!(w.model_starts, 0);
+    }
+
+    #[test]
+    fn do_model_hands_out_each_car_then_takes_p3_and_return_control_pays_p2() {
+        // DOSBox-X: three cars, each blown up; after the last DO_MODEL takes
+        // p3 and RETURN_CONTROL p2, paying.
+        let mut v = model_vm(2, -1);
+        let mut w = Fake {
+            model_ready: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        assert_eq!(w.model_starts, 1);
+        w.model = Some(ModelState::Dead);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.model_starts, 2, "the second car");
+        assert_eq!(v.cmds[v.cmd_index(1)].p[4], 0);
+        assert_eq!(on(&v), (2, "DO_MODEL"));
+        w.model = Some(ModelState::Dead);
+        frames(&mut v, &mut w, 3);
+        assert_eq!(w.model_starts, 2, "none left");
+        assert_eq!(on(&v), (31, "DONOWT"));
+        assert_eq!(w.model_returns, 1);
+        assert_eq!(w.paid, vec![7]);
+    }
+
+    #[test]
+    fn do_model_takes_p3_at_once_when_he_gets_out_of_the_model_car() {
+        // DOSBox-X: Enter with a car still left ends the session.
+        let mut v = model_vm(3, -1);
+        let mut w = Fake {
+            model_ready: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        w.model = Some(ModelState::Cancel);
+        frames(&mut v, &mut w, 3);
+        assert_eq!(w.model_starts, 1);
+        assert_eq!(on(&v), (31, "DONOWT"));
+        assert_eq!(w.model_returns, 1);
+    }
+
+    #[test]
+    fn do_model_takes_p2_some_100_frames_after_its_target_is_wrecked() {
+        // [2]'s `17130 DO_MODEL 17120 17265 0 579 2000`.
+        let mut v = model_vm(3, 189);
+        let mut w = Fake {
+            model_ready: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        w.made[0].health = 0;
+        frames(&mut v, &mut w, 100);
+        assert_eq!(on(&v), (2, "DO_MODEL"));
+        frames(&mut v, &mut w, 3);
+        assert_eq!(on(&v), (11, "DONOWT"));
+        assert_eq!(w.paid, vec![100]);
+        assert_eq!(w.model_returns, 1);
+    }
+
+    #[test]
+    fn do_model_ends_the_session_and_its_process_when_he_dies() {
+        let mut v = model_vm(3, -1);
+        let mut w = Fake {
+            model_ready: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        w.health = Some(0);
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.model_returns, 1);
+        assert!(v.procs[FIRST_SCRIPT_SLOT..].iter().all(|p| !p.in_use));
+    }
+
+    #[test]
+    fn return_control_with_no_session_pays_and_takes_p2() {
+        let mut v = vm("-1
+0 RETURN_CONTROL 0 2 1 0 9
+1 DONOWT 0 0 0 0 0
+2 DONOWT 0 0 0 0 0
+-1
+");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (2, "DONOWT"));
+        assert_eq!(w.paid, vec![9]);
+        assert_eq!(w.model_returns, 1);
+    }
+
+    #[test]
+    fn a_damage_trig_waits_for_enable_then_fires_when_the_car_he_brought_is_wrecked_there() {
+        // [103]'s `7620 (4,80,5) DAMAGE_TRIG 23180 1`, `23016 ENABLE 7620`.
+        let mut v = vm("7620 (40,80,5) DAMAGE_TRIG 100 1
+-1
+0 SURVIVE 0 0 0 3 0
+             1 ENABLE 7620 0 0 0 0
+2 DONOWT 0 0 0 0 0
+100 DONOWT 0 0 0 0 0
+-1
+");
+        assert_eq!(v.triggers[0].kind, TYPE_DAMAGE_TRIG);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        let at = |bx: i32, by: i32| ((bx * 64 + 32) << 16, (by * 64 + 32) << 16);
+        let car = |health| FakeCar {
+            handle: 9,
+            model: 47,
+            block: [40, 80, 5],
+            turn: 0,
+            at: at(40, 80),
+            health,
+        };
+        // Wrecked there before ENABLE: nothing.
+        let mut w = Fake {
+            block: Some((40, 80)),
+            driving: Some(9),
+            made: vec![car(0)],
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 3);
+        assert!(jobs(&v).is_empty());
+        // Armed, a car wrecked there that he is not driving: nothing.
+        w.driving = None;
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (2, "DONOWT"));
+        frames(&mut v, &mut w, 3);
+        assert!(jobs(&v).is_empty());
+        // He drives his car in, it leaves the square, comes back and is wrecked.
+        w.made[0] = car(100);
+        w.driving = Some(9);
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.damage_latch.get(&0), Some(&9));
+        w.made[0].at = at(43, 80);
+        w.block = Some((43, 80));
+        frames(&mut v, &mut w, 1);
+        assert!(v.damage_latch.is_empty(), "out of the square, let go");
+        w.made[0].at = at(41, 81);
+        w.block = Some((41, 81));
+        frames(&mut v, &mut w, 1);
+        // He is out of it (back in his own car), the wreck in the square.
+        w.made[0].health = 0;
+        w.driving = Some(8);
+        w.block = Some((60, 60));
+        frames(&mut v, &mut w, 2);
+        assert_eq!(jobs(&v), vec![(4, 100, "DONOWT")]);
+        assert!(v.damage_latch.is_empty());
     }
 
     #[test]

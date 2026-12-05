@@ -3212,6 +3212,20 @@ impl Traffic {
         true
     }
 
+    /// A serial no car has had, for a car made outside the fleet (the
+    /// model car `START_MODEL` puts the player in).
+    pub fn fresh_serial(&mut self) -> u64 {
+        self.next_serial += 1;
+        self.next_serial
+    }
+
+    /// The fleet slot of the car with this serial, while it is in the street.
+    pub fn slot_of(&self, serial: u64) -> Option<usize> {
+        self.cars[..self.n]
+            .iter()
+            .position(|c| serial != 0 && !c.done && c.serial == serial)
+    }
+
     pub fn find_car(&self, serial: u64) -> Option<(i64, i64, i32, i32, bool)> {
         let c = self.cars[..self.n]
             .iter()

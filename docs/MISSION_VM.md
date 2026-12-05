@@ -1008,6 +1008,17 @@ trigger it checks every player:
 - It waits before the car is made, once it is gone, and while the player
   drives it (AmiGTA1; not measured).
 
+**`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
+- Its line is its first number and its radius its second.
+- It latches on to the car he drives when that car comes within its radius
+  (AmiGTA1's latch). It lets go if that car leaves the radius or is gone,
+  and fires when the car is written off inside it, wherever he is by then.
+  The car can be a model car: in DOSBox-X its wreck fired one at once
+  (`docs/M6B_PROBES.md`, model car).
+- Every stock one is `ENABLE`d just before its job needs it, and ppc-sim
+  starts them disabled, as `DUM_MISSION_TRIG`. Not measured.
+- `ALT_DAMAGE_TRIG` differs only in skipping the kill link.
+
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`, `SPRAY`
 and `COUNTER`, `ENABLE` simply re-arms the trigger. Doors/gates and watch
 triggers have additional per-kind behavior.
@@ -1209,6 +1220,50 @@ Player state is 0 (driving) only once seated with the door shut; while getting
 in and out it remains 2 (on foot), so triggers use the ped's position during
 boarding and exiting. In ppc-sim, the door shuts when `door_tick` runs out.
 
+## The model car
+
+`START_MODEL`, `DO_MODEL` and `RETURN_CONTROL` run the RC car jobs: Liberty
+City's 17000s, San Andreas's secret frenzies at 11200 and 11300 and job
+23000, and Vice City's frenzies at 29938, 31044, 31144 and 32444–32644.
+AmiGTA1's cases (`native/gta_script_run.c`) set the shape, and three
+DOSBox-X probes (`tools/dosprobe/scripts/model_car*.probe`,
+`docs/M6B_PROBES.md`) measured what the player sees:
+
+- **The start.** Once he drives a car, `START_MODEL` leaves his car where it
+  is and puts him at the wheel of a model car (style model 47). The model
+  car is made exactly at his car's position and heading, under it, and
+  drives out from under it. AmiGTA1 makes it a car's width to the right.
+  p5 is how many model cars the job has; each start spends one. With none
+  left it takes p3. It takes p2 without pay. p1 is a `DUMMY` on his car's
+  block in every stock use, and the car does not need it.
+- **His own car** stays in the fleet, locked and kept however far he
+  drives. It is not protected: a blast 1.3 blocks off left it whole, but
+  one on top of it wrecked it, and he died in it ("WASTED!").
+- **Handling.** About 13.3 blocks/s after 2.6 s and 15.4 blocks/s top speed;
+  it stops in about 1.1 s, and reverses at about 3.3 blocks/s. At full lock
+  it turns in a circle about 4.2 blocks across, in about 2.7 s. These come
+  from the style's record; ppc-sim does not set them.
+- **Fire** sets it off as a car wreck, the player's blast: the van it
+  wrecked paid him 100, and its own wreck paid nothing. The camera stays
+  on the wreck for 101 game frames (4.35–4.45 s), and he does nothing.
+  Then he is back in his own car, and the next model car is made under it
+  at once.
+- **`DO_MODEL`** watches the session. After the last car, it takes p3.
+  Enter in the model car ends the session at once: it takes p3, the model
+  car stays where it stopped, and he is out of his own car on foot by its
+  driver's door within 0.1 s. A written-off p4 car takes p2 after 100
+  frames, and his death ends the session and the process (AmiGTA1). It
+  never pays.
+- **`RETURN_CONTROL`** gives him his own car back, wherever the session is,
+  and ends it. It pays p5 and takes p2. In the probe it followed
+  `DO_MODEL`'s p3, with him still sitting in his car.
+- **Not measured:** whether a kill frenzy counts the model car's blast kills
+  (ppc-sim: yes, as any blast of his), and what becomes of a model car he
+  got out of (ppc-sim: it stays in the fleet as a parked car).
+
+ppc-sim runs the session in `World` (`crates/ppc-sim/src/world/model_car.rs`)
+and saves it with the checkpoint.
+
 ## Briefs
 
 Brief commands look up the decimal key (`p5`) in the active `.FXT` file and
@@ -1387,8 +1442,9 @@ level's `POWERUP`s are cleared and the script's `POWERUP_ON`s spawn them
     player slots starting at command 0;
   - crate records, with kill frenzies standing loose;
   - command advance (`p2`/`p3`), score payout (`p5`), and points-target check;
-  - trigger records in load order and trigger scan for types 4, 9, 12, 13
-    and 14;
+  - trigger records in load order and trigger scan for types 4, 9, 12, 13,
+    14, 25 and 33;
+  - the model car (see _The model car_);
   - `DOOR`s: map placement, door scan, animation and rendering (see _Doors_);
   - phones (`object 0x28`), `MPHONE` ringing and phone lock, and `ANSWER`
     with `second_counter`;
