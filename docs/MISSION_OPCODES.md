@@ -119,6 +119,9 @@ them.
   - `IS_PED_ARRESTED` takes p2 when the named player is under the Busted
     card. Otherwise, or for a target that is not the player, it takes p3.
     It does not pay.
+  - `IS_PED_STUNNED` pays p5 and takes p2 while the made pedestrian p1 lies
+    on the ground alive (punched down, as the scripts mean it). Otherwise,
+    including the fall before he lies there, it takes p3.
   - `ADD_A_LIFE` grants the player one life, up to 99, and preserves endless lives.
   - trains: `IS_PLAYER_ON_TRAIN` records the boarded train for `WRECK_A_TRAIN`;
   - dock exports: `CRANE` takes a car from its bay and pays on delivery.
@@ -286,7 +289,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 100 of them, 19531 of the 20130 lines (97.0%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 101 of them, 19545 of the 20130 lines (97.0%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 33 of them, 4341 of the 4568 lines (95.0%).
 
@@ -380,7 +383,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 |         |
 | 113 | `SET_NO_COLLIDE`           |    15 |   0 |   0 |     0 |     5 |     5 |     5 |         |
 |  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 |         |
-| 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 |         |
+| 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 | yes     |
 |  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 |         |
 |  94 | `UNFREEZE_ENTER`           |    14 |   5 |   4 |     0 |     5 |     0 |     0 | yes     |
 |  76 | `BANK_ROBBERY`             |    13 |   3 |   3 |     1 |     5 |     1 |     0 | yes     |

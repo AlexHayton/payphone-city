@@ -220,6 +220,9 @@ pub trait ScriptWorld {
     /// `IS_GOAL_DEAD`'s `p4`: who dealt the mission pedestrian with this
     /// serial his death, when it was somebody's doing.
     fn ped_killer(&self, serial: u64) -> Option<crate::peds::Killer>;
+    /// `IS_PED_STUNNED`'s test: is the mission pedestrian with this serial
+    /// lying on the ground alive ([`crate::peds::Peds::stunned`])?
+    fn ped_stunned(&self, serial: u64) -> bool;
 
     /// `PARKED_ON`'s car (GTA8.EXE's 0xedfd0, then 0xefd10): the original's
     /// model `model` standing at block `[bx, by, bz]`'s centre, turned
@@ -649,6 +652,10 @@ impl ScriptWorld for World {
 
     fn ped_killer(&self, serial: u64) -> Option<crate::peds::Killer> {
         self.peds.killers.get(&serial).copied()
+    }
+
+    fn ped_stunned(&self, serial: u64) -> bool {
+        self.peds.stunned(serial)
     }
 
     /// The car stands on the block's lowest ground, as a crate does. The

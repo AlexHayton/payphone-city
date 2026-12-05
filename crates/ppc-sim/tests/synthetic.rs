@@ -3739,6 +3739,45 @@ fn the_tenth_punch_that_lands_is_countered_and_puts_the_player_down_two_seconds(
     );
 }
 
+/// `IS_PED_STUNNED`'s test: a man punched down counts once he lies on the
+/// ground, not while he falls, and no longer once he is up again.
+#[test]
+fn a_punched_man_is_stunned_while_he_lies_on_the_ground() {
+    use ppc_sim::script_world::ScriptWorld;
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.peds.clear();
+    // A mission man (only they carry a serial), standing in the fist's
+    // box four px ahead of him.
+    let (px, py, layer) = (i64::from(w.player.x), i64::from(w.player.y), w.player.layer);
+    let serial = w
+        .peds
+        .spawn_mission(px, py + (4 << 16), layer, 128)
+        .unwrap();
+    assert!(!ScriptWorld::ped_stunned(&w, serial), "he stands");
+    let (mut fell, mut lay, mut rose) = (false, None, None);
+    for t in 0..400 {
+        w.step(press(if t < 30 { Buttons::FIRE } else { Buttons::NONE }));
+        let p = w.peds.p.iter().find(|p| p.serial == serial).unwrap();
+        let stunned = ScriptWorld::ped_stunned(&w, serial);
+        if p.fall > 0 {
+            fell = true;
+            assert!(!stunned, "falling is not yet down (tick {t})");
+        }
+        if stunned && lay.is_none() {
+            lay = Some(t);
+        }
+        if lay.is_some() && !stunned && rose.is_none() {
+            rose = Some(t);
+            assert!(p.alive && p.down == 0, "up and about");
+        }
+    }
+    assert!(fell, "the punch never landed");
+    let (lay, rose) = (lay.expect("never down"), rose.expect("never up"));
+    assert_eq!(rose - lay, 80, "lies the punch's 80 ticks");
+}
+
 #[test]
 fn friendly_fire_groups_and_gouranga_bonus() {
     let mut b = CmpBuilder::new(1);

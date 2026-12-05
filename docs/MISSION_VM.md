@@ -93,7 +93,7 @@ jumps (for example `[1] 779 WAIT_FOR_PED … 780`).
   `POWERUP_ON`, `PED_ON`, `ANSWER`, `LOCATE`. In the brief commands, `p5` is the text
   key.
 - **From AmiGTA1:** `CANCEL_BRIEFING`, `DUMMYON`, `SETBOMB`, `ARMEDMESS`,
-  `DISARMMESS`, `FREEZE_ENTER` and `UNFREEZE_ENTER` pay; `P_BRIEF`, `P_BRIEF_TIMED`,
+  `DISARMMESS`, `FREEZE_ENTER`, `UNFREEZE_ENTER` and `IS_PED_STUNNED` pay; `P_BRIEF`, `P_BRIEF_TIMED`,
   `MESSAGE_BRIEF` and `IS_PED_ARRESTED` do not.
 
 AmiGTA1 pays on 17 named commands only. GTA's scripts carry a non-zero `p5` on
@@ -169,6 +169,24 @@ missions.
     the arrest. `p4` is -1 or 0 and `p5` is always 0. Each is a side process
     started with the job, such as `[1] 235`. On the arrest, it ends the job
     with `MESSAGE_BRIEF` 2501 ("MISSION FAILED!") and a `RESET`.
+- **`IS_PED_STUNNED`** pays `p5` and takes `p2` while the made pedestrian
+  `p1` lies on the ground alive, and takes `p3` otherwise. That includes the
+  `PLAYER`, a pedestrian not made yet, one seated in a car and one who is
+  dead. It ignores `p4`, following AmiGTA1; it was not probed.
+  - "On the ground" is AmiGTA1's lying count only: after a punch, the 80
+    ticks he lies there count, but not the 12 ticks of the fall before
+    them. A pull out of a car and a tumble off a bike also leave him lying,
+    so they count too, though no stock use can reach either.
+  - All 14 stock single-player uses point `p3` at their own label, so the
+    line repeats until he is down. `p4` is -1 or 0 and `p5` is always 0.
+  - The targets are made pedestrians whom the player has to punch down:
+    - `[102]`: the four `FUTUREPED`s 3750–3780, each polled beside an
+      `IS_GOAL_DEAD` that catches him being killed instead.
+    - `[103]`: `DUMMY` 1686, a driver bound by `GET_DRIVER_INFO` and put out
+      by `PED_OUT_OF_CAR`, which leaves him standing. `CHANGE_PED_TYPE`
+      7 then sets him running from the player.
+    - `[203]`: the four `FUTUREPED`s 10020–10110, made by `PED_ON` and set
+      running the same way (10110 is polled twice).
 - **`SURVIVE`**:
   - The counter lives in the command's own `p3`, not in the process, so two
     processes on the same line share it.

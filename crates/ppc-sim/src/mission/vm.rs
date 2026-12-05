@@ -2829,6 +2829,15 @@ impl Vm {
                     self.failure(slot)
                 }
             }
+            // Is the made pedestrian p1 lying on the ground alive (punched
+            // down, mostly)? Then pay and take p2; otherwise, or for the
+            // player, one not made, seated or dead, p3, which every use
+            // points back at its own line to wait. p4 is unused. AmiGTA1's
+            // (https://github.com/angree/AmiGTA1, `native/gta_script_run.c`).
+            Op::IsPedStunned => match self.ped_on_foot(p1, w) {
+                Some(serial) if w.ped_stunned(serial) => self.paid(slot, w),
+                _ => self.failure(slot),
+            },
             // Is p1 dead (no health left)? Then pay and take p2, otherwise
             // p3. A made ped (kind 99) with p4 above 0 must also have been
             // killed by p4 (its +0x54).
@@ -3927,6 +3936,8 @@ mod tests {
         peds_made: u64,
         /// Serials of the pedestrians who are dead or gone.
         dead_peds: Vec<u64>,
+        /// Serials of the pedestrians lying on the ground alive.
+        stunned: Vec<u64>,
         /// Who killed whom, by serial.
         killers: Vec<(u64, Killer)>,
         /// What `ped_type` was asked, in order.
@@ -4070,6 +4081,9 @@ mod tests {
         }
         fn ped_killer(&self, serial: u64) -> Option<Killer> {
             self.killers.iter().find(|k| k.0 == serial).map(|k| k.1)
+        }
+        fn ped_stunned(&self, serial: u64) -> bool {
+            self.stunned.contains(&serial) && !self.ped_dead(serial)
         }
         fn ped_remove(&mut self, serial: u64) {
             self.removed.push(serial);
@@ -6913,6 +6927,59 @@ mod tests {
         // Made once: a second call (a checkpoint's) makes nobody.
         v.place_peds(&mut w);
         assert_eq!(w.peds_made, 3);
+    }
+
+    #[test]
+    fn is_ped_stunned_waits_until_the_made_ped_is_down() {
+        // Vice City's [102] 17722, after PED_ON; p5 made 40 to catch a
+        // payment.
+        let script = "3750 1 (11136,12640,256) FUTUREPED 0 0\n-1\n\
+             0 PED_ON 3750 0 0 146 0\n17722 IS_PED_STUNNED 3750 0 17722 0 40\n\
+             17723 DONOWT 0 0 0 0 0\n-1\n";
+        // Not made yet: nobody to be down.
+        let mut v = vm(script);
+        let mut w = Fake {
+            stunned: vec![9001],
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (17722, "IS_PED_STUNNED"));
+        let mut v = vm(script);
+        let mut w = Fake {
+            spawns_peds: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (17722, "IS_PED_STUNNED"), "he stands");
+        assert!(w.paid.is_empty());
+        w.stunned.push(9001);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (17723, "DONOWT"));
+        assert_eq!(w.paid, vec![40]);
+    }
+
+    #[test]
+    fn is_ped_stunned_takes_p3_for_the_dead_and_the_player() {
+        let made = "3750 1 (11136,12640,256) FUTUREPED 0 0\n-1\n\
+             0 PED_ON 3750 0 0 146 0\n1 IS_PED_STUNNED 3750 2 3 0 40\n\
+             2 DONOWT 0 0 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n";
+        let mut v = vm(made);
+        let mut w = Fake {
+            spawns_peds: true,
+            dead_peds: vec![9001],
+            stunned: vec![9001],
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (3, "DONOWT"), "a body is not stunned");
+        let mut v = vm(&format!(
+            "{PLAYER_294}-1\n1 IS_PED_STUNNED 294 2 3 0 40\n\
+             2 DONOWT 0 0 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(on(&v), (3, "DONOWT"));
+        assert!(w.paid.is_empty());
     }
 
     #[test]

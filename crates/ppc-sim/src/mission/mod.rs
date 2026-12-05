@@ -386,6 +386,7 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::Reset,
     Op::DeadArrested,
     Op::IsPedArrested,
+    Op::IsPedStunned,
     Op::IsGoalDead,
     Op::Destroy,
     Op::IsPedInCar,

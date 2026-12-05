@@ -3114,12 +3114,16 @@ impl Peds {
         (p.x - x).abs() <= r && (p.y - y).abs() <= r
     }
 
+    /// Lying on the ground alive: after a punch's fall, a pull out of a car
+    /// or a tumble off a bike, until he gets up. The fall itself does not
+    /// count, as AmiGTA1's `gta_peds_stunned` counts only the lying
+    /// (https://github.com/angree/AmiGTA1, `native/gta_peds.c`).
     pub fn stunned(&self, serial: u64) -> bool {
         let Some(i) = self.by_serial(serial) else {
             return false;
         };
         let p = &self.p[i];
-        !p.corpse && p.shot == 0 && (p.down > 0 || p.fall > 0)
+        !p.corpse && p.shot == 0 && p.down > 0
     }
 }
 
