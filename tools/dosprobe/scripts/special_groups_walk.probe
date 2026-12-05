@@ -1,4 +1,4 @@
-# Walk the default Liberty City campaign while recording a frame every second.
+# Walk the default NYC campaign while recording a frame every second.
 3500 tap esc 80
 +2000 tap enter 80
 +3000 tap enter 80

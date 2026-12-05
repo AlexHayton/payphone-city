@@ -1,4 +1,4 @@
-# Liberty City street observation. Leave the player standing still.
+# NYC street observation. Leave the player standing still.
 # Use analyze_peds.py prepare to expand the final sample into a dense capture.
 3500 tap esc 80
 +2000 tap enter 80

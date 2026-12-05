@@ -1,4 +1,4 @@
-# Liberty City's second job, answered after a wait by the phone.
+# NYC's second job, answered after a wait by the phone.
 #
 # As mission_job2.txt, but he waits two blocks from phone 72 while it rings
 # and steps onto it near the end. The ped pool is full by then, everybody

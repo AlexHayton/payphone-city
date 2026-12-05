@@ -1,4 +1,4 @@
-# Liberty City's first phone call, as GTA8.EXE's script runs it
+# NYC's first phone call, as GTA8.EXE's script runs it
 # (docs/MISSION_VM.md: MPHONE, the phone triggers, RESET).
 #
 # The opening ends by enabling the phones' MPHONES trigger (radius 3) and

@@ -1,4 +1,4 @@
-# What a kind-14 item does when taken (Liberty City declares 32, amounts 1
+# What a kind-14 item does when taken (NYC declares 32, amounts 1
 # to 32, and its opening puts 1 to 16 out loose). The player starts two
 # blocks north of item 516 (amount 5) at (65,95), facing south; once the
 # items are out he walks south over it. Film it, and dump memory before

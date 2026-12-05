@@ -1,4 +1,4 @@
-# Survey special pedestrian groups in the default Liberty City campaign.
+# Survey special pedestrian groups in the default NYC campaign.
 # Select a different city manually before replaying if checking city-specific spawns.
 3500 tap esc 80
 +2000 tap enter 80

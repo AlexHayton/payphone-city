@@ -1,4 +1,4 @@
-# Liberty City's first kill frenzy, run out of time (docs/MISSION_VM.md:
+# NYC's first kill frenzy, run out of time (docs/MISSION_VM.md:
 # the kill frenzy).
 #
 # Crate 271 at (70,85) holds a machine gun with amount 500: endless for 400

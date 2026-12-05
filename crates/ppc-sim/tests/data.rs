@@ -223,7 +223,7 @@ fn every_script_passes() {
 
 #[test]
 #[ignore = "needs game data (cargo data-test)"]
-fn liberty_bridge_supports_the_whole_car_and_has_a_continuous_flight() {
+fn nyc_bridge_supports_the_whole_car_and_has_a_continuous_flight() {
     use ppc_sim::script::Script;
     let lv = common::level(&data(), 1);
     for (start_y, heading) in [(90, 128), (124, 0)] {
@@ -616,7 +616,7 @@ fn traffic_gate() {
 
 /// No car drives straight on off the road from a block whose arrows do
 /// not go that way: at a corner it turns, or waits for the street it turns
-/// into. AmiGTA1's cars ran past the corners of Liberty City's one-way loop
+/// into. AmiGTA1's cars ran past the corners of NYC's one-way loop
 /// by (106,114) when the street round the corner was busy, and stood on the
 /// pavement (decision log, 2026-11-21). The traffic gate's runs.
 #[test]
@@ -1007,7 +1007,7 @@ fn gate_fleet(
     )
 }
 
-/// Liberty City's loop of one-way streets by (106,114) keeps moving. Its
+/// NYC's loop of one-way streets by (106,114) keeps moving. Its
 /// cars once ran off the road past its corners, and once queued behind cars
 /// beyond the corners they were turning at, until the queues closed into a
 /// ring and nothing moved (8 to 25% of the fleet moving, a car standing up
@@ -1095,7 +1095,7 @@ fn no_car_stops_at_a_dead_end() {
     assert!(stuck.is_empty(), "{} cars stood at a dead end", stuck.len());
 }
 
-/// The special key held in a car behind a fleet car on a Liberty City
+/// The special key held in a car behind a fleet car on a NYC
 /// street: the car moves over to the kerb and drives on without stopping,
 /// and once the key has been let go a while, it goes back to its lane (the
 /// original's pull-over, `GTA8.EXE` and the owner's P1-P6, M6b).
@@ -1306,7 +1306,7 @@ fn cars_keep_their_lanes_through_junctions() {
 
 #[test]
 #[ignore = "needs game data (cargo data-test)"]
-fn new_guernsey_accepts_two_liberty_city_taxis() {
+fn new_guernsey_accepts_two_nyc_taxis() {
     let lv = common::level(&data(), 1);
     let mut w = level_world(
         lv.map,

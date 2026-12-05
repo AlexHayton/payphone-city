@@ -118,7 +118,7 @@ missions.
   above the target city's threshold and reports one firearm crime, which adds
   another point of heat. From three heads it sets heat to zero before
   reporting the crime, leaving one heat and zero heads. At four it skips both
-  writes. In the DOSBox-X Liberty City probe, consecutive increments of 2, 1,
+  writes. In the DOSBox-X NYC probe, consecutive increments of 2, 1,
   1 produced heat values 253, 353 and 1. After `BANK_ROBBERY`, an increment
   paid 37 and preserved all 1,000 heat.
 - **`FREEZE_TIMED`** replaces the player's signed freeze countdown with `p1`,
@@ -281,7 +281,7 @@ missions.
   collections and one cancels the first-death checks on No Chin's gang.
 - **`KILL_SPEC_PROC`** selects a child from the `KICKSTART` at `p1`. Selector
   1 targets its direct child. Selectors 2–4 address additional entries, which
-  a plain `KICKSTART` leaves empty. All 36 Liberty City calls use selector 0.
+  a plain `KICKSTART` leaves empty. All 36 NYC calls use selector 0.
   In a headless DOSBox-X run, independent parent/child pairs stayed live for
   selectors 0 and 2–4. Selector 1 ended only the child, even when it issued
   the command itself. Further score and branch checks showed that selector -1
@@ -302,7 +302,7 @@ missions.
 - **`BANK_ALARM_ON`** allocates the first free one of five sound sources at
   `p4`'s position plus 32 original pixels in x and y. A DOSBox-X RAM probe
   showed two consecutive 13-byte records for two calls on the same
-  declaration. For Liberty City's dummy at (128,141,3), both held
+  declaration. For NYC's dummy at (128,141,3), both held
   (8224,9056,192) in 16.16 and an active byte of 1. With a full table, the
   sixth call left the sources in place. The process took `p2` in both cases,
   and only the following command's reward appeared in the score. A subsequent
@@ -311,7 +311,7 @@ missions.
 - **`BANK_ALARM_OFF`** silences the slot recorded on `p1`'s declaration.
   `BANK_ALARM_ON` writes the allocated index there on `p4`, or -1 when full.
   In DOSBox-X, starting alarms at A, B and A allocated slots 0, 1 and 2.
-  Liberty City's `365 BANK_ALARM_OFF 241 0 0 0 0` cleared only slot 2. A
+  NYC's `365 BANK_ALARM_OFF 241 0 0 0 0` cleared only slot 2. A
   separate declaration at A's coordinates left all three active. The slot
   number survives OFF: after B reused slot 2, another OFF on A silenced it
   again. OFF pays `p5` and takes `p2` even with no active alarm.
@@ -331,7 +331,7 @@ missions.
   does nothing: he does not move, and he does not go for another car in
   reach instead (the owner's knowledge of the original). Of the 68 stock
   uses, 65 name a `FUTURECAR` made just before, to keep the player out of
-  a car until the script wants him in it. San Andreas's bank job ([102])
+  a car until the script wants him in it. SANB's bank job ([102])
   locks the getaway car (`602 PARKED_ON 136 16242`,
   `16242 LOCK_DOOR 136 603 -1 -1 0`) while it is driven to the bank, and
   unlocks it once it has stopped (`647 UNLOCK_DOOR 136 614`), before
@@ -460,7 +460,7 @@ missions.
 - **`CHANGE_BLOCK`** and **`CHANGE_TYPE`** edit the map at the
   `BLOCK_INFO` that `p1` names, `(x,y,z) a b`, then pay `p5` and take `p2`.
   The file's `z` counts down from the top, so the block is on layer
-  `5 - z`. [102]'s bank job blows a 3×2 hole in the San Andreas bridge
+  `5 - z`. [102]'s bank job blows a 3×2 hole in the SANB bridge
   (`5705`–`5870`: each block's lid := 0, then the block above it := air);
   [202] and [203] build a wall across the street at (237,140–144) (`611`–
   `630`) and open one up at (29–30,9–10) (`708`–`739`); [202]'s
@@ -519,14 +519,14 @@ missions.
   The declaration's height counts down from the map's top. At the stock
   `256` the pedestrian stands on the floor of layer 2, the street, where
   the player walks: GTA8.EXE's record holds 254 for a `PED` standing on the
-  probe level's pavement, a column built as Liberty City's streets are
+  probe level's pavement, a column built as NYC's streets are
   (docs/M6B_PROBES.md, _PED declarations_). ppc-sim's first port gave
   layer 1, under the street, where a script pedestrian could not walk.
 - **`PED_BACK`** sends the pedestrian `p4` names to the car `p1` names. He
   walks there and gets in by its back door as a passenger. The process takes
   `p2` at once, and the stock scripts then wait with an `IS_PED_IN_CAR` poll
-  on him (`340 SURVIVE 40` / `341 IS_PED_IN_CAR 252 0 340 -1` in Liberty
-  City's job 2). A DOSBox-X probe (docs/M6B_PROBES.md, _PED_BACK_) measured
+  on him (`340 SURVIVE 40` / `341 IS_PED_IN_CAR 252 0 340 -1` in
+  NYC's job 2). A DOSBox-X probe (docs/M6B_PROBES.md, _PED_BACK_) measured
   the following:
   - **He walks** at about 1.4 blocks a second.
   - **He is in** 22 px from the car's centre, at the door on its right-hand
@@ -698,7 +698,7 @@ missions.
     barrier (two blocks) checks the named car once it exists and requires the
     declared paint colour when supplied.
   - Following AmiGTA1, `DOOR_ON` advances past the two `DUMMY` declarations
-    used in Liberty City section [2], leaving nearby barriers alone.
+    used in NYC section [2], leaving nearby barriers alone.
 - **`OPEN_DOOR`** (DOSBox-X probe): `p1`'s declaration holds a door index.
   Opening starts from the first frame even if the door is already opening,
   open, or closing. The command pays `p5` and takes `p2` in the same frame.
@@ -719,7 +719,7 @@ missions.
   - Following AmiGTA1's `live_pos`, the VM reads a bound car or player's
     current position each time and uses declaration coordinates otherwise.
     Mission pedestrians currently use their declaration coordinates.
-  - Inside, it pays and takes `p2`; outside, it takes `p3`. Liberty City's
+  - Inside, it pays and takes `p2`; outside, it takes `p3`. NYC's
     opening gives `p3` its own label, so it waits there.
 - **`MPHONE`** (see _Phones_): rings `p3` phones, labelled `p1`, `p1 + 1` and
   on, until the player answers one or goes out of reach. It never pays. In
@@ -761,7 +761,7 @@ missions.
   names a `FUTURECAR 78`).
 - **`CHECK_CAR`**: if the root player is driving `p1`'s car and, with `p4`
   above -1, the car's paint colour matches `p4`, it pays and takes `p2`;
-  otherwise `p3`. Liberty City command 4084 asks for colour 3 after directing
+  otherwise `p3`. NYC command 4084 asks for colour 3 after directing
   the player to a `SPRAY 3` shop. Colour 0 selects the base paint. The VM
   compares the fleet serial and reads the current paint on each visit. A
   declaration without a bound car takes `p3`, including the single `HELLS`
@@ -799,7 +799,7 @@ missions.
     set off by a ped's rocket, because the blast does not know its shooter.
   - A killer nobody has bound, and a seated driver as the target, never
     match.
-  - Only four stock calls use a killer, all in Vice City [102]:
+  - Only four stock calls use a killer, all in MIAMI [102]:
     - `23560`, `23672` and `23680` wait for the `PLAYER`, 85, to kill made
       peds 11810 and 11800;
     - `23620` waits for 11800 to kill 11810.
@@ -962,8 +962,8 @@ create triggers.
   `PARKED_ON` names it.
 - `PARKED` spawns its car immediately, as `PARKED_ON` does (see _Cars_).
   `PARKED_PIXELS` does the same at a position in pixels (64 to a block):
-  Vice City's tank, 3000 at (15872,8384), stands at a block's corner.
-- `HELLS` (Liberty City's bikes, `HELLS 41 256`) is read as a `PARKED`: its
+  MIAMI's tank, 3000 at (15872,8384), stands at a block's corner.
+- `HELLS` (NYC's bikes, `HELLS 41 256`) is read as a `PARKED`: its
   car stands from the start. Not measured; AmiGTA1 makes none. [2]'s
   `9330 STEAL 273` has him take one, which needs it to stand there.
 - `FUTURE` keeps its two numbers, an object of the style's object list and
@@ -1012,9 +1012,9 @@ trigger it checks every player:
 - It fires when the player is at the wheel of that car (not while getting
   in), and starts its line as `TRIGGER` does. Before the car exists, or once
   it is gone, it waits.
-- Every stock one starts armed: Vice City's tank frenzy fires as he boards
+- Every stock one starts armed: MIAMI's tank frenzy fires as he boards
   the tank with no `ENABLE` first (DOSBox-X, `docs/M6B_PROBES.md`). Each
-  line opens by `DISABLE`-ing its own trigger, and Liberty City's jobs
+  line opens by `DISABLE`-ing its own trigger, and NYC's jobs
   `ENABLE` it again when they end.
 - Not measured: whether the original checks the car before or after the
   block test. ppc-sim checks the car, then the block test. The two orders
@@ -1089,7 +1089,7 @@ centre, which ppc-sim matches.
 Kinds 0, 5, 7, 8 and 14 hold nothing. ppc-sim gives speed for 7 and 8, which
 GTA's data never uses.
 
-**Liberty City's start.** The level declares 151 `POWERUP`s, 32 of them of
+**NYC's start.** The level declares 151 `POWERUP`s, 32 of them of
 kind 14. The opening block at 30000 puts out 89: 73 crates and kind-14 items
 1 to 16, standing loose. The others wait for the jobs that name them, and
 items 19, 22, 25 and 31 are never put out in section [1].
@@ -1110,7 +1110,7 @@ moves away. A refused or lost car takes `p3`.
 
 `DO_GTA` registers the dock, model, paint and quantity from `p1`'s demand
 declaration. A matching delivery reduces the outstanding quantity. When it
-reaches zero, the waiting process pays `p5` and follows `p2`. In Liberty City
+reaches zero, the waiting process pays `p5` and follows `p2`. In NYC
 section 1, label 1509 orders two taxis of any paint at New Guernsey. The
 second delivery pays the 20,000-point job reward in addition to its export
 price. The simulation's chapter-data regression starts at briefing label 1500
@@ -1176,7 +1176,7 @@ thin wall on the door's edge, solid while shut, cleared once it opens.
 - Uses a thin wall in `SimMap` (blocking peds, cars, and shots), cleared when
   opening starts and restored when closing starts, as in AmiGTA1.
 
-Liberty City's opening turns on the seven bomb shop doors (31500 to 31560).
+NYC's opening turns on the seven bomb shop doors (31500 to 31560).
 Before that, no bomb shop opens.
 
 ## Phones
@@ -1211,7 +1211,7 @@ Before that, no bomb shop opens.
    - Clears the answered phone's handle so it never rings again, clears the
      ringing flag, and sets the phone lock for 250 frames.
 
-**`ANSWER`**: rings a single phone (`p1`) for `p4` rings (Liberty City's
+**`ANSWER`**: rings a single phone (`p1`) for `p4` rings (NYC's
 second job: `210 ANSWER 72 0 420 10 2500`):
 1. **Arriving** (state 1): sets state to `p4 + 10`, shows frame 2, and writes
    1 into its own `p5` as a flag (so `p5` is never pay).
@@ -1257,9 +1257,9 @@ boarding and exiting. In ppc-sim, the door shuts when `door_tick` runs out.
 
 ## The model car
 
-`START_MODEL`, `DO_MODEL` and `RETURN_CONTROL` run the RC car jobs: Liberty
-City's 17000s, San Andreas's secret frenzies at 11200 and 11300 and job
-23000, and Vice City's frenzies at 29938, 31044, 31144 and 32444–32644.
+`START_MODEL`, `DO_MODEL` and `RETURN_CONTROL` run the RC car jobs:
+NYC's 17000s, SANB's secret frenzies at 11200 and 11300 and job
+23000, and MIAMI's frenzies at 29938, 31044, 31144 and 32444–32644.
 AmiGTA1's cases (`native/gta_script_run.c`) set the shape, and three
 DOSBox-X probes (`tools/dosprobe/scripts/model_car*.probe`,
 `docs/M6B_PROBES.md`) measured what the player sees:
@@ -1380,7 +1380,7 @@ at depth 80 on foot, giving 261 px half-width).
 ## The arrow
 
 Verified against DOSBox-X RAM dumps
-(`tools/dosprobe/scripts/mission_arrow.probe`, Liberty City's opening):
+(`tools/dosprobe/scripts/mission_arrow.probe`, NYC's opening):
 - **Targets:** fixed point (`ARROW`), car (`ARROWCAR`), or ped (`ARROWPED`).
   In a DOSBox-X probe a walking pedestrian kept the same arrow slot through
   boarding a car; once seated (ped state 7), his position was (6818, 7641)
@@ -1413,7 +1413,7 @@ Verified against DOSBox-X RAM dumps
 
 ## The points target
 
-Measured in DOSBox-X (`docs/M6B_PROBES.md`, TARGET_SCORE; Liberty City [1],
+Measured in DOSBox-X (`docs/M6B_PROBES.md`, TARGET_SCORE; NYC [1],
 a trigger on his start block paying 10,000, or 1,100,000, again and again):
 - **`TARGET_SCORE`** (`555 1 (0,0,0) TARGET_SCORE 1000000 0`, one per city)
   is kept: its value is in memory from the level's load. Nothing in play
@@ -1431,7 +1431,7 @@ a trigger on his start block paying 10,000, or 1,100,000, again and again):
 
 ## Drop-offs
 
-Measured in DOSBox-X (`docs/M6B_PROBES.md`, bag throw; Liberty City [2]'s
+Measured in DOSBox-X (`docs/M6B_PROBES.md`, bag throw; NYC [2]'s
 bag job at 4190):
 - `DROP_ON future` puts down the `FUTURE`'s object (its first number) at
   the `FUTURE`'s pixels plus 32 on x and y: half a block east and south. The
@@ -1456,11 +1456,11 @@ bag job at 4190):
 
 A kill frenzy is a script process like any other, marked by its first
 command. Every stock frenzy opens with a trigger whose line reaches
-`KF_PROCESS` (Liberty City: `TRIGGER` on a weapon crate's block; Vice City's
+`KF_PROCESS` (NYC: `TRIGGER` on a weapon crate's block; MIAMI's
 tank: a `CARTRIGGER`). Six sections hold 7, 7, 12, 12, 15 and 17 of them
 (`every_kill_frenzy_is_found_from_its_trigger`).
 
-**Liberty City's shape** (line 9000, crate 271 at (70,85), a machine gun of
+**NYC's shape** (line 9000, crate 271 at (70,85), a machine gun of
 amount 500): `DISABLE` the trigger, `KF_PROCESS`, `DECCOUNT`,
 `IS_POWERUP_DONE`, the `KILL FRENZY!` card (`MESSAGE_BRIEF` 2503),
 `FRENZY_BRIEF`, `FRENZY_SET`, then three side processes: a `FRENZY_CHECK`
@@ -1500,7 +1500,7 @@ given, but that frenzy is lost for the rest of the level. A frenzy trigger is
 one whose line, followed by `p2` from command to command for up to 16 steps,
 reaches `KF_PROCESS`.
 
-Vice City's tank frenzy (`CARTRIGGER` 7100, line 600) runs in
+MIAMI's tank frenzy (`CARTRIGGER` 7100, line 600) runs in
 `tools/scripts/mission_tank_frenzy.txt`: its eight gunmen write the tank off
 and the frenzy is lost, as in `GTA8.EXE`.
 
@@ -1547,7 +1547,7 @@ level's `POWERUP`s are cleared and the script's `POWERUP_ON`s spawn them
 - **Safety bounds:** out-of-range trigger indices, full process tables, or
   exhausted `KICKSTART` records are logged cleanly instead of corrupting
   memory.
-- **Liberty City progression verified by scripts:**
+- **NYC progression verified by scripts:**
   - **Opening:** Trigger 303 fires on frame 1 (`SURVIVE`, `ARROW`,
     `MOBILE_BRIEF`, `STARTUP`, crate block at 30000, `DISABLE`s, bomb shop
     doors, `8011 SCORE_CHECK` loop, phone arrow at 13).

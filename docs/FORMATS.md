@@ -279,7 +279,7 @@ Source: AmiGTA1 `gta_career.c`, from the original's read and write routines.
 0x3f1 bytes, a raw memory dump, no header. The parser keeps the bytes and
 reads fields through accessors, so saves round-trip exactly. The layout table
 is in the module header. The Director's Cut ships the original's defaults:
-slot 1 "Travis", only Liberty City 1 unlocked, high scores BILLY/PAUL/STEVE.
+slot 1 "Travis", only NYC 1 unlocked, high scores BILLY/PAUL/STEVE.
 London's `PLAYER_A.DAT` (767 bytes) and `PLAYER_E.DAT` (404) differ (M11).
 
 ## CDAUDIO.DAT: CD track map (`ppc_formats::cue`)
@@ -333,7 +333,7 @@ up to the next one.
 
 | File | Sections |
 |---|---|
-| MISSION.INI | [1] [2] Liberty City, [102] [103] San Andreas, [202] [203] Vice City; multiplayer [1001] deathmatch and [1002]–[1004] "Canonball Run" races per city (1001–1004, 1101–1104, 1201–1204) |
+| MISSION.INI | [1] [2] NYC, [102] [103] SANB, [202] [203] MIAMI; multiplayer [1001] deathmatch and [1002]–[1004] "Canonball Run" races per city (1001–1004, 1101–1104, 1201–1204) |
 | UK/MISSUK.INI (1969) | [1] intro, [2] easy, [3] medium, [4] hard; multiplayer [1001]–[1004] |
 | UK/missuke.ini (1961) | [1] campaign on `uke.cmp`; [1001] deathmatch on `mc.cmp` |
 
@@ -344,7 +344,7 @@ up to the next one.
 | [102] | 668 | 3121 |
 | [103] | 767 | 2911 |
 | [202] | 1006 | 4354 |
-| [203] | 876 | 4863 (AmiGTA1: "Vice City 2 has 4863") |
+| [203] | 876 | 4863 (AmiGTA1: "MIAMI 2 has 4863") |
 | UK [2] / [3] / [4] | 301 / 293 / 319 | 1877 / 1828 / 1897 |
 | 1961 [1] | 349 | 2257 |
 

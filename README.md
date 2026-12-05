@@ -97,8 +97,8 @@ with Visual Studio C++ Build Tools installed.
 ```sh
 cargo run --release -p ppc-native                         # launcher (Windy City + any local 1997 packs)
 cargo run --release -p ppc-native -- --game windy         # Windy City (bundled Chicago campaign)
-cargo run --release -p ppc-native -- --level 102          # San Andreas (requires your 1997 data)
-cargo run --release -p ppc-native -- --level 202          # Vice City (requires your 1997 data)
+cargo run --release -p ppc-native -- --level 102          # SANB (requires your 1997 data)
+cargo run --release -p ppc-native -- --level 202          # MIAMI (requires your 1997 data)
 cargo run --release -p ppc-native -- --game london69 --level 2
 cargo run -p ppc-tool -- info                             # what's in your game data
 cargo run --release -p ppc-tool -- archive game.rar --all # will this archive do?
@@ -120,9 +120,9 @@ it: `.G24` if present, otherwise `.GRY`.
 | City                            | `--level`          | Map         | Style         |
 | ------------------------------- | ------------------ | ----------- | ------------- |
 | Windy City (`--game windy`)     | bundled            | Chicago     | bundled       |
-| Liberty City                    | `1` (default), `2` | `NYC.CMP`   | `STYLE001`    |
-| San Andreas                     | `102`, `103`       | `SANB.CMP`  | `STYLE002`    |
-| Vice City                       | `202`, `203`       | `MIAMI.CMP` | `STYLE003`    |
+| NYC                             | `1` (default), `2` | `NYC.CMP`   | `STYLE001`    |
+| SANB                            | `102`, `103`       | `SANB.CMP`  | `STYLE002`    |
+| MIAMI                           | `202`, `203`       | `MIAMI.CMP` | `STYLE003`    |
 | London 1969 (`--game london69`) | `2`, `3`, `4`      | `UK/UK.CMP` | `UK/STYLE001` |
 
 ### Career saves
@@ -137,11 +137,11 @@ The first run imports the base game's career if available. On macOS the port sto
 
 Career schema upgrades run in a SQLite transaction when the game opens the database. Checkpoints carry a separate simulation format version and a fingerprint of the mission, map and style files. The load menu marks incompatible slots and still lets you start a chapter. The current simulation reads version 2 checkpoints. Careers with version 1 checkpoints retain their options, bindings and progress.
 
-### Playing Vice City
+### Playing MIAMI
 
 ```sh
-cargo run --release -p ppc-native -- --level 202     # Vice City, first chapter
-cargo run --release -p ppc-native -- --level 203     # Vice City, second chapter
+cargo run --release -p ppc-native -- --level 202     # MIAMI, first chapter
+cargo run --release -p ppc-native -- --level 203     # MIAMI, second chapter
 ./target/release/payphone-city --level 202           # the same, once built
 ```
 
@@ -150,17 +150,17 @@ cargo run --release -p ppc-native -- --level 203     # Vice City, second chapter
   `ppc.local.toml` or `PPC_DATA`, kept the archive beside the program or
   chosen one before.
 - **Checking it loaded:** the log should show `GTADATA/miami.cmp: … faces`
-  and Vice City's trains (2 trains, 3 stations).
+  and MIAMI's trains (2 trains, 3 stations).
 - **Without a window:** `--screenshot vc.png` saves the first frame and quits.
 
-Testing on Vice City:
+Testing on MIAMI:
 
 ```sh
-cargo run -p ppc-tool -- run tools/scripts/walk_basic.txt --section 202   # any script, on Vice City's map
+cargo run -p ppc-tool -- run tools/scripts/walk_basic.txt --section 202   # any script, on MIAMI's map
 cargo run -p ppc-tool -- render GTADATA/MIAMI.CMP --at 9,19               # an offscreen picture of the city
 ```
 
-A script runs on Vice City if its header says `# section: 202`.
+A script runs on MIAMI if its header says `# section: 202`.
 
 | Key                     | Does                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -261,7 +261,7 @@ code from a sibling `../AmiGTA1` checkout (or `$AMIGTA1`) with clang, runs the
 scripts in `tools/scripts/` marked `# oracle: walk` or `# oracle: drive`, 48
 random walks and drives over the three cities (with the traffic, trains and
 crowd around the player, every car and every ped compared), 12,000 ticks of every city's
-trains, and AmiGTA1's traffic test (four Liberty City sites, three seeds,
+trains, and AmiGTA1's traffic test (four NYC sites, three seeds,
 3,000 ticks each; `PPC_TRAFFIC_TICKS` changes the length) through both, and
 compares every tick. Nothing of AmiGTA1 is copied into this
 repo. It also runs the scripts natively and as wasm in Node and compares their

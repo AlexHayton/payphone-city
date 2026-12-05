@@ -362,7 +362,7 @@ fn get_into_a_parked_car_and_out() {
 }
 
 #[test]
-fn liberty_city_arrowped_tracks_the_ped_after_the_script_moves_on() {
+fn nyc_arrowped_tracks_the_ped_after_the_script_moves_on() {
     use ppc_sim::mission::{Vm, vm::Follows};
 
     // Section 1's declaration and labels, skipping the intervening bank job.
@@ -947,7 +947,7 @@ fn ped_back_walks_him_into_the_taxi_and_he_stays_across_checkpoints() {
 
 #[test]
 fn enter_does_nothing_at_a_locked_car_until_unlock_door_across_a_checkpoint() {
-    // San Andreas's getaway car ([102]): `602 PARKED_ON 136` / `16242 LOCK_DOOR 136`, and
+    // SANB's getaway car ([102]): `602 PARKED_ON 136` / `16242 LOCK_DOOR 136`, and
     // `647 UNLOCK_DOOR 136` once it has stopped. A locked car beside him and
     // an unlocked one a little farther off, both in reach.
     let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
@@ -1283,7 +1283,7 @@ fn explode_car_blows_up_the_car_he_drives_and_the_blast_wastes_him() {
 fn destroy_pays_once_the_spawned_pedestrian_is_killed() {
     use ppc_sim::mission::Vm;
 
-    // Liberty City's `2540 DESTROY 227 0 -1 0 10000`, on a fresh ped.
+    // NYC's `2540 DESTROY 227 0 -1 0 10000`, on a fresh ped.
     let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
         227 1 (8224,9056,256) FUTUREPED 0 0\n-1\n\
         2530 PED_ON 227 0 -1 140 0\n2540 DESTROY 227 0 -1 0 10000\n\
@@ -1310,7 +1310,7 @@ fn is_goal_dead_pays_when_his_bullet_kills_the_made_ped_across_a_checkpoint() {
     use ppc_sim::mission::Vm;
     use ppc_sim::peds::Killer;
 
-    // Vice City's [102] 23672: made ped 11800 must die by the PLAYER, 85.
+    // MIAMI's [102] 23672: made ped 11800 must die by the PLAYER, 85.
     let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
         85 1 (6,9,1) PLAYER 84 256\n11800 1 (8224,9056,256) FUTUREPED 0 512\n-1\n\
         0 PED_ON 11800 0 0 0 0\n23672 IS_GOAL_DEAD 11800 0 23672 85 100\n\

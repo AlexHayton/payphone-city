@@ -2,8 +2,8 @@
 # Krishna line spawn (docs/M6B_KRISHNA_TEST_PLAN.md). Read the dumps with
 #     python3 tools/dosprobe/gta8.py krishna OUT/r*.bin
 # The walk is special_groups_walk.probe's: 8 s up, a quarter-second right, again.
-# Liberty City (no overlay): the line spawned at 52 s; San Andreas [102] and
-# Vice City [202] (level_overlay.py --section N): between 50 and 60 s; the
+# NYC (no overlay): the line spawned at 52 s; SANB [102] and
+# MIAMI [202] (level_overlay.py --section N): between 50 and 60 s; the
 # synthetic `arena`: by 20 s. Each dump is 10 MB, which holds the page tables.
 3500 tap esc 80
 +2000 tap enter 80

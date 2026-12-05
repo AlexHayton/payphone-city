@@ -266,7 +266,7 @@ fn the_lights_stand_on_the_corners() {
         false,
     )
     .unwrap();
-    // A crossing in Liberty City, blocks 60 to 63 by 44 to 47.
+    // A crossing in NYC, blocks 60 to 63 by 44 to 47.
     let lamps: Vec<_> = world
         .traffic
         .lamps(&world.map)

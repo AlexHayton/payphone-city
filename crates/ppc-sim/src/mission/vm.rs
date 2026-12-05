@@ -790,7 +790,7 @@ impl Vm {
     pub(crate) fn place_parked(&mut self, w: &mut dyn ScriptWorld) {
         for d in &mut self.decls {
             // `PARKED_PIXELS` is a `PARKED` written in the original's
-            // pixels, 64 to a block (Vice City's tank, 3000). A `HELLS` is
+            // pixels, 64 to a block (MIAMI's tank, 3000). A `HELLS` is
             // a parked bike, written as a `PARKED` is: [2]'s `9330 STEAL
             // 273` has him take one, so it stands from the start (not
             // measured; AmiGTA1 makes none).
@@ -1650,8 +1650,8 @@ impl Vm {
     /// Does the line at `label` start a kill frenzy? Its own path is
     /// followed (the next command, or p2 where p2 names one, which is how a
     /// `KICKSTART` carries on) for a few commands, looking for
-    /// `KF_PROCESS`: Liberty City's `9000 DISABLE` → `9001 KF_PROCESS`,
-    /// Vice City's `600 DISABLE` → `602 KICKSTART 603 637` → `637`.
+    /// `KF_PROCESS`: NYC's `9000 DISABLE` → `9001 KF_PROCESS`,
+    /// MIAMI's `600 DISABLE` → `602 KICKSTART 603 637` → `637`.
     pub fn frenzy_line(&self, label: i32) -> bool {
         let Some(&first) = self.cmd_labels.get(&label) else {
             return false;
@@ -2167,7 +2167,7 @@ impl Vm {
                 }
             }
             Op::KillSpecProc => {
-                // Selectors 1–4 pick one recorded child. Liberty City's selector
+                // Selectors 1–4 pick one recorded child. NYC's selector
                 // zero leaves the child running its failure or completion script.
                 if let Some(target) = self.take_kick_child(p1, p4) {
                     if target == slot {
@@ -3133,7 +3133,7 @@ impl Vm {
                     self.decl_index(p1)
                 };
                 let Some(door) = self.doors.iter_mut().find(|door| door.decl == decl) else {
-                    // Liberty City [2] turns on two DUMMYs between its barriers.
+                    // NYC [2] turns on two DUMMYs between its barriers.
                     if op == Op::DoorOn {
                         return self.paid(slot, w);
                     }
@@ -5525,7 +5525,7 @@ mod tests {
 
     #[test]
     fn general_onscreen_takes_p2_with_pay_or_p3() {
-        // As Liberty City's opening has it: p3 is its own label.
+        // As NYC's opening has it: p3 is its own label.
         let mut v = vm("3 (100,100,4) TELEPHONE 0 0\n-1\n\
             5 GENERAL_ONSCREEN 3 0 5 0 40\n6 DONOWT 0 0 0 0 0\n-1\n");
         // The view at rest reaches 261 pixels either side, edges in.
@@ -5589,7 +5589,7 @@ mod tests {
     const ARROW_137: &str = "137 (7935,8736,256) TARGET 0 0\n-1\n\
         0 ARROW 137 0 0 0 0\n1 DONOWT 0 0 0 0 0\n-1\n";
 
-    /// Liberty City's opening, as a DOSBox-X RAM snapshot (mission_arrow.probe)
+    /// NYC's opening, as a DOSBox-X RAM snapshot (mission_arrow.probe)
     /// showed it: the player at (6752, 7648) on foot (depth 78), the arrow on
     /// `137 TARGET` far off and out of view, so 32 + 78/4 = 51 pixels out.
     #[test]
@@ -5707,7 +5707,7 @@ mod tests {
         );
     }
 
-    /// Liberty City's second job's call: `72 TELEPHONE` and `210 ANSWER`.
+    /// NYC's second job's call: `72 TELEPHONE` and `210 ANSWER`.
     const CALL: &str = "72 1 (109,121,4) TELEPHONE 0 0\n-1\n\
         0 ANSWER 72 0 420 10 2500\n1 DONOWT 0 0 0 0 0\n420 DONOWT 0 0 0 0 0\n-1\n";
 
@@ -5806,7 +5806,7 @@ mod tests {
         assert!(v.drain_log().iter().any(|l| l.contains("not a TELEPHONE")));
     }
 
-    /// Liberty City's first job's car: `189 FUTURECAR`, model 18, turned 256.
+    /// NYC's first job's car: `189 FUTURECAR`, model 18, turned 256.
     const CAR_189: &str = "189 (167,97,4) FUTURECAR 18 256\n-1\n";
 
     #[test]
@@ -6675,7 +6675,7 @@ mod tests {
     }
 
     #[test]
-    fn liberty_city_freeze_timed_runs_the_mobile_brief_on_the_next_frame() {
+    fn nyc_freeze_timed_runs_the_mobile_brief_on_the_next_frame() {
         let mut v = vm(
             "-1\n4100 FREEZE_TIMED 25 0 0 0 0\n4102 MOBILE_BRIEF 0 0 0 0 1097\n\
             4103 DONOWT 0 0 0 0 0\n-1\n",
@@ -6833,7 +6833,7 @@ mod tests {
         }
     }
 
-    /// Liberty City's player: `294 PLAYER`, beside car 293.
+    /// NYC's player: `294 PLAYER`, beside car 293.
     const PLAYER_294: &str = "294 1 (105,119,4) PLAYER 293 256\n";
 
     #[test]
@@ -7297,7 +7297,7 @@ mod tests {
 
     #[test]
     fn is_ped_stunned_waits_until_the_made_ped_is_down() {
-        // Vice City's [102] 17722, after PED_ON; p5 made 40 to catch a
+        // MIAMI's [102] 17722, after PED_ON; p5 made 40 to catch a
         // payment.
         let script = "3750 1 (11136,12640,256) FUTUREPED 0 0\n-1\n\
              0 PED_ON 3750 0 0 146 0\n17722 IS_PED_STUNNED 3750 0 17722 0 40\n\
@@ -7350,7 +7350,7 @@ mod tests {
 
     #[test]
     fn is_goal_dead_takes_p2_once_a_spawned_ped_dies() {
-        // Liberty City's `1720 IS_GOAL_DEAD 267 0 1720 0 0`, after PED_ON.
+        // NYC's `1720 IS_GOAL_DEAD 267 0 1720 0 0`, after PED_ON.
         let script = "267 1 (2915,2395,256) FUTUREPED 0 0\n-1\n\
              0 PED_ON 267 0 0 146 0\n1720 IS_GOAL_DEAD 267 0 1720 0 40\n\
              2 DONOWT 0 0 0 0 0\n-1\n";
@@ -7378,7 +7378,7 @@ mod tests {
 
     #[test]
     fn is_goal_dead_with_p4_asks_who_killed_the_made_ped() {
-        // Vice City's [102] 23560, 23620 and 23672: 85 is the PLAYER,
+        // MIAMI's [102] 23560, 23620 and 23672: 85 is the PLAYER,
         // 11800 and 11810 made peds (serials 9001 and 9002).
         let decls = "85 1 (6,9,1) PLAYER 84 256\n\
              11800 1 (11456,10560,256) FUTUREPED 0 512\n\
@@ -7536,7 +7536,7 @@ mod tests {
         assert_eq!(w.paid, vec![40]);
     }
 
-    /// Liberty City's first garage: door 191, on the east edge of
+    /// NYC's first garage: door 191, on the east edge of
     /// (114,104) at the original's height 3.
     const DOOR_191: &str = "191 (114,104,3) DOOR 1 11 7\n-1\n";
 
@@ -7632,7 +7632,7 @@ mod tests {
         assert_eq!(on(&v), (11023, "RESET_KF"));
     }
 
-    /// A Liberty City-shaped kill frenzy on trigger 1 at (10, 10): 1000
+    /// A NYC-shaped kill frenzy on trigger 1 at (10, 10): 1000
     /// points before `SURVIVE 400` runs out, 20000 for it. Trigger 2 at
     /// (50, 50) is a job's `RESET`.
     const FRENZY: &str = "1 1 (10,10,4) TRIGGER 100 0\n2 1 (50,50,4) TRIGGER 200 0\n-1\n\
@@ -7767,7 +7767,7 @@ mod tests {
         assert!(!jobs(&v).iter().any(|j| j.1 >= 300 && j.1 < 400));
     }
 
-    /// Liberty City's 197 and Vice City's tank, 7100: each `CARTRIGGER`
+    /// NYC's 197 and MIAMI's tank, 7100: each `CARTRIGGER`
     /// starts its line once he is at the wheel of its car, wherever that
     /// is, and the line takes the trigger away.
     #[test]
@@ -7804,7 +7804,7 @@ mod tests {
     }
 
     #[test]
-    fn liberty_city_opens_door_267_and_starts_survive_while_it_moves() {
+    fn nyc_opens_door_267_and_starts_survive_while_it_moves() {
         let mut v = vm("267 (40,76,3) DOOR 0 11 7\n-1\n\
             2548 DOOR_ON 267 0 0 0 0\n2549 OPEN_DOOR 267 0 0 0 0\n\
             2550 SURVIVE 0 0 0 5 0\n2551 DONOWT 0 0 0 0 0\n-1\n");

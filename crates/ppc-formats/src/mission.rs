@@ -9,7 +9,7 @@
 //!
 //! ```text
 //! [1]
-//! Easy Liberty City NEW, 22, nyc.cmp, 0,      title line, comma-separated
+//! Easy NYC NEW, 22, nyc.cmp, 0,      title line, comma-separated
 //! 100 1 1 1 1 0                               settings line
 //! 0 1 (108,108,4) TELEPHONE 0 768             declarations: id [flag] (x,y,z) NAME numbers…
 //! -1                                          end of the declarations
@@ -248,7 +248,7 @@ fn parse_cmd(line: &str, source_line: usize) -> Option<Cmd> {
 mod tests {
     use super::*;
 
-    const SAMPLE: &str = "[1] \r\n\r\nEasy Liberty City NEW, 22, nyc.cmp, 0, \r\n100 1 1 1 1 0 \r\n\r\n\
+    const SAMPLE: &str = "[1] \r\n\r\nEasy NYC NEW, 22, nyc.cmp, 0, \r\n100 1 1 1 1 0 \r\n\r\n\
         0 1 (108,108,4) TELEPHONE 0 768 \r\n\
         117 1 (65,155,3) SPECIFIC_DOOR 2 4 0 116 -1 \r\n\
         9000 1(122,155,1) POWERUP 13 0\r\n\
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(s.len(), 2, "the glued [2] header is found");
         let one = &s[0];
         assert_eq!(one.id, 1);
-        assert_eq!(one.name(), "Easy Liberty City NEW");
+        assert_eq!(one.name(), "Easy NYC NEW");
         assert_eq!(one.map().as_deref(), Some("nyc.cmp"));
         assert_eq!(one.settings, vec![100, 1, 1, 1, 1, 0]);
         assert_eq!(one.decls.len(), 5);

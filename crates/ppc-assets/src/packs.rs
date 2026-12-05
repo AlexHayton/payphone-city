@@ -173,7 +173,7 @@ fn extract_city_name(section: &Section, fxt: Option<&Fxt>, ds: Dataset) -> Optio
         return None;
     }
     if ds == Dataset::Gta {
-        // Section titles look like "Easy Liberty City NEW" or "San Andreas 1".
+        // Section titles look like "Easy NYC NEW" or "SANB 1".
         let stripped = name
             .trim_start_matches("Easy ")
             .trim_start_matches("Medium ")
@@ -986,9 +986,9 @@ mod tests {
             &mut m,
             "GTADATA/MISSION.INI",
             &[
-                ("Easy Liberty City NEW", "nyc.cmp"),
-                ("San Andreas", "sanb.cmp"),
-                ("Vice City", "miami.cmp"),
+                ("Easy NYC NEW", "nyc.cmp"),
+                ("SANB", "sanb.cmp"),
+                ("MIAMI", "miami.cmp"),
             ],
             "GTADATA/STYLE001.G24",
         );
@@ -1003,10 +1003,7 @@ mod tests {
         assert_eq!(packs.len(), 2);
         assert_eq!(packs[0].kind, PackKind::Classic1997);
         assert_eq!(packs[0].title, "1997 City Set (3 Cities)");
-        assert_eq!(
-            packs[0].cities,
-            vec!["Liberty City", "San Andreas", "Vice City"]
-        );
+        assert_eq!(packs[0].cities, vec!["NYC", "SANB", "MIAMI"]);
         assert_eq!(packs[0].city_count, 3);
         assert_eq!(packs[0].chapter_count, 3);
 
@@ -1068,7 +1065,7 @@ mod tests {
             datasets: vec![ManifestDataset {
                 dataset: "gta".into(),
                 title: "1997 City Set (3 Cities)".into(),
-                cities: vec!["Liberty City".into(), "San Andreas".into()],
+                cities: vec!["NYC".into(), "SANB".into()],
                 city_count: 3,
                 chapter_count: 6,
                 has_music: true,

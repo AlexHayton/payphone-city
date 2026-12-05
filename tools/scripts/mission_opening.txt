@@ -1,4 +1,4 @@
-# Liberty City's opening, run by its mission script as GTA8.EXE runs it
+# NYC's opening, run by its mission script as GTA8.EXE runs it
 # (docs/MISSION_VM.md).
 #
 # The crates become the script's: the ones the level put out go, and the

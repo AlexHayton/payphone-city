@@ -581,7 +581,7 @@ impl HudState {
             6.0
         };
         // The kill frenzy's clock: whole seconds in the yellow score digits,
-        // at the top left (DOSBox-X: Vice City's tank frenzy, 99, 98, ...).
+        // at the top left (DOSBox-X: MIAMI's tank frenzy, 99, 98, ...).
         if let Some(secs) = world.kf_seconds() {
             let digits = digits_of(secs.max(0) as u64);
             renderer.push_indices(batch, HudFontKind::Score, left_x, left_y, &digits, true);

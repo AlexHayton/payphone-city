@@ -1,4 +1,4 @@
-# Liberty City's second job to its end: Jimmy's bank job (docs/MISSION_VM.md:
+# NYC's second job to its end: Jimmy's bank job (docs/MISSION_VM.md:
 # PED_BACK, BANK_ROBBERY).
 #
 # He plays job 2's call as mission_job2.txt does, takes the cab with fake

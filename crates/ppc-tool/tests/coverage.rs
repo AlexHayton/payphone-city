@@ -102,7 +102,7 @@ fn london_uses_commands_gta8_lacks() {
 /// its `KF_PROCESS` (the VM's gate: no frenzy starts during a job). Each
 /// frenzy's line opens with a `KF_PROCESS` that carries on to the next
 /// command; one that jumps (p2) is a later step of a frenzy already
-/// running (Vice City's). Those openers and the triggers found match one
+/// running (MIAMI's). Those openers and the triggers found match one
 /// for one, and only `TRIGGER`s and `CARTRIGGER`s start them.
 #[test]
 #[ignore = "needs game data (cargo data-test)"]

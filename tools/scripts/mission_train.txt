@@ -1,4 +1,4 @@
-# Start at Liberty City's station trigger 505, then board train 0 at
+# Start at NYC's station trigger 505, then board train 0 at
 # (188,66). Line 6120 waits for boarding and records the train in DUMMY
 # 506. After the warning and the delay, line 6160 wrecks it and pays.
 # expect: mission: trigger 505 starts line 6100

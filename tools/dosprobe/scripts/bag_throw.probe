@@ -1,4 +1,4 @@
-# THROW and OBTAIN in GTA8.EXE (docs/M6B_PROBES.md, bag throw). Liberty City
+# THROW and OBTAIN in GTA8.EXE (docs/M6B_PROBES.md, bag throw). NYC
 # [2] staged as level 1 with the player on the Eaglewood bridge at the drop-off
 # (151,44) and a TRIGGER on his block that starts the bag job at 4190
 # (DROP_ON 198, ... GOTO_DROPOFF 198, CAR_ON/DUMMYON boat 200, OBTAIN 199,

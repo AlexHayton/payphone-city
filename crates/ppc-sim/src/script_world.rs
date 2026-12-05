@@ -581,7 +581,7 @@ impl ScriptWorld for World {
     /// The file's height counts down from the map's top, and a pedestrian
     /// at 256 stands on the floor of the layer above it: the street,
     /// layer 2, where the player walks. GTA8.EXE's RAM has such a ped at
-    /// 254 on the probe level's pavement, a column built as Liberty City's
+    /// 254 on the probe level's pavement, a column built as NYC's
     /// streets are (`ped_decls.probe`, docs/M6B_PROBES.md).
     fn ped_on(&mut self, [x, y, z]: [i32; 3], turn: i32, remap: i32) -> Option<(usize, u64)> {
         let layer = (crate::map::LAYERS - ((z + 63) >> 6)).clamp(0, crate::map::LAYERS - 1);

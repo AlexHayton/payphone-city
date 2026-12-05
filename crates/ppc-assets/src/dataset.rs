@@ -12,7 +12,7 @@ use crate::source::AssetSource;
 /// One playable game in the data folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Dataset {
-    /// Grand Theft Auto (1997): Liberty City, San Andreas, Vice City.
+    /// Grand Theft Auto (1997): NYC, SANB, MIAMI.
     Gta,
     /// Mission Pack #1: London 1969.
     London69,

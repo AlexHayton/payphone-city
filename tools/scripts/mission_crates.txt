@@ -1,4 +1,4 @@
-# The crates near Liberty City's start, as the script puts them out
+# The crates near NYC's start, as the script puts them out
 # (docs/MISSION_VM.md).
 #
 # The level declares 151 POWERUPs, 32 of them of kind 14. GTA8.EXE's

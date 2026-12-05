@@ -1,5 +1,5 @@
 # Where and how the kill frenzy's clocks show, and how fast they count.
-# Vice City [202]'s tank frenzy with its attackers blanked; in the
+# MIAMI [202]'s tank frenzy with its attackers blanked; in the
 # `kf_general` overlay its KF_BRIEF_TIMED becomes KF_BRIEF_GENERAL (clock
 # 1). Board the tank and film twice a second for 35 s (docs/M6B_PROBES.md,
 # kill frenzy).

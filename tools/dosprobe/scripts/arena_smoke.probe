@@ -1,5 +1,5 @@
 # Smoke test for unmodified GTADOS/GTA8.EXE booted into synthetic arena overlay.
-# Navigates splash -> Play -> Travis -> Liberty City ([1]), captures screenshots
+# Navigates splash -> Play -> Travis -> NYC ([1]), captures screenshots
 # before and after holding Up (walk/accelerate) to prove live arena execution.
 3500 tap esc 80
 +2000 tap enter 80

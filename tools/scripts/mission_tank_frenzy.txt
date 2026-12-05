@@ -1,4 +1,4 @@
-# Vice City's tank frenzy, lost (docs/MISSION_VM.md: the kill frenzy;
+# MIAMI's tank frenzy, lost (docs/MISSION_VM.md: the kill frenzy;
 # docs/M6B_PROBES.md, the tank).
 #
 # The tank, 3000, is a PARKED_PIXELS at (15872,8384): it stands at the

@@ -1,4 +1,4 @@
-# The jump over the water at x = 91 in Liberty City, taken too slowly.
+# The jump over the water at x = 91 in NYC, taken too slowly.
 #
 # The ramp climbs south over y 100..105 on layer 3, and y 106..107 is open
 # water. From a standing start at (91,100), with 30 ticks of throttle and

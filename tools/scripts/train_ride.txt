@@ -1,4 +1,4 @@
-# Board Liberty City's train 0 at a station, ride it, take the controls,
+# Board NYC's train 0 at a station, ride it, take the controls,
 # drive it, hand them back, and get off at its next station: (111,121) on
 # layer 2, where it stops at tick 6481.
 #

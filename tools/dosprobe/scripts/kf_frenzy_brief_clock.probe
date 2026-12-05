@@ -1,6 +1,6 @@
-# Does FRENZY_BRIEF's p4 (Liberty City's crate frenzies give 16 and 24)
-# put a clock up? Vice City [202]'s tank frenzy, made to look like Liberty
-# City's: its brief with p4 16, no KF_BRIEF_TIMED, SURVIVE 400. Board the
+# Does FRENZY_BRIEF's p4 (NYC's crate frenzies give 16 and 24)
+# put a clock up? MIAMI [202]'s tank frenzy, made to look like
+# NYC's: its brief with p4 16, no KF_BRIEF_TIMED, SURVIVE 400. Board the
 # tank and film twice a second (docs/M6B_PROBES.md, kill frenzy).
 #
 #     python3 tools/dosprobe/level_overlay.py --section 202 --player 248,132,4 \

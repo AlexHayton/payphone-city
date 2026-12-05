@@ -2,7 +2,7 @@
 """Stage the TARGET_SCORE probe's three overlays (docs/M6B_PROBES.md,
 TARGET_SCORE; scripts/target_score.probe).
 
-Each stages Liberty City [1] with a TRIGGER on the player's start block
+Each stages NYC [1] with a TRIGGER on the player's start block
 whose line pays 10,000 after 100 frames and 3 after 200 more:
 
     target_score_low     declaration 555's TARGET_SCORE cut to 7,001

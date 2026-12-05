@@ -7,7 +7,7 @@ This plan covers manual checks in `GTA8.EXE` under DOSBox-X for the special ped 
 1. **One kind of group: Hare Krishnas.** A line of **7** in orange robes: a leader and 6 followers, each following the one in front. There are no Elvises: no text, no remap and no code for them. Only Krishnas appear, in all three cities.
 2. **When the line appears.** The game counts every passer-by it creates. The **100th** since the level began, if no line exists, becomes the leader, and the 6 followers appear on top of him. The count starts again when the **leader** dies, so the next line comes 100 passers-by later. There is never more than one line, and it is not removed when off screen.
    - It counts passers-by, not seconds, so the wait depends on how you move. New passers-by are made as pavement comes into view, so driving round brings a line sooner and standing still much later. Walking in the arena, the game made between 27 and 86 in each 10 s.
-   - Headless timings, on foot: Liberty City 52 s, San Andreas and Vice City 50–60 s. In the synthetic `arena` it took under 20 s, because passers-by spawn faster there.
+   - Headless timings, on foot: NYC 52 s, SANB and MIAMI 50–60 s. In the synthetic `arena` it took under 20 s, because passers-by spawn faster there.
 3. **What a Krishna pays.** Each is worth 100, times a base for how he died, doubling along a streak:
    - run over (base 1): 100, 200, 400, 800, 1600, 3200, 6400
    - shot (base 2): 200, 400, 800 …
@@ -60,7 +60,7 @@ python3 tools/dosprobe/run.py --interactive --cycles 150000 \
   --overlay tools/dosprobe/build/overlays/arena
 ```
 
-**Liberty City** (K7): the plain game, no overlay:
+**NYC** (K7): the plain game, no overlay:
 
 ```
 python3 tools/dosprobe/run.py --interactive --cycles 150000
@@ -164,7 +164,7 @@ A new line should appear about 20 s after the last leader died.
 | Rocket (blown up) | 300, 600 … 19,200 | 38,100 + 12,300 = **50,400** |
 | Rocket (if burnt) or flamethrower | 1000, 2000 … 64,000 | 127,000 + 12,300 = **139,300** |
 
-## K7. Liberty City (settled)
+## K7. NYC (settled)
 
 What K7 was for is now covered elsewhere:
 - **Traffic** is settled from the owner's play: cars stop for a line crossing the road, and a Krishna killed by traffic pays nothing.
@@ -201,9 +201,9 @@ python3 tools/dosprobe/run.py --interactive --cycles 150000 \
 - **K9c.** Did the gaps between them change at corners: bunching up as the leader turned, then stretching out again?
 - **K9d.** Anything else: the leader at a dead end (where a staircase meets the middle road or the outer wall), a follower left behind, the line reversing.
 
-## Optional: Vice City's look
+## Optional: MIAMI's look
 
-The remap is the same number in every city, but each city has its own palette. To see Vice City's Krishnas, stage it in the level-1 slot:
+The remap is the same number in every city, but each city has its own palette. To see MIAMI's Krishnas, stage it in the level-1 slot:
 
 ```
 python3 tools/dosprobe/level_overlay.py --section 202 \

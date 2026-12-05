@@ -550,7 +550,7 @@ fn every_mission_file_parses() {
                 "the base game's commands have at most five numbers"
             );
             let one = sections.iter().find(|s| s.id == 1).unwrap();
-            // AmiGTA1's recorded counts for Liberty City's first section.
+            // AmiGTA1's recorded counts for NYC's first section.
             assert_eq!((one.decls.len(), one.cmds.len()), (575, 2116));
             let doors: Vec<_> = sections
                 .iter()

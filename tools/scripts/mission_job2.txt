@@ -1,4 +1,4 @@
-# Liberty City's second job's call, picked up (docs/MISSION_VM.md: ANSWER,
+# NYC's second job's call, picked up (docs/MISSION_VM.md: ANSWER,
 # and the pager, as AmiGTA1 shows it).
 #
 # He plays the first job as mission_job1.txt does, and the arrow points at

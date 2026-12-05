@@ -21,7 +21,7 @@ running natively on desktop (macOS, Windows, Linux) and in the browser
 (WebGL2), with optional HD art. It has two goals:
 
 1. **Source port of the original games:** play the 1997 _Grand Theft Auto_
-   (Liberty City, San Andreas, Vice City) and its _London 1969_ and _London
+   (NYC, SANB, MIAMI) and its _London 1969_ and _London
    1961_ mission packs from **the user's own copy of the original data**. It
    ports **Carnage3D**'s data and rendering knowledge and **AmiGTA1**'s
    deterministic simulation, mission VM and HUD to Rust and wgpu, and adds
@@ -32,7 +32,7 @@ running natively on desktop (macOS, Windows, Linux) and in the browser
    audio, radio music, and missions set in a new Chicago-inspired city so the
    engine is immediately playable out of the box with no third-party game files.
 
-In scope: the base game (Liberty City, San Andreas, Vice City), London 1969
+In scope: the base game (NYC, SANB, MIAMI), London 1969
 and 1961, the bundled Windy City campaign, the FMV intro, HD visual polish,
 and a port of the hdtex upscaling pipeline. Out of scope: multiplayer, though
 the deterministic sim keeps the door open.
@@ -286,9 +286,9 @@ Each milestone has tasks with checkboxes and an **exit criterion**. Named refere
   - The same script gives identical hashes on native and wasm (run in node).
   - `walk` traces match the oracle.
   - Met:
-    - Every mission section of all three games (28 levels, multiplayer included) starts the player on walkable ground, and he runs freely from there (data test `every_level_is_walkable`). Native app tested on Liberty City; the web bundle builds with the sim in it.
+    - Every mission section of all three games (28 levels, multiplayer included) starts the player on walkable ground, and he runs freely from there (data test `every_level_is_walkable`). Native app tested on NYC; the web bundle builds with the sim in it.
     - Scripts run natively and as wasm in Node 24 give identical logs and hashes (now the `wasm_matches_native` test).
-    - The three walk scripts and 24 random walks (about 43,000 ticks over NYC, San Andreas and Vice City) match AmiGTA1 tick for tick: position, layer, angle, animation frame and blocked flags.
+    - The three walk scripts and 24 random walks (about 43,000 ticks over NYC, SANB and MIAMI) match AmiGTA1 tick for tick: position, layer, angle, animation frame and blocked flags.
 
 **M4: Vehicles.** Ref: `gta_vehphys.c/.h` (essay in the header), `gta_car.c`, `gta_train.c`, `gta_main.c:790-805` and around line 8960 (jump arc).
 
@@ -304,10 +304,10 @@ Each milestone has tasks with checkboxes and an **exit criterion**. Named refere
 - [x] Door-by-door enter and exit; vault the car; drag out the driver; bikes and convertibles.
   - Done: parked cars from the map's startup objects (trains and trams excepted) are sim-owned; RETURN walks to the nearest car's door within 48 px and runs the ten-step get-in; the get-out refuses above speed 5 and plays nine steps while the car rolls; bikes mount and dismount on their own frames; a walker cannot walk through a car.
   - Also: a convertible shows its driver, a bike its rider.
-  - The vault (`ppc_sim::world::Vault`, AmiGTA1's states 0x73.., sprites 91..94): getting in from the far flank runs at the near flank and goes over the roof to the door; a door blocked by a car or a building puts him out over the roof the other way; SPACE while running at a low car goes over it, at a tall one (`vert` 20 or more) slides him under. `tools/scripts/vault.txt` does all three on Liberty City. Dragging out a driver moved to M5.
+  - The vault (`ppc_sim::world::Vault`, AmiGTA1's states 0x73.., sprites 91..94): getting in from the far flank runs at the near flank and goes over the roof to the door; a door blocked by a car or a building puts him out over the roof the other way; SPACE while running at a low car goes over it, at a tall one (`vert` 20 or more) slides him under. `tools/scripts/vault.txt` does all three on NYC. Dragging out a driver moved to M5.
 - [x] Trains.
-  - `ppc_sim::trains`: AmiGTA1's `gta_train.c`. The rail walked into loops, the bogie path of straights and quarter circles, stations and spawn points, stops, doors, waits and the block signal, crushing cars, wrecking on collision, running over the player; boarding a stopped train, riding, getting off beside pavement, taking the controls with FIRE. Trams (San Andreas) stand still, as in the original.
-  - Liberty City: 3 trains on a 662-block loop with 5 stations; Vice City: 2 trains, 3 stations; San Andreas: 6 trams. Drawn as AmiGTA1 does, three train sprites a carriage.
+  - `ppc_sim::trains`: AmiGTA1's `gta_train.c`. The rail walked into loops, the bogie path of straights and quarter circles, stations and spawn points, stops, doors, waits and the block signal, crushing cars, wrecking on collision, running over the player; boarding a stopped train, riding, getting off beside pavement, taking the controls with FIRE. Trams (SANB) stand still, as in the original.
+  - NYC: 3 trains on a 662-block loop with 5 stations; MIAMI: 2 trains, 3 stations; SANB: 6 trams. Drawn as AmiGTA1 does, three train sprites a carriage.
   - `tools/oracle/traintrace.c` runs AmiGTA1's own `gta_train.c`; `oracle_trains` matches 12,000 ticks of every city's trains. `tools/scripts/train_ride.txt` boards, rides, hijacks, hands back and gets off.
 - [ ] Use `tools/vehruler.c` as the measurement reference.
 - [ ] Close the M4 items in _Gaps beyond AmiGTA1_: trains; cars sinking and drowning. (Pull-over, the siren, bombs and chain explosions moved to M5 and M6; the tank, boats, helicopter and RC car to M6b.)
@@ -327,11 +327,11 @@ Each milestone has tasks with checkboxes and an **exit criterion**. Named refere
   - `tools/oracle/traffictrace.c` runs AmiGTA1's own traffic; `oracle_traffic` matches it car for car at the four `fullgate` sites, seeds 1 to 3, 3,000 ticks each.
 - [x] Traffic lights.
   - The lights' clock and the stop line (the block's traffic hint). Drawing the lights waits for the renderer's sprite work.
-  - Stage 5 (2026-11-21): drawn. `ppc_sim::traffic::roads::lamps` finds AmiGTA1's lamps (two on each lit corner, one for each road beside it) with each lamp's crossing and facing; the app and `ppc-tool` pictures draw the style's lamp sprites lit red, green or amber, under the crowd and the cars, the lens toward the drivers coming in. Each crossing now has one light: AmiGTA1 timed a light by the 8×8 neighbourhood of the block asking, which split 59 of the three cities' 79 lit crossings (decision log). Liberty City has 148 lamps at 24 crossings, San Andreas 150 at 28, Vice City 156 at 27.
+  - Stage 5 (2026-11-21): drawn. `ppc_sim::traffic::roads::lamps` finds AmiGTA1's lamps (two on each lit corner, one for each road beside it) with each lamp's crossing and facing; the app and `ppc-tool` pictures draw the style's lamp sprites lit red, green or amber, under the crowd and the cars, the lens toward the drivers coming in. Each crossing now has one light: AmiGTA1 timed a light by the 8×8 neighbourhood of the block asking, which split 59 of the three cities' 79 lit crossings (decision log). NYC has 148 lamps at 24 crossings, SANB 150 at 28, MIAMI 156 at 27.
 - [x] SAT `box_mtv` collisions with impulse and spin (`fleet_collide`, around `gta_traffic.c:8067`).
   - Within the fleet, and (stage 2) the player's car against it: stopped at the contact by eight halvings of the move (`gta_traffic_sweep_box`), then the ram (`gta_traffic_ram`): both pushed apart by mass, the struck car knocked loose with a spin or leant on, bodywork charged on a real impact.
 - [x] The player and the fleet (stage 2, 2026-11-21).
-  - Every car but his is in the fleet: the traffic, the map's parked cars (kept all level), the cars he leaves (AmiGTA1's `gta_traffic_abandon`, under their old serial), wrecks, and train wrecks. The fleet has 192 slots, not AmiGTA1's 60, so Liberty City's 106 parked cars fit; AmiGTA1's own runs never reach 60, so the oracle is unchanged.
+  - Every car but his is in the fleet: the traffic, the map's parked cars (kept all level), the cars he leaves (AmiGTA1's `gta_traffic_abandon`, under their old serial), wrecks, and train wrecks. The fleet has 192 slots, not AmiGTA1's 60, so NYC's 106 parked cars fit; AmiGTA1's own runs never reach 60, so the oracle is unchanged.
   - RETURN takes the nearest car within reach out of the fleet, moving or standing (`gta_traffic_grab_car`). A moving car's driver is not thrown out yet: that needs the peds.
   - On foot he is held off fleet cars (`ped_car_block`); the vault, the slide and the blocked door ask the fleet. Trains crush fleet cars (20 points), and write-offs in the fleet burn and burn out (`gta_weapon.c`'s sweep; the blast is M6).
   - `walktrace.c` and `drivetrace.c` now run the fleet and the trains (`tools/oracle/fleet.h`), and the walk and drive oracles compare the whole fleet on every tick: 71 runs match, 11 of them with rams (46 in all).
@@ -406,13 +406,13 @@ Ref, for the HUD and text: `gta_hud.c`, `gta_font.c`, `gta_text.c`, `gta_main.c:
   - `p5` score payouts on success, post-command points-target check, trigger states 0–4, doors, phones (`MPHONE`/`ANSWER`), timed events, view rectangle, and mission arrow.
 - [ ] **Phase 1 — Clean-room hygiene & provenance scrub:**
   - Remove remaining raw `GTA8.EXE` code/RAM addresses and disassembly phrasing from `crates/ppc-sim/src/mission/vm.rs`, `docs/MISSION_OPCODES.md`, and `IMPLEMENTATION_PLAN.md`; link [AmiGTA1](https://github.com/angree/AmiGTA1) and [Carnage3D](https://github.com/codenamecpp/carnage3d) in code comments.
-- [ ] **Phase 2 — Complete Liberty City `[1]` & `[2]` coverage:**
+- [ ] **Phase 2 — Complete NYC `[1]` & `[2]` coverage:**
   - Finish `PED_ON` and mission ped AI commands (`CHANGE_PED_TYPE`, `PED_WEAPON` (done 2026-12-04, with Carnage3D's guards and sides), `PED_SENDTO`, `WAIT_FOR_PED`, `KILL_PED`, `IS_PED_ARRESTED` (done 2026-12-04), `SET_PED_SPEED`, `PED_POLICE`, `PED_BACK`, `IS_PED_STUNNED` (done 2026-12-05)).
-  - Liberty City job commands (`DESTROY`, `PLAIN_EXPL_BUILDING`, `EXPLODE`, `SETBOMB` (done 2026-12-05), `KILL_OBJ`, `KILL_CAR`, `BANK_ROBBERY`, `FREEZE_ENTER`/`UNFREEZE_ENTER` (done 2026-12-05), `HELL_ON`, `RED_ARROW`/`RED_ARROW_OFF`, `ARMEDMESS`/`DISARMMESS` (done 2026-12-05), `DROP_ON`/`KILL_DROP`/`GOTO_DROPOFF`, `SETUP_REPO`/`DO_REPO`/`FREEUP_CAR`/`OBTAIN`/`THROW`, `PLAYER_ARE_BOTH_ONSCREEN`).
+  - NYC job commands (`DESTROY`, `PLAIN_EXPL_BUILDING`, `EXPLODE`, `SETBOMB` (done 2026-12-05), `KILL_OBJ`, `KILL_CAR`, `BANK_ROBBERY`, `FREEZE_ENTER`/`UNFREEZE_ENTER` (done 2026-12-05), `HELL_ON`, `RED_ARROW`/`RED_ARROW_OFF`, `ARMEDMESS`/`DISARMMESS` (done 2026-12-05), `DROP_ON`/`KILL_DROP`/`GOTO_DROPOFF`, `SETUP_REPO`/`DO_REPO`/`FREEUP_CAR`/`OBTAIN`/`THROW`, `PLAYER_ARE_BOTH_ONSCREEN`).
   - Declarations & triggers (`DUMMY`, `CARTRIGGER` (done 2026-12-04), `DUM_MISSION_TRIG` (done 2026-12-05), `FUTURE`, `GUN_TRIG`, `HELLS`, `TARGET_SCORE`, `OBJECT`).
-- [x] **Phase 3 — Kill Frenzies (all 6 sections):** done 2026-12-04 (`docs/MISSION_VM.md`, Kill frenzies), with `CARTRIGGER` and `PARKED_PIXELS` for Vice City's tank frenzies.
+- [x] **Phase 3 — Kill Frenzies (all 6 sections):** done 2026-12-04 (`docs/MISSION_VM.md`, Kill frenzies), with `CARTRIGGER` and `PARKED_PIXELS` for MIAMI's tank frenzies.
   - Replaced the 1,500-tick infinite-MG stand-in with `FRENZY_SET`, `FRENZY_CHECK`, `FRENZY_BRIEF`, `STOP_FRENZY`, `RESET_KF`, `KF_PROCESS`, `KF_BRIEF_TIMED`, `KF_CANCEL_BRIEFING`, `KF_BRIEF_GENERAL`, `KF_CANCEL_GENERAL`.
-- [ ] **Phase 4 — San Andreas `[102]`/`[103]` & Vice City `[202]`/`[203]` coverage:**
+- [ ] **Phase 4 — SANB `[102]`/`[103]` & MIAMI `[202]`/`[203]` coverage:**
   - Process/control: `NEXT_KICK` (done 2026-12-04), `SET_KILLTRIG`, `RESET_WITH_BRIEFS`, `RETURN_CONTROL` (done 2026-12-05).
   - Vehicles/map/objects: `CHANGE_TYPE`, `BLOCK_INFO`, `CHANGE_BLOCK`, `DUMMYON` (done 2026-12-05), `DUMMY_DRIVE_ON`, `SENDTO` (done 2026-12-05), `CAR_ON` (done 2026-12-05), `LOCATE`, `LOCK_DOOR`/`UNLOCK_DOOR`, `EXPL_NO_FIRE`, `EXPLODE_CAR`, `EXPL_PED`, `MAKEOBJ`, `SET_NO_COLLIDE`, `GET_CAR_INFO`, `PIXEL_CAR_ON`, `PARKED_PIXELS_ON`.
   - RC/Model car & hunt: `START_MODEL` and `DO_MODEL` (done 2026-12-05, measured in DOSBox-X), `MODEL_HUNT`, `HUNTON`, `HUNTOFF`.
@@ -530,7 +530,7 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
 - [ ] **Trains**: follow the bogie path table instead of cutting corners on the chord.
   - Trams stay still, as in the original.
   - Make train boarding, riding and IS_PLAYER_ON_TRAIN robust across all three cities.
-  - 2026-11-20: AmiGTA1 has since replaced the chord with straights and quarter circles, which is ported; the original's nine-shape path table itself is still to compare against. Boarding, riding, getting off and driving work on Liberty City (`train_ride.txt`); IS_PLAYER_ON_TRAIN comes with M7.
+  - 2026-11-20: AmiGTA1 has since replaced the chord with straights and quarter circles, which is ported; the original's nine-shape path table itself is still to compare against. Boarding, riding, getting off and driving work on NYC (`train_ride.txt`); IS_PLAYER_ON_TRAIN comes with M7.
 
 **M5 Living city**
 
@@ -568,7 +568,7 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
   - its armour and resistance to damage;
   - pushing and crushing cars;
   - where it spawns, and how it is reached. **(verify)**
-- [ ] **Boats.** AmiGTA1 places the boat as a map object with no driving (`gta_traffic.c:1152`, `gta_car.c:6`), and the boat has no doors in the car table. The original never lets the player board or drive one (measured, 2026-11-27), so no handling or boarding is needed; what remains is the three mission boats (`FUTURECAR 13`: Liberty City [2] ids 200 and 242, San Andreas [102] id 3720), which come with the mission VM in M7, and the `SENDTO` run still to be measured then.
+- [ ] **Boats.** AmiGTA1 places the boat as a map object with no driving (`gta_traffic.c:1152`, `gta_car.c:6`), and the boat has no doors in the car table. The original never lets the player board or drive one (measured, 2026-11-27), so no handling or boarding is needed; what remains is the three mission boats (`FUTURECAR 13`: NYC [2] ids 200 and 242, SANB [102] id 3720), which come with the mission VM in M7, and the `SENDTO` run still to be measured then.
 - [ ] **Map-placed specials**: the boat, tank, helicopter and RC car are placed from the map's object list (`gta_traffic.c:1152`).
   - The helicopter (model 88) is filtered out of traffic (`gta_traffic.c:1186`). Model it as a script-driven vehicle: the escape helicopter's destination (`gta_script.h:82`), takeoff and flight.
   - The RC car (model 47) is the mission model car, entered through `START_MODEL` (done 2026-12-05, `docs/MISSION_VM.md`, The model car).
@@ -652,7 +652,7 @@ Newest first.
     - A blast spares him in the tank even when it is a rocket's; nobody has fired one at a tank with him in it.
     - A car the script keeps from harm is driven through untouched.
     - A tank creeping from rest still shoves people for its first few ticks, as any car does (not measured).
-  - **Checks:** `tools/scripts/tank_crush.txt` (Liberty City's tank through two cars), synthetic `the_tank_writes_off_every_car_it_touches_and_drives_on`, `the_tank_runs_people_over` and `a_rocket_writes_off_a_tank_like_any_car`.
+  - **Checks:** `tools/scripts/tank_crush.txt` (NYC's tank through two cars), synthetic `the_tank_writes_off_every_car_it_touches_and_drives_on`, `the_tank_runs_people_over` and `a_rocket_writes_off_a_tank_like_any_car`.
   - The oracle is not affected: AmiGTA1 has no tank to drive in its runs.
 
 - **2026-11-27. The oracle becomes a regression net, not the reference.**
@@ -676,8 +676,8 @@ Newest first.
   - **Next to retire:** the fleet's comparison (9 patches, `oracle_traffic` and the `f` lines), once the traffic's own measurements are in and the data tests cover them. The crowd's 2 patches stay while the crowd is compared.
 
 - **2026-11-27. M6b: traffic light cycle.**
-  - `traffic_lights.probe` captures both axes of a Liberty City crossing. At 23.333 Hz, each road shows green for 96 frames, amber for 40, red for 176 and amber again for 40. The handover keeps the other road red. Two crossings switched together, so the game and the AmiGTA1 oracle use a single level clock, starting with north–south green.
-  - The Vice City visibility check exposed roadblock officers reusing slots occupied by visible pedestrians and bodies. Reusing an occupied slot now requires its occupant to be out of view.
+  - `traffic_lights.probe` captures both axes of a NYC crossing. At 23.333 Hz, each road shows green for 96 frames, amber for 40, red for 176 and amber again for 40. The handover keeps the other road red. Two crossings switched together, so the game and the AmiGTA1 oracle use a single level clock, starting with north–south green.
+  - The MIAMI visibility check exposed roadblock officers reusing slots occupied by visible pedestrians and bodies. Reusing an occupied slot now requires its occupant to be out of view.
   - `traffic_gate` uses the DOS clock and checks in-view disappearances by car serial. `traffic_contact.pl` mirrors the port's fleet collision correction. The shallowest overlap determines separation, and the closing axis determines the impact impulse.
 
 - **2026-11-27. M6b: the tank's cannon and turret, and the chain's timing and pay, ported.**
@@ -713,7 +713,7 @@ Newest first.
     - The leader lets the player go when the player gets into a car.
     - "The first he finds" is taken as the nearest.
     - AmiGTA1 has no Krishnas, so the oracle's runs turn the line off (`Peds::krishnas`).
-  - **Tests:** five new tests (one unit, four synthetic) and the redone `friendly_fire_groups_and_gouranga_bonus`. In Liberty City the line came at 51 s on foot; the original's headless walk had one at 52 s. Its timing is M8's.
+  - **Tests:** five new tests (one unit, four synthetic) and the redone `friendly_fire_groups_and_gouranga_bonus`. In NYC the line came at 51 s on foot; the original's headless walk had one at 52 s. Its timing is M8's.
 
 - **2026-11-27. M6b: the pull-over drives on.**
   - **Measured by the owner** (P1–P6): only while TAB is held, in any car. The siren left on does nothing. The cars react from about 2 blocks, the next lane too. They move over a little and don't stop.
@@ -837,25 +837,25 @@ Each entry: date, decision, why.
   - In the gate's twelve runs, cars stranded ten seconds out of their lane with nowhere to go fell from 4 to none, and ticks with a car off the road from 2,326 to none. `tools/oracle/traffic_rejoin.pl` makes the same change to the C; every oracle run matches, and built without it `oracle_traffic` differs from line 127,492 of a (108,228) run.
 
 - **2026-11-21. A car turns its corner or waits for it; the oracle carries the change.**
-  - The traffic gate found Liberty City's loop of one-way streets by (106,114) jammed solid. Traced: a car on its route came to a corner where the street turns and there is no way on, its turn was refused because the street round the corner was busy, and it drove straight on at full speed onto the pavement, where with no arrows under it it stopped for good. Two faults, both AmiGTA1's: a turn begun a block early asked whether the block beside the car had room, which is the far lane of the street it turns into, so a car was refused for traffic coming the other way; and a refused car carried on as if straight on were open, which only a junction makes true. AmiGTA1 has only a car on a long route wait. Its in-view give-up then deleted the car six seconds later, which hid the fault; ours waits until out of sight, so the car stayed and the loop jammed.
+  - The traffic gate found NYC's loop of one-way streets by (106,114) jammed solid. Traced: a car on its route came to a corner where the street turns and there is no way on, its turn was refused because the street round the corner was busy, and it drove straight on at full speed onto the pavement, where with no arrows under it it stopped for good. Two faults, both AmiGTA1's: a turn begun a block early asked whether the block beside the car had room, which is the far lane of the street it turns into, so a car was refused for traffic coming the other way; and a refused car carried on as if straight on were open, which only a junction makes true. AmiGTA1 has only a car on a long route wait. Its in-view give-up then deleted the car six seconds later, which hid the fault; ours waits until out of sight, so the car stayed and the loop jammed.
   - Ours: the turn asks about the block beside the turning block, and a car refused its turn where its block's arrows or the road do not go straight on waits at the corner with the give-way brake. In the gate's twelve runs, cars that ran past a corner fell from 44 to none, and stops at a dead end from 47 to 12 (the rest are cars shoved out of their lane in collisions, and the off-road car at (97..101,228)). `tools/oracle/traffic_corner.pl` makes the same change to the C; every oracle run matches, and built without it `oracle_traffic` differs from line 7,426 of its first run.
 
 - **2026-11-21. One light per crossing; the oracle carries the change.**
-  - AmiGTA1 times a light from the 8×8-block neighbourhood of the block that asks, to keep neighbouring crossings half a cycle apart, and its comment says one crossing's stop lines always agree. They lie either side of the junction box, though, and on these maps they mostly fall in different neighbourhoods: 20 of Liberty City's 24 lit crossings, 21 of San Andreas's 28 and 18 of Vice City's 27 had approaches on both roads green at once, and the junction bookings sorted out who went. Invisible until the lamps were drawn; drawn faithfully, they would have looked broken.
+  - AmiGTA1 times a light from the 8×8-block neighbourhood of the block that asks, to keep neighbouring crossings half a cycle apart, and its comment says one crossing's stop lines always agree. They lie either side of the junction box, though, and on these maps they mostly fall in different neighbourhoods: 20 of NYC's 24 lit crossings, 21 of SANB's 28 and 18 of MIAMI's 27 had approaches on both roads green at once, and the junction bookings sorted out who went. Invisible until the lamps were drawn; drawn faithfully, they would have looked broken.
   - Ours: a light is named by its crossing, the root of its junction box (`Boxes::crossing`: the first junction block within two blocks). A car at a stop line asks about the box ahead of it, so a second crossing just behind cannot answer; a lamp about the crossing at its corner; a person waiting to cross about where he stands. This M5 change kept AmiGTA1's cycle and alternating 8×8 neighbourhoods. The M6b entry records the measured DOS cycle now used in the game.
   - `tools/oracle/traffic_lights.pl` makes the same change to the copy of `gta_traffic.c` under `build/`. Every oracle run matches; built without it, `oracle_traffic` differs from line 246 of its first run.
-  - Lamps: where they stand and which road each is for is AmiGTA1's scan of the map's hint. AmiGTA1 draws them all facing south; ours face the drivers coming in (the lens is the sprite's front, as a car's bonnet is). Where a kerb lane runs past a T-junction's box rather than into it (23 lamps in San Andreas), the lamp faces the box beside it. Cars in such a lane never stop, as in AmiGTA1, since no box lies ahead of them.
+  - Lamps: where they stand and which road each is for is AmiGTA1's scan of the map's hint. AmiGTA1 draws them all facing south; ours face the drivers coming in (the lens is the sprite's front, as a car's bonnet is). Where a kerb lane runs past a T-junction's box rather than into it (23 lamps in SANB), the lamp faces the box beside it. Cars in such a lane never stop, as in AmiGTA1, since no box lies ahead of them.
 
 - **2026-11-21. The camera's lead and speed zoom are simulation state; the camera never shows more than the simulation's view.**
   - Before, the lead and zoom were the renderer's, and the rings followed a fixed view on the player. Zoomed out, or led ahead at speed, the picture showed ground where people and cars come and go. Measured: the control run without the cap sees 2,369 of 2,445 comings and goings in sight.
   - `SimCamera` originally used Carnage3D's 0.35 s lead and a provisional 1.5× speed zoom. M6b replaced them with the DOS probe's stepped zoom curve and frame-based easing, giving about 2.05× ground coverage at full zoom. The lead follows the bonnet up to four blocks. AmiGTA1's oracle view (`SimView::AMIGTA1`) is centred and fixed-scale.
   - `SimView::GAME` grows from 10×6 to 12×7, measured on layer 1. All three cities have walkable ground there, and lower ground shows more of itself through a perspective camera. The default camera (8 blocks above a layer-2 street) shows 10.9 by 4.7 blocks there at 21:9, plus a block spare: the car is drawn up to a physics step (0.8 of a block) ahead of its last tick. The height leaves a 16:9 window room to zoom out as far as a 21:9 one. The crowd's pool scales with the view's area: 45, from 33.
   - The renderer caps the eye at the lowest ground plus `max_depth` for the view now and the window's shape, pillarboxes past 21:9, and interpolates the lead and speed zoom between simulation ticks. Scroll height and target elevation ease independently. Free look and flying are debug views and run without the cap.
-- **2026-11-21. A car stuck at a dead end gives up only out of sight; the oracle carries the change.** AmiGTA1 deletes a car with nowhere legal to go after 300 ticks wherever it is, its one exception to never deleting a car in view (a long vehicle in a street it cannot leave). The pop-in check saw one vanish in San Andreas. Ours waits until the car is out of sight, as AmiGTA1 already does for a car abandoned in a queue. `tools/oracle/traffic_giveup.pl` makes the same change to a copy of `gta_traffic.c` under `build/`; every oracle run matches.
+- **2026-11-21. A car stuck at a dead end gives up only out of sight; the oracle carries the change.** AmiGTA1 deletes a car with nowhere legal to go after 300 ticks wherever it is, its one exception to never deleting a car in view (a long vehicle in a street it cannot leave). The pop-in check saw one vanish in SANB. Ours waits until the car is out of sight, as AmiGTA1 already does for a car abandoned in a queue. `tools/oracle/traffic_giveup.pl` makes the same change to a copy of `gta_traffic.c` under `build/`; every oracle run matches.
 
 - **2026-11-21. The sidestep no longer spins people; the oracle carries the same fix.**
   - Found in play: near a car and a wall, people spun on the spot. A crowded ped's sidestep bends his heading a quarter turn for 24 ticks, and AmiGTA1 bends whatever heading he has. Its comment assumes every walking mode re-aims him each tick, but a wanderer with nowhere to be keeps his heading, and a fleeing one re-aims only every seventh tick, so the bend piled up a quarter turn a tick. A second effect: a side found walled was tried again the next tick, so a man along a kerb turned a quarter and back on alternate ticks.
-  - Measured on Liberty City (eight random drives of 6,000 ticks): the longest run of hard turns, a quarter or more a tick, was 48 to 121 ticks in every drive; after the fix it is 4 to 6, all of them a man turning off a wall.
+  - Measured on NYC (eight random drives of 6,000 ticks): the longest run of hard turns, a quarter or more a tick, was 48 to 121 ticks in every drive; after the fix it is 4 to 6, all of them a man turning off a wall.
   - Fix: the bend is remembered (`Ped::bent`) and taken off before his next tick's aim, forgotten when the step itself turns him, and given up for the rest of the sidestep once that side is walled.
   - The bug is AmiGTA1's, so the faithful port had it and the oracle could not see it. The oracle now runs AmiGTA1's crowd with the same change, made by `tools/oracle/ped_sidestep.pl` on a copy under `build/` (each of its edits must apply exactly once). It keeps comparing everything else tick for tick, and it compares the crowd the game runs, not a spin nobody plays. `nobody_spins_on_the_spot` fails with AmiGTA1's rule (144 ticks of turning) and passes with ours.
 
@@ -869,7 +869,7 @@ Each entry: date, decision, why.
 - **2026-11-21. The traffic generator's seed is 64 bits**, as in AmiGTA1's host build. The route wander draws `(seed >> 16) % n` without a mask, which a 32-bit seed answers differently, and the host build is the oracle we can run. (The trains keep 32 bits; their draws are masked.)
 - **2026-11-21. AmiGTA1 reads two locals before setting them** (`gta_traffic.c:5316`, the check that keeps a crossing's booking while a car waits just short of the junction). The result depends on whatever is on the stack. The oracle is built with them zeroed (`-ftrivial-auto-var-init=zero`) and the port treats them as zero, which turns that one test off. Worth reporting to AmiGTA1.
 - **2026-11-21. The map's parked cars live in the fleet for the whole level** (replacing the stage-1 entry that kept them outside it). AmiGTA1 has none; the original parks some. In the fleet they are what AmiGTA1's cars left by the player are: traffic stops for them, the player rams them, takes them, and is held off them on foot, and trains crush them. They are never despawned, until he takes one; left again, it is an ordinary abandoned car. A vehicle with no door (a boat, the RC car) is placed locked. Two of them at rest do not push each other: the map parks some rows a few pixels into each other, and the fleet's collision would slide them apart at the start of the level.
-- **2026-11-21. The fleet has 192 slots, not AmiGTA1's 60.** Liberty City parks 106 cars. AmiGTA1's 60 was memory on an Amiga; its own runs never come near it, so the oracle runs are identical (checked), and the stale-field reuse of a slot is unchanged below 60.
+- **2026-11-21. The fleet has 192 slots, not AmiGTA1's 60.** NYC parks 106 cars. AmiGTA1's 60 was memory on an Amiga; its own runs never come near it, so the oracle runs are identical (checked), and the stale-field reuse of a slot is unchanged below 60.
 - **2026-11-21. A car the player leaves keeps its dents.** AmiGTA1 keeps its damage points but clears its dented panels when it goes back into the fleet; the original shows the same car. No trace prints the panels.
 - **2026-11-21. The player's car is drawn on its physics clock.** It steps on 7 ticks in 15 (23.3 Hz); drawn between ticks it moved on one and stood on the next, which the owner saw as stutter. The app now notes when each step happened (from the 7/15 accumulator) and carries the car on at its last step's velocity and turn between steps, and gives the camera that velocity. Render only: the simulation never reads it. Measured at 60 Hz on a straight: a frame's move went from 0..35 render px to 7.6..8.2.
 
@@ -958,14 +958,14 @@ Each entry: date, decision, why.
   - **Ours:** ppc-app keeps the pager up while a countdown has seconds left; AmiGTA1's goes once its text has scrolled past.
   - **Next:** the second job's people (`PED_ON`, `ARROWPED`, `PED_BACK`), its bank (`BANK_ALARM_ON`, `BANK_ROBBERY`, `BANK_ALARM_OFF`), `IS_PED_ARRESTED`, and the section's `PARKED` cars.
 
-- **2026-11-28. M7: the garage doors and `PARK`; Liberty City's first job plays through.**
+- **2026-11-28. M7: the garage doors and `PARK`; NYC's first job plays through.**
   - **Read in GTA8.EXE** (`docs/MISSION_VM.md`, "Doors" and "Cars"): the `DOOR` loader and record, what a door does to the map in each facing, the block animation (8 frames of 15 game frames, stepped before the script), the scan's door pass and doorway test, `DOOR_ON`, `DOOR_OFF`, `CLOSE_DOOR`, `RESET`'s door clean-up, `PARK`'s three states and the event that takes the parked car away, and `SPEECH_BRIEF`.
   - **Ported:**
     - `Cmp::set_block` and `SimMap::set_block`: a mission's map edits, each cell given a column and record of its own, the grids worked out again round it; door walls kept in `SimMap`;
     - the doors: made in the map when the mission starts, opened for a player in a car and shut behind him, animated, with their wall and the garage block made field;
     - the renderer draws each door on its edge with a virtual tile the animation table points at its frame (`CityMesh::build_with_doors`, `TileAnimator::set_door`); ppc-app and ppc-tool's pictures draw the world's edited map;
     - `PARK`, `CLOSE_DOOR` and `SPEECH_BRIEF`.
-  - **Checked:** `tools/scripts/mission_job1.txt` (36 checks) plays the whole first job on Liberty City's script: the garage door opens, the car rolls in, `PARK` pays 20000, the door shuts and the car is taken away, and the arrow moves to phone 72. Pictures show the door shut and rolled up.
+  - **Checked:** `tools/scripts/mission_job1.txt` (36 checks) plays the whole first job on NYC's script: the garage door opens, the car rolls in, `PARK` pays 20000, the door shuts and the car is taken away, and the arrow moves to phone 72. Pictures show the door shut and rolled up.
   - **Differences:** `PARK` stands him outside the door at once, where the original has him get out and walk there (0xcf850, not read); the door's wall clears as it starts to open, as AmiGTA1 has it, so a car can roll through a door still opening.
   - **Next:** the second job (`P_BRIEF_TIMED`, `ANSWER`, `CANCEL_BRIEFING`, `MESSAGE_BRIEF`), and the section's `PARKED` cars.
 
@@ -978,17 +978,17 @@ Each entry: date, decision, why.
   - **Ported:** the three checks, for the player and the cars `PARKED_ON` makes. `mission_job1.txt` now drives the car onto the garage's trigger: the job passes `IS_PED_IN_CAR` and `CHECK_CAR`, turns the door on, and waits at `PARK`.
   - **Next:** the garage doors (map edits, wall collision, the animated face; AmiGTA1 models them the same way) and `PARK`, which takes over the car and makes him walk out.
 
-- **2026-11-28. M7: Liberty City's first job, up to the garage.**
+- **2026-11-28. M7: NYC's first job, up to the garage.**
   - **Read in GTA8.EXE** (`docs/MISSION_VM.md`, "Briefs" and "Cars"):
     - `BRIEF` shows its text by the phone; the brief routine (0x1023d0) picks the brief box's icon by kind. ppc-app's brief box already used the original's icon sprites;
     - `PARKED_ON` makes a `FUTURECAR`'s car, marks it the mission's and turns the declaration into a `CAR`. The map loader hands a parked car's rotation to the same routine in the same place, so ppc-sim turns both by `turn / 4`;
     - `ARROWCAR` makes the arrow follow a car, read again each frame (0xfefe0);
     - `STEAL` waits until he is at the car's wheel (0xee930), with `IS_POWERUP_DONE`'s timeout but no give-up at p4 0.
   - **Ported:** the four commands; the VM's briefs reach ppc-app's brief box, so `MOBILE_BRIEF`'s texts show too; `PARKED_ON`'s car stands in ppc-sim's fleet as the mission's; the arrow is not drawn on the car he drives, as in the original.
-  - **Checked:** `tools/scripts/mission_job1.txt` plays the job on Liberty City's script. He answers phone 68 and gets into car 189 at (167,97); `STEAL` pays 5000, and the arrow moves to the garage door.
+  - **Checked:** `tools/scripts/mission_job1.txt` plays the job on NYC's script. He answers phone 68 and gets into car 189 at (167,97); `STEAL` pays 5000, and the arrow moves to the garage door.
   - **Not yet:**
     - the job waits at the garage on `125 IS_PED_IN_CAR`; its side processes wait on `IS_GOAL_DEAD` and `IS_PED_IN_CAR`;
-    - the `PARKED` cars the section's loader makes (nine in Liberty City, one beside the start), which later jobs' `ARROWCAR`s and `STEAL`s name;
+    - the `PARKED` cars the section's loader makes (nine in NYC, one beside the start), which later jobs' `ARROWCAR`s and `STEAL`s name;
     - the clearing of the new car's place, and `RESET`'s removal of the mission's cars.
 
 - **2026-11-28. M7: the mission arrow.**
@@ -996,7 +996,7 @@ Each entry: date, decision, why.
     - the arrow's sprite is the Arrow category's first, plus 24 with font set 2 (0xfda00). GTA8.EXE loads only set 1, so no RAM probe was needed for it;
     - the view rectangle is built from the camera's depth (+0x30, the M6B probes' "lens") and plane;
     - the angle routine (0x1040e) works in 1024 steps a turn, counter-clockwise from north, not 256. It searches a tangent table, and the sine table runs to 1280 entries.
-  - **Probed:** `tools/dosprobe/scripts/mission_arrow.probe` dumps RAM in Liberty City's opening. Checked against the dumps:
+  - **Probed:** `tools/dosprobe/scripts/mission_arrow.probe` dumps RAM in NYC's opening. Checked against the dumps:
     - the tables: `trunc(sin(2πi/1024) × 65536)` and `trunc(tan(πi/512) × 65536)`, with tan exactly 1.0 at 45°;
     - the camera's depth of 78 on foot and the rectangle of 520 by 390;
     - the arrow 51 pixels out at angle 646, to the 1/65536 pixel.
@@ -1013,7 +1013,7 @@ Each entry: date, decision, why.
     - the arrow on a car or a person (`ARROWCAR`, `ARROWPED`) and the second arrow;
     - phones turned 0 or 512 may be drawn half a turn round (see "Still to read").
 
-- **2026-11-28. M7: the doors, the phones and `RESET`; Liberty City's first job starts.**
+- **2026-11-28. M7: the doors, the phones and `RESET`; NYC's first job starts.**
   - **Read in GTA8.EXE** (`docs/MISSION_VM.md`):
     - `DOOR_ON`, `DOOR_OFF` and the door records;
     - the `TELEPHONE` loader (each phone at its block's centre) and `MPHONE`: two rings every 36 frames, given up beyond 15 blocks, answered on foot within 16 pixels, and each phone leading to its own line;
@@ -1029,7 +1029,7 @@ Each entry: date, decision, why.
     - the scan by type (4, 12, 13);
     - the timed queue;
     - phones are drawn as object 0x28 from the style, in the frames `MPHONE` gives them.
-  - **Liberty City now runs on:**
+  - **NYC now runs on:**
     - the opening passes the bomb shop doors and starts the phone arrow;
     - the phones ring when he comes near, stop when he goes out of reach, and ring again after `PHONE_TOGG` re-arms them;
     - answering phone 68 runs `29 RESET` and starts the first job, which waits at `101 BRIEF`.
@@ -1052,7 +1052,7 @@ Each entry: date, decision, why.
     - `Pickups::power_up`, `first_at` and `take_off`, and `PickupState::Loose`;
     - `ScriptWorld::{powerup_on, powerup_off, powerup_there}`.
   - **Fix:** the game runs the mission script from the start of every level (`Game::new`).
-    - Before this, the world put a crate on all 151 of Liberty City's `POWERUP`s. That included the 32 kill frenzies, and the crate nearest the start was frenzy 19, which the original never puts out.
+    - Before this, the world put a crate on all 151 of NYC's `POWERUP`s. That included the 32 kill frenzies, and the crate nearest the start was frenzy 19, which the original never puts out.
     - Now the opening's `POWERUP_ON`s make the crates: 73 crates, and frenzies 1 to 16 standing loose. It waits at `31500 DOOR_ON`.
     - Test scripts without `# mission: on` keep the old crates.
   - **Checks:**
@@ -1100,7 +1100,7 @@ Newest first.
     - the `# mission: on` header for test scripts;
     - the coverage report's `part` status.
   - **Checks:**
-    - `tools/scripts/mission_opening.txt`: Liberty City's opening fires trigger 303, points the arrow, sends brief 1001 and passes `STARTUP`, then waits at `30000 POWERUP_ON`;
+    - `tools/scripts/mission_opening.txt`: NYC's opening fires trigger 303, points the arrow, sends brief 1001 and passes `STARTUP`, then waits at `30000 POWERUP_ON`;
     - unit tests in `mission::vm`.
 
     Commands now cover 39.1% of the command lines.
@@ -1156,7 +1156,7 @@ Newest first.
 - **2026-11-21. The web app fills the screen on phones; full screen.** The site went live on GitHub Pages. On the owner's phone the game looked zoomed in, with the player off-screen. Cause: on the web winit wrote the desktop window size (1280x800) onto the canvas as an inline style, overriding the page's full-window sizing, so a phone showed only the canvas's top-left corner. The size now goes to desktop windows only. Measured in Chrome as an 844x390 phone: the canvas fills the viewport, and the view matches the desktop build at that size (about 20 blocks across, the player centred). The surface's cap at the GPU's largest texture now keeps the picture's shape (`a_capped_surface_keeps_its_shape`). A "Full screen" button fills the screen and asks a phone for landscape. The automated Chrome refuses full screen to scripted clicks, so it awaits a try on a real phone.
 - **2026-11-21. The game from its archive; hosting; touch buttons.**
   - `ppc_assets::archive` reads RAR 5 and ZIP in place. The owner's `GTA1-Directors.rar` (RAR 5, 483 members): the directory reads in 42 ms; the 180 level files (41 MB) unpack in 0.2 s; all 471 files (300 MB) at 210 MB/s with every checksum matching (`ppc-tool archive --all`). The data test `the_archive_serves_the_folders_bytes` finds all 180 level files byte-identical to the unpacked folder's.
-  - Desktop: found beside the program, and remembered after a dialog (both run headless with `--screenshot`). Liberty City loads from the archive in 40 ms.
+  - Desktop: found beside the program, and remembered after a dialog (both run headless with `--screenshot`). NYC loads from the archive in 40 ms.
   - Web, in Chrome: the archive selected, 180 files unpacked from `File` slices, the level running; on reload, straight from IndexedDB. As a landscape phone with touch, the buttons show and holding Forward walks the player.
   - `tools/web/build.sh` builds the bundle (7.2 MB wasm) and fails if anything but the page, script and wasm lands in it. `.github/workflows/pages.yml` and `vercel.json` use it; neither has been run yet.
   - Unit tests build ZIP and RAR 5 archives in memory: damage, refusals, the `__MACOSX` shadow, the game's root at any depth. `.gitignore` now keeps `.rar`, `.zip` and `.7z` out.
@@ -1169,7 +1169,7 @@ Newest first.
   - Next: the crates and power-ups, then the police.
 
 - **2026-11-21. M5 gap items: the siren, the horn and the pull-over; the junctions measured; the original's keys.**
-  - The special key (TAB): the siren in a police car, ambulance or fire engine, with its lights; the horn in any other car; a shout on foot. Scripts `siren.txt` and `horn.txt` (both pass on Liberty City), synthetic tests for each state.
+  - The special key (TAB): the siren in a police car, ambulance or fire engine, with its lights; the horn in any other car; a shout on foot. Scripts `siren.txt` and `horn.txt` (both pass on NYC), synthetic tests for each state.
   - The pull-over: the car ahead moves to the kerb and stops while the key is held. Data test `the_car_ahead_pulls_over_for_the_horn`. Its numbers are provisional, **(verify)** in M6b (decision log).
   - The junction wobble and corner landing: measured over the gate's runs and closed. No car turns twice in a crossing, and over 99% of crossings and turns end within a pixel of the line. Data test `cars_keep_their_lanes_through_junctions`.
   - Keys: the original's default layout, from its 1997 README, does what it did there. F6 pauses. The debug overlay moves from F1 (the original's network messages) to the backtick key.
@@ -1209,7 +1209,7 @@ Newest first.
 - **2026-11-21. M5 stage 5: the traffic lights drawn; one light per crossing.**
   - `ppc_sim::traffic::roads`: `Light` (red, green, amber), `light`, `Lamp` and `lamps` (AmiGTA1's `gta_traffic_light_state` and `gta_traffic_lights_scan`), `Boxes::crossing`; `Traffic::lamps` and `light_tick`. Lights are timed by the crossing, and a car at a stop line asks about the box ahead (decision log); `tools/oracle/traffic_lights.pl`.
   - Drawn in the app (`Game::lamps`, near the simulation's view) and in `ppc-tool` pictures, before the crowd and the cars.
-  - Tests: `one_axis_at_a_time_with_amber_before_red`; `the_lamps_face_their_crossings` (sim, data: every lamp in the three cities faces a crossing and shows what its cars obey, and no crossing has both roads green, over two cycles with the city running); `the_lights_stand_on_the_corners` (render, data: a Liberty City crossing's eight lamps drawn on their corners, lit their light's colour, lenses toward the drivers coming in). Every tier green: unit, data (22), oracle (all 71 walk and drive runs, traffic, trains), native against wasm, clippy, fmt, wasm-check. The oracle built without the new patch fails, as it should.
+  - Tests: `one_axis_at_a_time_with_amber_before_red`; `the_lamps_face_their_crossings` (sim, data: every lamp in the three cities faces a crossing and shows what its cars obey, and no crossing has both roads green, over two cycles with the city running); `the_lights_stand_on_the_corners` (render, data: a NYC crossing's eight lamps drawn on their corners, lit their light's colour, lenses toward the drivers coming in). Every tier green: unit, data (22), oracle (all 71 walk and drive runs, traffic, trains), native against wasm, clippy, fmt, wasm-check. The oracle built without the new patch fails, as it should.
   - Next: the traffic gate at 12,000 ticks (run; see above).
 
 - **2026-11-21. M5 stage 4: the camera and the view; no pop-in.**
@@ -1233,7 +1233,7 @@ Newest first.
   - Drawn: the app interpolates each ped between ticks; `ppc-tool` pictures show the crowd; `ppc_formats::style::PED_REMAP_TABLES` and `G24Colour::ped_palette` give each dress its G24 palette (decision log). `ppc-tool run --trace-peds`.
   - Oracle: `fleet.h` runs AmiGTA1's crowd too, and the walk and drive oracles compare every living ped on every tick as well as every car. All 71 runs match.
   - Tests: four synthetic ones (the crowd comes on at the pavements; run over, standing and lying; the driver dragged out, lying, then up; a ped drowning) and the two-style colour test.
-  - Speed: Liberty City, 5,000 ticks standing at the start with the full crowd and fleet, 0.22 s (release), 44 µs a tick.
+  - Speed: NYC, 5,000 ticks standing at the start with the full crowd and fleet, 0.22 s (release), 44 µs a tick.
   - Next: the pop-in check and the camera lead and zoom as sim state, drawing the lights, then the traffic gate at 12,000 ticks.
 
 - **2026-11-21. M5 stage 2: the player and the fleet; smooth driving.**
@@ -1241,21 +1241,21 @@ Newest first.
   - In `World`: RETURN takes the nearest car out of the fleet, standing or moving; getting out leaves the car in the fleet under its old serial, with its dents; his car stops at fleet cars and rams them; walkers, the vault, the slide and the blocked door ask the fleet; trains crush fleet cars, and wrecked trains are left as write-offs that burn out; his write-off burns after the traffic and trains tick, as in AmiGTA1.
   - Oracle: `tools/oracle/fleet.h` runs AmiGTA1's traffic and trains in `walktrace.c` and `drivetrace.c` (the drive harness also restates the contact stop and the ram), and the walk and drive oracles compare every fleet car on every tick. All 71 runs match; 11 drives ram traffic, 46 rams in all. `oracle_traffic` unchanged at 192 slots.
   - The app draws the driven car on its physics clock (decision log); `the_car_moves_on_every_frame` measures it. `ppc-tool run --trace-traffic` prints the fleet every tick.
-  - Speed: Liberty City with all 106 parked cars in the fleet runs 5,000 ticks in 0.20 s (release), 40 µs a tick.
+  - Speed: NYC with all 106 parked cars in the fleet runs 5,000 ticks in 0.20 s (release), 40 µs a tick.
   - Next: the peds, then the driver thrown out of a taken car, the pop-in check and camera lead, and drawing the lights.
 
 - **2026-11-21. M5 stage 1: traffic.**
   - `ppc_sim::route` (AmiGTA1's `gta_route.c`) and `ppc_sim::traffic` (`gta_traffic.c`): the fleet is placed around the level start, tops itself up in a ring outside the view, drives its routes, books junctions, stops at red lights, follows, overtakes by changing lanes, turns round, and knocks other cars about when it hits them.
   - In the world: ticked after the player, with the view on him or his car; he is an obstacle the fleet stops for. In the state hash. Drawn in the app between ticks and in `ppc-tool run` pictures.
-  - `tools/oracle/traffictrace.c` and `oracle_traffic`: AmiGTA1's traffic gate sites on Liberty City, seeds 1 to 3, 3,000 ticks each, every car's position, layer, heading and speed equal on every tick.
+  - `tools/oracle/traffictrace.c` and `oracle_traffic`: AmiGTA1's traffic gate sites on NYC, seeds 1 to 3, 3,000 ticks each, every car's position, layer, heading and speed equal on every tick.
   - Found in AmiGTA1: two locals read before they are set (decision log).
   - Next: the player's car against the fleet and taking cars from it, then peds (done in stage 2).
 
-- **2026-11-21. M4 stage 5: water; Vice City in the README.**
+- **2026-11-21. M4 stage 5: water; MIAMI in the README.**
   - On foot he walks into water and drowns; a car that falls short of a jump over water sinks. `World::health` (100, the drowning drains it), `Doing::Drowning`, and a stopgap wasted that starts him again at the level's start until M6.
   - The probe asks for the UP key as AmiGTA1 does, not the stick.
   - `walktrace.c` restates the walk into water and the drowning, and `drivetrace.c` ends its trace when the car sinks. New scripts `walk_water.txt` (151 ticks) and `drive_sink.txt` (75 car ticks) match AmiGTA1. New synthetic test: `walking_into_water_drowns_him`. Every tier green, with clippy and wasm-check.
-  - README: how to choose a city, and how to play Vice City (sections 202 and 203, `MIAMI.CMP`, `STYLE003`).
+  - README: how to choose a city, and how to play MIAMI (sections 202 and 203, `MIAMI.CMP`, `STYLE003`).
   - A known issue, from the owner: the get-in looks as if he goes in through the wrong side of the door. Logged for M6b, to compare frame by frame with the original.
 
 - **2026-11-20. M4 stage 4: the vault; tank, boats and specials moved to M6b.**

@@ -1,5 +1,5 @@
 # Which way round GTA8.EXE reads SENDTO's numbers (docs/M6B_PROBES.md,
-# SENDTO). San Andreas [103] writes `365 SENDTO 235 0 0 225 0`: p1 is a
+# SENDTO). SANB [103] writes `365 SENDTO 235 0 0 225 0`: p1 is a
 # DUM_MISSION_TRIG and p4 the car. Every other stock use has p1 the car and
 # p4 the place, which is how AmiGTA1 reads it.
 #

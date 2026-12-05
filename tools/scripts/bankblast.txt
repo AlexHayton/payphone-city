@@ -1,4 +1,4 @@
-# Liberty City [1] building explosion sequence (command 1071)
+# NYC [1] building explosion sequence (command 1071)
 # expect: script: started proc at line 1071
 # expect: script: exploded building decl 306
 # expect: script: exploded building decl 307

@@ -25,7 +25,7 @@ For every check, report **"same as a rocket"** or **what happened instead**. A s
 
 ## Setup
 
-Each test is Vice City (section [202]) staged in the level-1 slot. Its kill-frenzy tank is moved to a test spot, and you start on foot beside it. Build or rebuild the overlays (rebuild if you built them before the afternoon of 2026-11-26, when the range test moved to a longer road and the test cars changed to ones Vice City has):
+Each test is MIAMI (section [202]) staged in the level-1 slot. Its kill-frenzy tank is moved to a test spot, and you start on foot beside it. Build or rebuild the overlays (rebuild if you built them before the afternoon of 2026-11-26, when the range test moved to a longer road and the test cars changed to ones MIAMI has):
 
 ```
 tools/dosprobe/tank_scenarios.sh
@@ -45,10 +45,10 @@ python3 tools/dosprobe/run.py --interactive --cycles 150000 \
 - Controls:
   - **Fire:** Ctrl. Tap it once per shot. Held, it fires about once a second.
   - **Turn the turret:** hold Tab, then press Left or Right. It turns fast (about 150° in 0.6 s), so tap it.
-- Vice City's normal traffic and peds are still about, so wait for a clear line before each shot.
+- MIAMI's normal traffic and peds are still about, so wait for a clear line before each shot.
 - In every test except E, the frenzy's eight soldiers are left as ordinary peds, so nothing attacks you.
 
-The test tanks face north, except E's. A block is about one lane wide. The test cars are Itali GTBs, because Vice City has no Bulldog. Liberty City's Bulldog crashed `GTA8.EXE` with "create car failed on type 31".
+The test tanks face north, except E's. A block is about one lane wide. The test cars are Itali GTBs, because MIAMI has no Bulldog. NYC's Bulldog crashed `GTA8.EXE` with "create car failed on type 31".
 
 At rest, the screen shows only about 2 blocks ahead of the tank. Anything further away is off screen: the bang, the score and driving up to look are how you tell a hit.
 
@@ -68,7 +68,7 @@ At rest, the screen shows only about 2 blocks ahead of the tank. Anything furthe
 - **End of range:** what happens when it runs out. It either bursts in mid-air (an explosion where it stops) or just disappears.
 
 **Layout:**
-- **The road:** a long, straight four-lane road in the west of the city, flat for 80 blocks with nothing overhead but signs. It is the longest such road in Vice City.
+- **The road:** a long, straight four-lane road in the west of the city, flat for 80 blocks with nothing overhead but signs. It is the longest such road in MIAMI.
 - **The tank:** in the second lane from the left, facing north.
 - **No traffic:** in a patched copy of the map, the four lanes from just behind you to just beyond the target are field. Cars do not spawn there or drive in. It still looks like road. Cars on the cross streets stop at its edges, and people may still wander across.
 - **The target:** a car parked in the same lane, **68 blocks** ahead.
@@ -251,7 +251,7 @@ D3 and D4 pointed to a 1-block reach, but neighbour 2 could have been caught by 
 - **So a wreck's blast writes off a car between 1 and 1.5 blocks away, centre to centre.** That matches ppc-sim's 1 block (`BLAST_CAR_PX`). The 2 blocks read from the code are not borne out.
 - **Measured across the screen only.** The reach straight ahead or behind is assumed to be the same.
 
-**Optional, very last** (deferred; it may crash the game): a rocket at a tank crashed `GTA8.EXE` with "ADDING TWICE". If you want to know whether a shell does the same, drive to Vice City's other tank and shoot it.
+**Optional, very last** (deferred; it may crash the game): a rocket at a tank crashed `GTA8.EXE` with "ADDING TWICE". If you want to know whether a shell does the same, drive to MIAMI's other tank and shoot it.
 
 ---
 
@@ -259,7 +259,7 @@ D3 and D4 pointed to a 1-block reach, but neighbour 2 could have been caught by 
 
 **What we're validating:** whether the original turret really aims itself, and if so, at what and when.
 
-- In the first Vice City run, the turret swung towards the attacking soldiers with no key pressed.
+- In the first MIAMI run, the turret swung towards the attacking soldiers with no key pressed.
 - **If it does aim itself,** the port needs turret AI:
   - what it targets
   - how fast it turns
@@ -288,7 +288,7 @@ D3 and D4 pointed to a 1-block reach, but neighbour 2 could have been caught by 
 - **E6.** `vc_tank_calm`: did the turret move at all? If so, towards what?
 - **E7.** `combat_tank`: did the turret move at all?
 
-**Result (2026-11-27):** the turret does not aim itself. It turns only on Tab+Left/Right, so the swing in the first Vice City run had another cause.
+**Result (2026-11-27):** the turret does not aim itself. It turns only on Tab+Left/Right, so the swing in the first MIAMI run had another cause.
 
 **Turn rate (headless, `tank_turret_rate.probe` on `tank_range`):** 8 angle units a game frame either way, a full turn in 32 frames (1.37 s; six turns in 8.26 s). It starts and reverses at once, and the hull does not steer while Tab is held. Ported with the cannon (`docs/M6B_PROBES.md`). It turns with the hull as the tank steers (E4, owner), as ppc-sim does.
 

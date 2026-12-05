@@ -13,8 +13,8 @@
 //!   stored. The game's art faces south when unrotated, so a thing heading
 //!   `h` (clockwise from north) is drawn at `h + π` ([`draw_angle`]). AmiGTA1
 //!   proved this with a test picture (`gta_player.h`, `GTA_SPRITE_ART_SOUTH`:
-//!   "draw = heading + 128"); a parked car on the south side of a Liberty
-//!   City road then faces east, with the traffic.
+//!   "draw = heading + 128"); a parked car on the south side of a
+//!   NYC road then faces east, with the traffic.
 //! - Colour 0 is transparent. Sprites test against the city's depth but do
 //!   not write it, so they are drawn in order: lowest first, then in the order
 //!   they were added.

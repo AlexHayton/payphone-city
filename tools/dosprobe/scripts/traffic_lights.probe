@@ -1,4 +1,4 @@
-# Fixed view of both axes of the Liberty City crossing near (161,83).
+# Fixed view of both axes of the NYC crossing near (161,83).
 # Wait for the start-of-level zoom to settle, then capture every VGA frame.
 3500 tap esc 80
 +2000 tap enter 80

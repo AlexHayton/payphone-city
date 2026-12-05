@@ -1,4 +1,4 @@
-# The jump over the water at x = 91 in Liberty City.
+# The jump over the water at x = 91 in NYC.
 #
 # A ramp climbs south over y 100..105 on layer 3; y 106..107 is open water;
 # a ramp falling south starts at y 108. A car at full throttle from the road

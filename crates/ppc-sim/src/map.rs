@@ -681,7 +681,7 @@ impl SimMap {
         let tm = (b.type_map & 0x7F) as u8;
         let slope = if b.slope() != 0 { nav::SLOPE } else { 0 };
         if tm & 0x70 == 0x40 && tm & 0x0F != 0 {
-            // A field with direction arrows is a dirt road (San Andreas).
+            // A field with direction arrows is a dirt road (SANB).
             return (tm & !0x70) | 0x20 | slope;
         }
         tm | slope

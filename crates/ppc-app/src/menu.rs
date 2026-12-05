@@ -40,6 +40,7 @@ pub struct Menu {
     draft_filter: ppc_render::hud::HudFilter,
     draft_classic_controls: bool,
     pub save: CareerSave,
+    city_names: [String; 3],
     chapters: Vec<(u32, String)>,
     chapter: usize,
     pub(crate) art: Art,
@@ -153,6 +154,12 @@ impl Menu {
             page: Page::Title,
             save,
             player,
+            city_names: std::array::from_fn(|i| {
+                english
+                    .as_ref()
+                    .and_then(|f| f.string(&format!("city{i}")))
+                    .unwrap_or_else(|| ["NYC", "SANB", "MIAMI"][i].to_owned())
+            }),
             chapters,
             chapter: 0,
             art,
@@ -725,9 +732,33 @@ impl Menu {
                         (Dataset::London61, _) => {
                             ("London 1961", "CITY4", 252., 240., 212., 308., 200.)
                         }
-                        (_, 0) => ("Liberty City", "CITY4", 470., 242., 470., 306., 488.),
-                        (_, 1) => ("San Andreas", "CITY1", 82., 230., 80., 302., 88.),
-                        (_, _) => ("Vice City", "CITY3", 374., 338., 368., 410., 368.),
+                        (_, 0) => (
+                            self.city_names[0].as_str(),
+                            "CITY4",
+                            470.,
+                            242.,
+                            470.,
+                            306.,
+                            488.,
+                        ),
+                        (_, 1) => (
+                            self.city_names[1].as_str(),
+                            "CITY1",
+                            82.,
+                            230.,
+                            80.,
+                            302.,
+                            88.,
+                        ),
+                        (_, _) => (
+                            self.city_names[2].as_str(),
+                            "CITY3",
+                            374.,
+                            338.,
+                            368.,
+                            410.,
+                            368.,
+                        ),
                     };
                     c.icon(icon, frame, ix, iy);
                     if c.action("MTEXT", name, x, y, Min).clicked()
@@ -821,7 +852,13 @@ mod tests {
             b"[1]\nFirst,1,NYC.CMP\n0\n-1\n-1\n[102]\nSecond,1,SANB.CMP\n0\n-1\n-1\n[1001]\nMultiplayer,1,NYC.CMP\n0\n-1\n-1\n"
                 .to_vec(),
         );
+        let fxt = ppc_formats::fxt::Fxt::from_entries(vec![ppc_formats::fxt::FxtEntry {
+            key: "city1".into(),
+            text: b"Second City".to_vec(),
+        }]);
+        source.insert("GTADATA/ENGLISH.FXT", fxt.encode());
         let mut menu = Menu::with_store(Box::new(source), SaveStore::memory());
+        assert_eq!(menu.city_names, ["NYC", "Second City", "MIAMI"]);
         assert_eq!(menu.chapters.len(), 2);
         let ctx = egui::Context::default();
         let mut press = |key| {

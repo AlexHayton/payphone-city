@@ -1,4 +1,4 @@
-//! Trains: Liberty City's elevated line, Vice City's, San Andreas' trams.
+//! Trains: NYC's elevated line, MIAMI's, SANB' trams.
 //!
 //! Ported from AmiGTA1 `gta_train.c` (MIT). No mission declares a train.
 //! At load the railway blocks are walked into closed loops, every station

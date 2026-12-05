@@ -1,4 +1,4 @@
-# Liberty City's first job, as GTA8.EXE's script runs it (docs/MISSION_VM.md:
+# NYC's first job, as GTA8.EXE's script runs it (docs/MISSION_VM.md:
 # BRIEF, PARKED_ON, ARROWCAR, STEAL).
 #
 # He answers phone 68 as soon as the phones can ring, which starts the job

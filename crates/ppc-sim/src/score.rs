@@ -114,8 +114,8 @@ pub const GOURANGA_BONUS: i64 = 12_300;
 /// The highest wanted level.
 pub const WANTED_MAX: i32 = 4;
 
-/// The heat at which each level begins, for Liberty City, San Andreas and
-/// Vice City (the map's style number 1, 2, 3).
+/// The heat at which each level begins, for NYC, SANB and
+/// MIAMI (the map's style number 1, 2, 3).
 const THRESHOLDS: [[i32; 5]; 3] = [
     [0, 151, 251, 351, 501],
     [0, 101, 201, 251, 376],
@@ -179,7 +179,7 @@ pub struct Score {
     pub crimes: [u32; crime::COUNT],
     /// The level's crimes.
     pub total: [u32; crime::COUNT],
-    /// Which city's thresholds: 0 Liberty, 1 San Andreas, 2 Vice.
+    /// Which city's thresholds: 0 NYC, 1 SANB, 2 MIAMI.
     city: usize,
 }
 

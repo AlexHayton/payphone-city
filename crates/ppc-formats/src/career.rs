@@ -22,8 +22,8 @@
 //! | 0x168 | eight slots of 0x4f: `name[15]`, `i32 best[6]` (−1 locked), 8 bytes chapter, 8 bytes level, `i32 seen[6]` |
 //! | 0x3e0 | the current slot |
 //!
-//! The six levels are, in order, Liberty City 1 and 2, San Andreas 1 and 2,
-//! Vice City 1 and 2. London's `PLAYER_A.DAT` (767 bytes) and `PLAYER_E.DAT`
+//! The six levels are, in order, NYC 1 and 2, SANB 1 and 2,
+//! MIAMI 1 and 2. London's `PLAYER_A.DAT` (767 bytes) and `PLAYER_E.DAT`
 //! (404 bytes) have other layouts, not read yet.
 
 use crate::reader::FormatError;

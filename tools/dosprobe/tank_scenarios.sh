@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the tank-cannon test overlays (docs/M6B_TANK_TEST_PLAN.md).
 #
-# Each is Vice City [202] staged in the level-1 slot by level_overlay.py, with
+# Each is MIAMI [202] staged in the level-1 slot by level_overlay.py, with
 # its kill-frenzy tank (decl 3000, CARTRIGGER 7100 -> proc 600) moved to a test
 # spot. Getting in starts the frenzy, and only then does the cannon fire. For
 # all of them the frenzy is made to last: FRENZY_CHECK 999999 (it cannot be
@@ -12,7 +12,7 @@
 # Positions are blocks on the six-lane road west of the army base (lanes
 # x=217-222) and on the bridge south of it, except A's. A declaration's z counts layers
 # down from the top of the six-layer map: z = 5 - the map layer of the lid the
-# thing stands on (Vice City's own telephone at (159,36,3) stands on a lid at
+# thing stands on (MIAMI's own telephone at (159,36,3) stands on a lid at
 # map layer 2; `ppc-tool map GTADATA/MIAMI.CMP --at X,Y` shows the layers,
 # with the ground type in the air block above the lid). Along the road:
 #
@@ -45,9 +45,9 @@ LONG=(
 )
 CALM=(--donowt 603-610)
 
-# Vehicle models must be in Vice City's style (STYLE003.G24), or GTA8.EXE
-# stops with "create car failed on type N": Liberty City's Bulldog (31) is
-# not. CAR is the Itali GTB, a plain car of the Bulldog's mass that Vice City
+# Vehicle models must be in MIAMI's style (STYLE003.G24), or GTA8.EXE
+# stops with "create car failed on type N": NYC's Bulldog (31) is
+# not. CAR is the Itali GTB, a plain car of the Bulldog's mass that MIAMI
 # parks itself; 9 is its Coach and 44 its Tanker.
 CAR=82
 COACH=9
@@ -63,7 +63,7 @@ tank_at() { # x y z
   echo "3000=3000 1 ($px,$py,$pz) PARKED_PIXELS 37 $NORTH"
 }
 
-# A: range. The longest straight, flat, clear road in Vice City: four lanes,
+# A: range. The longest straight, flat, clear road in MIAMI: four lanes,
 # x=96-99, y=22-102, lid at layer 1 (z=4), nothing above but signs at layers
 # 3-4; x=96-97 run south, 98-99 north. Tank at (97,96) facing north up
 # southbound lane 97 (traffic from the north queues beyond the target, and

@@ -1,6 +1,6 @@
 # The tank drives through the cars in its way.
 #
-# In Liberty City's tank (car 28) at (62,60), facing south, a car is left
+# In NYC's tank (car 28) at (62,60), facing south, a car is left
 # standing across the road two blocks ahead, and another four blocks past
 # it, out of the first one's blast. The tank drives straight on. Each car
 # it touches is written off on the spot and blows up on the next game

@@ -560,7 +560,7 @@ pub fn lamps(map: &SimMap, boxes: &Boxes) -> Vec<Lamp> {
 /// The heading along the road at `(bx, by)` that reaches a junction box
 /// soonest (two blocks at most), and the box's first block. Failing that,
 /// the nearest box off to one side, which is where a kerb lane runs past a
-/// T-junction's box (San Andreas has twenty-three such lamps): the heading
+/// T-junction's box (SANB has twenty-three such lamps): the heading
 /// toward it along the road. Failing that, the way the arrows point.
 fn into_crossing(
     boxes: &Boxes,

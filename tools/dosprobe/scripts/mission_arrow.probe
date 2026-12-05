@@ -1,4 +1,4 @@
-# The mission arrow in Liberty City's opening (docs/MISSION_VM.md, "The arrow").
+# The mission arrow in NYC's opening (docs/MISSION_VM.md, "The arrow").
 # Boot as krishna_walk.probe does, with one more Enter for the city screen.
 # Stand still while the opening's arrow points at `137 TARGET`, then walk up
 # for 3 s. Each dump is 10 MB from 0, which holds the page tables, so

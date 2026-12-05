@@ -230,7 +230,7 @@ mod tests {
         }
     }
 
-    /// Liberty City's opening, from mission_arrow.probe's dump: the player
+    /// NYC's opening, from mission_arrow.probe's dump: the player
     /// at (6752, 7648), the arrow on `137 TARGET` at (7935, 8736). The arrow
     /// object stood at angle 646, 51 pixels out.
     #[test]

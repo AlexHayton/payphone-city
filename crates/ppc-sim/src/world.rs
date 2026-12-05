@@ -3766,8 +3766,8 @@ impl World {
                         self.lives
                     ));
                 }
-                // Liberty City hides 32 of these (amounts 1 to 32), San
-                // Andreas one; what taking one does is not known yet (it
+                // NYC hides 32 of these (amounts 1 to 32),
+                // SANB one; what taking one does is not known yet (it
                 // gives no weapon: the frenzies start from weapon crates).
                 pickups::kind::FRENZY => {
                     self.say(format!("pickups: took kind-14 item {amount}"));
