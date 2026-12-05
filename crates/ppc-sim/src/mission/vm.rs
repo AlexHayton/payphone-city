@@ -2263,6 +2263,19 @@ impl Vm {
                 self.freeze_timer = p1;
                 self.paid(slot, w)
             }
+            // FREEZE_ENTER / UNFREEZE_ENTER: the Enter key does nothing
+            // until unfrozen (AmiGTA1's `freeze_enter`). Every stock use
+            // follows a STEAL, and holds him in a car the script has rigged
+            // ([1]'s `3516 FREEZE_ENTER` before `3540 SETBOMB 297 0 0 6`);
+            // the place he drives it to unfreezes him ([103]'s `2301`), or
+            // the job's failure does (`2461`). Pays p5, takes p2.
+            Op::FreezeEnter | Op::UnfreezeEnter => {
+                let frozen = op == Op::FreezeEnter;
+                w.freeze_enter(frozen);
+                let what = if frozen { "frozen" } else { "unfrozen" };
+                self.log.push(format!("mission: Enter {what}"));
+                self.paid(slot, w)
+            }
             Op::BankAlarmOn => {
                 if let Some([x, y, z]) = self.target_pixels(p4, w) {
                     let d = self.decl_index(p4);
@@ -2341,6 +2354,30 @@ impl Vm {
                     w.car_explode(self.cars[i]);
                 }
                 self.log.push(format!("mission: car {p1} exploded"));
+                self.paid(slot, w)
+            }
+            // SETBOMB car _ _ kind: a bomb of kind p4 in p1's car, or none
+            // for kind 0 (AmiGTA1's `script_setbomb`). The stock kinds: 1
+            // armed by his fire ([102]'s `5581 SETBOMB 213 0 0 1`), 2 a
+            // five-second fuse (the booby-trapped cars of [202]'s
+            // `2902 SETBOMB 295 -1 -1 2`), 4 off once its damage is above
+            // 10, 6 off when he slows down. An unmade car, or a name that
+            // is no car, changes nothing. Pays p5 (a disarm's reward, as
+            // `3570 SETBOMB 297 0 0 0 20000`), takes p2.
+            Op::Setbomb => {
+                if let Some(i) = self.bound_car(self.decl_index(p1)) {
+                    w.car_setbomb(self.cars[i], p4);
+                    self.log.push(format!("mission: car {p1} bomb {p4}"));
+                }
+                self.paid(slot, w)
+            }
+            // ARMEDMESS / DISARMMESS: the `bomb_on` or `bomb_off` text,
+            // shown on the big card as AmiGTA1 does. Pays p5, takes p2.
+            Op::Armedmess | Op::Disarmmess => {
+                let armed = op == Op::Armedmess;
+                w.bomb_message(armed);
+                let key = if armed { "bomb_on" } else { "bomb_off" };
+                self.log.push(format!("mission: message {key}"));
                 self.paid(slot, w)
             }
             // EXPLODE / PLAIN_EXPL_BUILDING / EXPL_NO_FIRE: a blast on face
@@ -3750,6 +3787,12 @@ mod tests {
         exploded: Vec<u64>,
         /// The cars `car_dummy_on` sent off as traffic, in order.
         dummied: Vec<u64>,
+        /// The bombs `car_setbomb` fitted (car, kind), in order.
+        bombs: Vec<(u64, i32)>,
+        /// The `bomb_message`s shown (true for `bomb_on`), in order.
+        bomb_texts: Vec<bool>,
+        /// What `freeze_enter` was told (true for frozen), in order.
+        freezes: Vec<bool>,
         /// Where `car_sendto` sent which car, in order.
         cars_sent: Vec<(u64, i32, i32)>,
         /// The cars `car_driver_in` sat a driver in, in order.
@@ -3997,6 +4040,15 @@ mod tests {
         fn car_explode(&mut self, car: u64) {
             self.exploded.push(car);
         }
+        fn car_setbomb(&mut self, car: u64, kind: i32) {
+            self.bombs.push((car, kind));
+        }
+        fn bomb_message(&mut self, armed: bool) {
+            self.bomb_texts.push(armed);
+        }
+        fn freeze_enter(&mut self, frozen: bool) {
+            self.freezes.push(frozen);
+        }
         fn car_dummy_on(&mut self, car: u64) {
             self.dummied.push(car);
         }
@@ -4116,9 +4168,9 @@ mod tests {
         );
 
         let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
-            100 SETBOMB 0 0 0 0 0\n-1\n");
+            100 RETURN_CONTROL 0 0 0 0 0\n-1\n");
         frames(&mut v, &mut w, 3);
-        assert_eq!(jobs(&v), vec![(4, 100, "SETBOMB")], "it waits on it");
+        assert_eq!(jobs(&v), vec![(4, 100, "RETURN_CONTROL")], "it waits on it");
         let log = v.drain_log();
         assert_eq!(
             log.iter().filter(|l| l.contains("waits")).count(),
@@ -5268,6 +5320,47 @@ mod tests {
     }
 
     #[test]
+    fn setbomb_fits_a_bomb_to_the_made_car_pays_and_takes_p2() {
+        // [1]'s `3540 SETBOMB 297 0 0 6 0`, `3570 SETBOMB 297 0 0 0 20000`
+        // (the disarm pays), and [202]'s `2902 SETBOMB 295 -1 -1 2 0`, whose
+        // p2 of -1 ends the process.
+        let mut v = vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 SETBOMB 189 0 0 6 0\n\
+             2 SETBOMB 189 0 0 0 20000\n3 SETBOMB 189 -1 -1 2 0\n4 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 4);
+        assert_eq!(w.bombs, vec![(7000, 6), (7000, 0), (7000, 2)]);
+        assert_eq!(w.paid, vec![20000]);
+        assert!(v.procs.iter().all(|p| !p.in_use), "p2 of -1 ends it");
+        assert!(v.log.iter().any(|l| l == "mission: car 189 bomb 6"));
+    }
+
+    #[test]
+    fn setbomb_of_an_unmade_car_changes_nothing_and_takes_p2() {
+        let mut v = vm(&format!(
+            "{CAR_189}0 SETBOMB 189 2 1 4 5\n1 DONOWT 0 0 0 0 0\n2 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert!(w.bombs.is_empty());
+        assert_eq!(w.paid, vec![5]);
+        assert_eq!(on(&v), (2, "DONOWT"));
+    }
+
+    #[test]
+    fn armedmess_and_disarmmess_show_the_bomb_texts_and_move_on() {
+        // [2]'s `3550 ARMEDMESS 0 0 0 0 0` and `3590 DISARMMESS 0 0 0 0 0`.
+        let mut v = vm("-1\n0 ARMEDMESS 0 0 0 0 0\n\
+             1 DISARMMESS 0 3 0 0 7\n2 DONOWT 0 0 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.bomb_texts, vec![true, false]);
+        assert_eq!(w.paid, vec![7]);
+        assert_eq!(on(&v), (3, "DONOWT"));
+    }
+
+    #[test]
     fn explode_car_of_an_unmade_car_changes_nothing_and_takes_p2() {
         let mut v = vm(&format!(
             "{CAR_189}0 EXPLODE_CAR 189 2 1 0 5\n1 DONOWT 0 0 0 0 0\n2 DONOWT 0 0 0 0 0\n-1\n"
@@ -5853,6 +5946,20 @@ mod tests {
         assert_eq!(v.freeze_timer, 1);
         frames(&mut v, &mut w, 2);
         assert_eq!(v.freeze_timer, 0);
+    }
+
+    #[test]
+    fn freeze_enter_and_unfreeze_enter_tell_the_world_pay_and_take_p2() {
+        // [1]'s `3516 FREEZE_ENTER 0 0 0 0 0` and [2]'s
+        // `2950 UNFREEZE_ENTER 0 2676 2676 0 0`.
+        let mut v = vm("-1\n0 FREEZE_ENTER 0 0 0 0 0\n1 UNFREEZE_ENTER 0 3 3 0 9\n\
+             2 DONOWT 0 0 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.freezes, vec![true, false]);
+        assert_eq!(w.paid, vec![9]);
+        assert_eq!(on(&v), (3, "DONOWT"));
+        assert!(v.log.iter().any(|l| l == "mission: Enter frozen"));
     }
 
     #[test]

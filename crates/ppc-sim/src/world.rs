@@ -97,6 +97,11 @@ pub struct CarBomb {
     pub serial: u64,
     pub kind: i32,
     pub fuse: i32,
+    /// Fitted by the script (`SETBOMB`), not bought at a bomb shop: a
+    /// fleet car its timer blows up is not the player's doing. Kept out of
+    /// the v2 wire format; a checkpoint carries it in its `BMS1` tail.
+    #[serde(skip)]
+    pub script: bool,
 }
 
 /// Where the player starts: a block, and optionally a heading.
@@ -309,6 +314,10 @@ pub struct World {
     /// counts down one a game frame and decides nothing; the HUD shows it
     /// at the top left (DOSBox-X). Busted or wasted takes clock 0 down.
     pub kf_clock: [i32; 2],
+    /// `FREEZE_ENTER` until `UNFREEZE_ENTER`: the Enter key does nothing,
+    /// so the script holds him in the car he drives (AmiGTA1's
+    /// `freeze_enter`). `FREEZE_TIMED` does not set it (DOSBox-X).
+    pub enter_frozen: bool,
     pub pickups: Pickups,
     pub cones: Cones,
     pub barricades: Barricades,
@@ -419,6 +428,16 @@ macro_rules! checkpoint_fields {
                     bytes.extend_from_slice(b"KFC1");
                     bincode::options().serialize_into(&mut bytes, &self.kf_clock)?;
                 }
+                // Which bombs the script fitted (SETBOMB).
+                if self.bombs.iter().any(|b| b.script) {
+                    bytes.extend_from_slice(b"BMS1");
+                    let script = self.bombs.map(|b| b.script);
+                    bincode::options().serialize_into(&mut bytes, &script)?;
+                }
+                // FREEZE_ENTER, while it holds him.
+                if self.enter_frozen {
+                    bytes.extend_from_slice(b"FRE1");
+                }
                 Ok(bytes)
             }
             pub fn restore_checkpoint(&mut self, mut input: &[u8]) -> bincode::Result<()> {
@@ -494,6 +513,18 @@ macro_rules! checkpoint_fields {
                 if let Some(mut clocks) = input.strip_prefix(b"KFC1") {
                     self.kf_clock = codec.deserialize_from(&mut clocks)?;
                     input = clocks;
+                }
+                if let Some(mut script) = input.strip_prefix(b"BMS1") {
+                    let flags: [bool; 4] = codec.deserialize_from(&mut script)?;
+                    for (b, f) in self.bombs.iter_mut().zip(flags) {
+                        b.script = f;
+                    }
+                    input = script;
+                }
+                self.enter_frozen = false;
+                if let Some(rest) = input.strip_prefix(b"FRE1") {
+                    self.enter_frozen = true;
+                    input = rest;
                 }
                 if !input.is_empty() || self.traffic.n > self.traffic.cars.len()
                     || self.arms.weapon >= self.arms.ammo.len() {
@@ -614,6 +645,7 @@ impl World {
             cannon: Cannon::default(),
             frenzy: false,
             kf_clock: [-1; 2],
+            enter_frozen: false,
             pickups: Pickups::new(),
             cones,
             barricades,
@@ -824,7 +856,10 @@ impl World {
             self.arms.ammo[weapons::weapon::PISTOL..].fill(99);
             self.say("cheat: keypad-* - every weapon, 99 rounds".into());
         }
-        if pressed.contains(Buttons::ENTER) {
+        if pressed.contains(Buttons::ENTER) && self.enter_frozen {
+            // FREEZE_ENTER: the key is dropped, not queued.
+            self.say("player: Enter refused - the script holds him".into());
+        } else if pressed.contains(Buttons::ENTER) {
             match self.doing {
                 Doing::OnFoot if self.knocked > 0 => {}
                 Doing::OnFoot => {
@@ -3833,6 +3868,7 @@ impl World {
                 serial: ser,
                 kind: 1,
                 fuse: 0,
+                script: false,
             };
             self.say(format!(
                 "shop: bomb fitted to car #{ser} at ({bx},{by}) for {cost} points"
@@ -3856,7 +3892,7 @@ impl World {
                 }
                 if b.fuse <= 0 {
                     b.kind = 0;
-                    blow.push((b.serial, in_this, true, true));
+                    blow.push((b.serial, in_this, true, !b.script));
                 }
             } else if b.kind == 3 && in_this {
                 b.kind = 0;
@@ -4133,6 +4169,7 @@ impl World {
         vm.place_parked(self);
         vm.place_peds(self);
         self.mission = Some(vm);
+        self.enter_frozen = false;
         let placed = self
             .pickups
             .p
@@ -4200,6 +4237,15 @@ impl World {
         h.bool(self.prev_fire);
         if self.knocked > 0 {
             h.i32(self.knocked);
+        }
+        for b in self.bombs.iter().filter(|b| b.kind != 0) {
+            h.bytes(&b.serial.to_le_bytes());
+            h.i32(b.kind);
+            h.i32(b.fuse);
+            h.bool(b.script);
+        }
+        if self.enter_frozen {
+            h.u8(0xfe);
         }
         match self.doing {
             Doing::OnFoot => h.u8(0),

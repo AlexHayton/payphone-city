@@ -1597,6 +1597,90 @@ fn freeze_timed_preserves_car_controls_across_a_checkpoint() {
 }
 
 #[test]
+fn freeze_enter_holds_him_in_the_car_across_a_checkpoint_until_unfreeze_enter() {
+    // [103]'s trapped cars: `2033 FREEZE_ENTER` after he steals the car,
+    // `2301 UNFREEZE_ENTER` where he was told to take it. While frozen the
+    // Enter key does nothing; it is dropped, not queued.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n-1\n\
+         0 FREEZE_ENTER 0 0 0 0 0\n1 SURVIVE 0 0 0 100 0\n\
+         2 UNFREEZE_ENTER 0 0 0 0 7\n3 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || {
+        let mut w = world(&b, south(15, 15));
+        w.put_in_car(0, 15, 15, 128);
+        w.load_section(section);
+        assert!(w.start_mission());
+        w.drain_log();
+        w
+    };
+    let mut w = fresh();
+    run(&mut w, Buttons::NONE, 4);
+    assert!(w.enter_frozen);
+    w.step(press(Buttons::ENTER));
+    assert!(log_has(&mut w, "player: Enter refused"));
+    assert_eq!(w.doing, Doing::Driving, "he stays at the wheel");
+
+    let mut restored = fresh();
+    restored
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    assert!(restored.enter_frozen);
+    assert_eq!(restored.hash(), w.hash());
+    let mut w = restored;
+    run(&mut w, Buttons::NONE, 20);
+    w.step(press(Buttons::ENTER));
+    assert_eq!(w.doing, Doing::Driving);
+
+    let mut ticks = 0;
+    while w.enter_frozen {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 400, "UNFREEZE_ENTER never ran");
+    }
+    assert_eq!(w.score.score, 7);
+    w.step(press(Buttons::ENTER));
+    assert!(matches!(w.doing, Doing::Exiting(_)), "now he gets out");
+    let saved = w.checkpoint().unwrap();
+    let mut again = fresh();
+    again.restore_checkpoint(&saved).unwrap();
+    assert!(!again.enter_frozen);
+}
+
+#[test]
+fn freeze_enter_on_foot_keeps_him_out_of_the_car_beside_him() {
+    // AmiGTA1 drops the key whatever he is doing. No stock script freezes
+    // him on foot, but a frozen player is not to board a car either.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n-1\n0 FREEZE_ENTER 0 0 0 0 0\n\
+         1 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.park(0, -20, 0, 128);
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 4);
+    assert!(w.enter_frozen);
+    w.step(press(Buttons::ENTER));
+    run(&mut w, Buttons::NONE, 20);
+    assert_eq!(w.doing, Doing::OnFoot);
+}
+
+#[test]
+fn a_script_bomb_stays_the_scripts_across_a_checkpoint() {
+    let mut w = setbomb_world("11 SETBOMB 189 -1 -1 2 0\n");
+    run(&mut w, Buttons::NONE, 30);
+    assert!(w.bombs[0].script && w.bombs[0].kind == 2);
+    let saved = w.checkpoint().unwrap();
+    let mut restored = setbomb_world("11 SETBOMB 189 -1 -1 2 0\n");
+    restored.restore_checkpoint(&saved).unwrap();
+    assert_eq!(restored.bombs, w.bombs);
+    assert_eq!(restored.hash(), w.hash());
+}
+
+#[test]
 fn new_guernsey_crane_exports_cars_and_pays_once_for_two_taxis() {
     let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
         270 1 (0,0,0) GTA_DEMAND 0 22 -1 2\n\
@@ -3141,6 +3225,112 @@ fn spray_shop_and_bomb_shop_respray_and_rig_car_bomb() {
     assert!(log_has(&mut w, "car: bomb detonated"));
 }
 
+/// A parked mission car 189 at (12,15), and the player on foot at (8,12).
+fn setbomb_world(cmds: &str) -> World {
+    let text = format!(
+        "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         189 (12,15,4) FUTURECAR 0 256\n2 1 (8,12,4) PLAYER 1 256\n-1\n\
+         10 PARKED_ON 189 0 0 0 0\n{cmds}-1\n"
+    );
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(8, 12));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    w
+}
+
+#[test]
+fn setbomb_2_blows_the_parked_car_up_five_seconds_on_and_pays_nobody() {
+    // [202]'s booby-trapped cars: `2902 SETBOMB 295 -1 -1 2 0`, whose
+    // fuse is AmiGTA1's 0x7d ticks at 25 Hz. A script's bomb is not the
+    // player's doing, so the car's blast pays him nothing.
+    let mut w = setbomb_world("11 SETBOMB 189 -1 -1 2 0\n");
+    let mut ticks = 0;
+    while !log_has(&mut w, "car: bomb kind 2 fitted") {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 50, "SETBOMB never ran");
+    }
+    let serial = w.bombs[0].serial;
+    assert!(w.traffic.live().any(|c| c.serial == serial && c.mission));
+    assert!(w.bombs[0].script);
+    run(&mut w, Buttons::NONE, 240);
+    assert!(!log_has(&mut w, "car: bomb detonated"), "not yet");
+    let before = w.weapons.stats.blasts;
+    run(&mut w, Buttons::NONE, 20);
+    assert!(log_has(&mut w, "car: bomb detonated in fleet car"));
+    assert_eq!(w.bombs[0].kind, 0);
+    run(&mut w, Buttons::NONE, 200);
+    assert_eq!(w.weapons.stats.blasts - before, 5, "the bomb's five blasts");
+    assert_eq!(w.score.score, 0, "nobody is paid for it");
+}
+
+#[test]
+fn setbomb_0_disarms_the_ticking_bomb_and_pays_p5() {
+    // [1]'s `3570 SETBOMB 297 0 0 0 20000`: disarmed, and it pays.
+    let mut w = setbomb_world(
+        "11 SETBOMB 189 0 0 2 0\n12 SURVIVE 0 0 0 50 0\n\
+         13 SETBOMB 189 0 0 0 20000\n14 DONOWT 0 0 0 0 0\n",
+    );
+    run(&mut w, Buttons::NONE, 400);
+    assert!(log_has(&mut w, "car: bomb in"));
+    assert!(!log_has(&mut w, "car: bomb detonated"));
+    assert!(w.bombs.iter().all(|b| b.kind == 0));
+    assert_eq!(w.score.score, 20_000);
+}
+
+#[test]
+fn setbomb_arms_the_driven_car_from_no_damage_and_6_goes_off_as_he_slows() {
+    // [1]'s `1160 SETBOMB 230 0 0 6 0`: the speed bomb is armed at once,
+    // and goes off when the car he drives is slow. Arming zeroes the car's
+    // damage (AmiGTA1's `script_setbomb`), so a type 4 starts clean.
+    use ppc_sim::script_world::ScriptWorld;
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.put_in_car(0, 15, 15, 128);
+    let serial = 7;
+    w.driven.as_mut().unwrap().serial = serial;
+    w.damage_car(8);
+    w.car_setbomb(serial, 4);
+    assert_eq!(w.driven.as_ref().unwrap().veh.damage, 0);
+    assert_eq!((w.bombs[0].serial, w.bombs[0].kind), (serial, 4));
+    w.damage_car(8);
+    run(&mut w, Buttons::NONE, 4);
+    assert_eq!(w.bombs[0].kind, 4, "8 is not above 10");
+
+    // The same slot takes the new kind; standing still, a 6 goes off.
+    w.car_setbomb(serial, 6);
+    assert_eq!(w.driven.as_ref().unwrap().veh.damage, 0);
+    assert_eq!(w.bombs.iter().filter(|b| b.kind != 0).count(), 1);
+    run(&mut w, Buttons::NONE, 4);
+    assert_eq!(w.bombs[0].kind, 0);
+    assert!(log_has(&mut w, "car: bomb detonated in driven car"));
+}
+
+#[test]
+fn armedmess_and_disarmmess_put_the_bomb_texts_on_the_big_card() {
+    use ppc_sim::hud::{HudEvent, HudText};
+    let mut w = setbomb_world("11 ARMEDMESS 0 0 0 0 0\n12 DISARMMESS 0 0 0 0 0\n");
+    run(&mut w, Buttons::NONE, 20);
+    let bigs: Vec<HudText> = w
+        .drain_hud()
+        .into_iter()
+        .filter_map(|e| match e {
+            HudEvent::Big { text } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        bigs,
+        vec![HudText::key("bomb_on"), HudText::key("bomb_off")]
+    );
+}
+
 #[test]
 fn spray_shop_charges_for_plates_and_preserves_state_on_refusal() {
     use ppc_sim::world::SprayShop;
@@ -3245,6 +3435,7 @@ fn type_4_bomb_needs_damage_above_ten_and_goes_off_as_five_blasts() {
         serial,
         kind: 4,
         fuse: 0,
+        script: false,
     };
 
     // Ten is not enough (`GTA8.EXE` tests `car+0xf7 > 10`).

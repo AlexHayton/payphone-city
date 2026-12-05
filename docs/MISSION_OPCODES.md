@@ -197,6 +197,16 @@ them.
     owner's call; DOSBox-X left the probe's car whole), with the player in
     it if he drives it. Nobody is paid for the blast; a wreck takes no more
     harm. It pays p5 and takes p2.
+    `SETBOMB` fits a bomb of kind p4 to the named car, as the bomb shop
+    fits one: 1 armed by the player's fire, 2 a five-second fuse, 4 off
+    once its damage is above 10, 6 off when he slows down, 0 disarmed.
+    Arming zeroes the car's damage. A script's bomb pays nobody when it
+    blows up a fleet car. It pays p5 and takes p2. `ARMEDMESS` and
+    `DISARMMESS` show `bomb_on` and `bomb_off` on the big card, pay p5 and
+    take p2 (AmiGTA1).
+    `FREEZE_ENTER` turns the Enter key off, so the player cannot leave the
+    rigged car he has just stolen, until `UNFREEZE_ENTER`; both pay p5 and
+    take p2. `FREEZE_TIMED`'s countdown does not block Enter (DOSBox-X).
   - map: `CHANGE_BLOCK` sets a `BLOCK_INFO`'s block type word (and, from
     bits 16–23, its extra byte), and `CHANGE_TYPE` one of its face tiles,
     as measured in GTA8.EXE. The city is drawn again where it changed. Both
@@ -259,7 +269,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 92 of them, 19407 of the 20130 lines (96.4%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 97 of them, 19470 of the 20130 lines (96.7%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 31 of them, 4338 of the 4568 lines (94.9%).
 
@@ -328,7 +338,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  78 | `GET_DRIVER_INFO`          |    40 |   0 |   3 |     6 |    11 |    10 |    10 | yes     |
 |  75 | `PED_OUT_OF_CAR`           |    40 |   0 |   3 |     6 |    11 |    10 |    10 | yes     |
 |  49 | `RETURN_CONTROL`           |    37 |   0 |   5 |     6 |     8 |     9 |     9 |         |
-|  24 | `SETBOMB`                  |    35 |   7 |   6 |     1 |     1 |    10 |    10 |         |
+|  24 | `SETBOMB`                  |    35 |   7 |   6 |     1 |     1 |    10 |    10 | yes     |
 |  21 | `GOTO`                     |    33 |   0 |   0 |    13 |     6 |    12 |     2 | yes     |
 | 139 | `KF_BRIEF_GENERAL`         |    32 |   0 |   0 |     0 |     0 |    15 |    17 | yes     |
 | 140 | `KF_CANCEL_GENERAL`        |    32 |   0 |   0 |     0 |     0 |    15 |    17 | yes     |
@@ -355,7 +365,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 |         |
 | 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 |         |
 |  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 |         |
-|  94 | `UNFREEZE_ENTER`           |    14 |   5 |   4 |     0 |     5 |     0 |     0 |         |
+|  94 | `UNFREEZE_ENTER`           |    14 |   5 |   4 |     0 |     5 |     0 |     0 | yes     |
 |  76 | `BANK_ROBBERY`             |    13 |   3 |   3 |     1 |     5 |     1 |     0 | yes     |
 |  48 | `DO_MODEL`                 |    12 |   0 |   1 |     2 |     3 |     3 |     3 |         |
 |  87 | `EXPL_PED`                 |    12 |   0 |   0 |     6 |     3 |     1 |     2 |         |
@@ -368,7 +378,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 | 144 | `RED_ARROW`                |     8 |   2 |   2 |     1 |     1 |     1 |     1 |         |
 | 102 | `SCORE_CHECK`              |     8 |   1 |   1 |     2 |     2 |     1 |     1 | yes     |
 |  10 | `END`                      |     7 |   2 |   1 |     1 |     1 |     1 |     1 | yes     |
-|  93 | `FREEZE_ENTER`             |     7 |   2 |   1 |     0 |     4 |     0 |     0 |         |
+|  93 | `FREEZE_ENTER`             |     7 |   2 |   1 |     0 |     4 |     0 |     0 | yes     |
 |  92 | `FREEZE_TIMED`             |     7 |   1 |   0 |     0 |     3 |     2 |     1 | yes     |
 |  58 | `MODEL_HUNT`               |     7 |   0 |   0 |     0 |     0 |     4 |     3 |         |
 |  50 | `KILL_CAR`                 |     6 |   1 |   3 |     1 |     0 |     0 |     1 |         |
@@ -376,9 +386,9 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  60 | `STARTUP`                  |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  80 | `BANK_ALARM_ON`            |     5 |   2 |   1 |     1 |     0 |     1 |     0 | yes     |
 | 146 | `RED_ARROW_OFF`            |     5 |   2 |   1 |     0 |     0 |     2 |     0 |         |
-|  34 | `ARMEDMESS`                |     4 |   2 |   2 |     0 |     0 |     0 |     0 |         |
+|  34 | `ARMEDMESS`                |     4 |   2 |   2 |     0 |     0 |     0 |     0 | yes     |
 |  32 | `KILL_DROP`                |     4 |   2 |   2 |     0 |     0 |     0 |     0 |         |
-|  35 | `DISARMMESS`               |     3 |   2 |   1 |     0 |     0 |     0 |     0 |         |
+|  35 | `DISARMMESS`               |     3 |   2 |   1 |     0 |     0 |     0 |     0 | yes     |
 |  44 | `DO_GTA`                   |     3 |   2 |   1 |     0 |     0 |     0 |     0 | yes     |
 |  30 | `DROP_ON`                  |     3 |   1 |   2 |     0 |     0 |     0 |     0 |         |
 |  57 | `GOTO_DROPOFF`             |     3 |   1 |   2 |     0 |     0 |     0 |     0 |         |

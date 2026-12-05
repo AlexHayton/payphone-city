@@ -297,6 +297,19 @@ pub trait ScriptWorld {
     /// Car `car` taken away (0x1eb60), if it is still there.
     fn car_remove(&mut self, _car: u64) {}
 
+    /// `SETBOMB`: a bomb of kind `kind` in car `car` (1 armed by the
+    /// player's fire, 2 a five-second fuse, 4 off at damage above 10,
+    /// 6 off when the car slows down), or none for kind 0. Arming starts
+    /// the car's damage again from 0.
+    fn car_setbomb(&mut self, _car: u64, _kind: i32) {}
+
+    /// `ARMEDMESS` / `DISARMMESS`: the `bomb_on` or `bomb_off` text.
+    fn bomb_message(&mut self, _armed: bool) {}
+
+    /// `FREEZE_ENTER` / `UNFREEZE_ENTER`: the Enter key does nothing while
+    /// frozen, so he cannot leave the car he drives.
+    fn freeze_enter(&mut self, _frozen: bool) {}
+
     /// The car he is in, by his state (record +0xb9 0, +0xbd the car): at
     /// the wheel with the door shut. `STEAL`'s test (0xee930) comes to the
     /// same: the car's driver is his ped, in it, and his ped's sprite
@@ -867,6 +880,60 @@ impl ScriptWorld for World {
         {
             self.say(format!("car: {car} written off - it goes up"));
         }
+    }
+
+    /// AmiGTA1's `script_setbomb`: the car's own slot, else the first free
+    /// one of the four, else nothing; kind 0 empties it. The fuse is set
+    /// for every kind (0x7d at 25 Hz), though only kind 2 burns it. Arming
+    /// zeroes the car's damage (`car+0xf7`), wherever the car is: at his
+    /// wheel, being got into, or in the fleet.
+    fn car_setbomb(&mut self, car: u64, kind: i32) {
+        if car == 0 {
+            return;
+        }
+        let slot = self
+            .bombs
+            .iter()
+            .position(|b| b.kind != 0 && b.serial == car)
+            .or_else(|| self.bombs.iter().position(|b| b.kind == 0));
+        let Some(slot) = slot else {
+            self.say(format!("car: SETBOMB {car} - no bomb slot free"));
+            return;
+        };
+        if kind == 0 {
+            self.bombs[slot] = crate::world::CarBomb::default();
+            self.say(format!("car: bomb in {car} disarmed"));
+            return;
+        }
+        self.bombs[slot] = crate::world::CarBomb {
+            serial: car,
+            kind,
+            fuse: 250,
+            script: true,
+        };
+        if let Some(d) = self.driven.as_mut().filter(|d| d.serial == car) {
+            d.veh.damage = 0;
+        } else if let crate::world::Doing::Entering(e) = &mut self.doing
+            && e.serial == car
+        {
+            e.car.damage = 0;
+        } else if let Some(c) = self.traffic.car_mut(car) {
+            c.damage = 0;
+        }
+        self.say(format!("car: bomb kind {kind} fitted to {car}"));
+    }
+
+    fn freeze_enter(&mut self, frozen: bool) {
+        self.enter_frozen = frozen;
+        let what = if frozen { "frozen" } else { "free" };
+        self.say(format!("player: Enter {what}"));
+    }
+
+    /// AmiGTA1 shows the named text on the big card (`named_text`).
+    fn bomb_message(&mut self, armed: bool) {
+        let key = if armed { "bomb_on" } else { "bomb_off" };
+        self.hud_big(crate::hud::HudText::key(key));
+        self.say(format!("car: message {key}"));
     }
 
     fn car_unmark(&mut self, car: u64) {

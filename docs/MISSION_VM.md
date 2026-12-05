@@ -92,7 +92,8 @@ jumps (for example `[1] 779 WAIT_FOR_PED … 780`).
 - **Does not pay:** `MOBILE_BRIEF`, `BRIEF`, `STARTUP`, `KICKSTART`, `NEXT_KICK`,
   `POWERUP_ON`, `PED_ON`, `ANSWER`, `LOCATE`. In the brief commands, `p5` is the text
   key.
-- **From AmiGTA1:** `CANCEL_BRIEFING` and `DUMMYON` pay; `P_BRIEF`, `P_BRIEF_TIMED`,
+- **From AmiGTA1:** `CANCEL_BRIEFING`, `DUMMYON`, `SETBOMB`, `ARMEDMESS`,
+  `DISARMMESS`, `FREEZE_ENTER` and `UNFREEZE_ENTER` pay; `P_BRIEF`, `P_BRIEF_TIMED`,
   `MESSAGE_BRIEF` and `IS_PED_ARRESTED` do not.
 
 AmiGTA1 pays on 17 named commands only. GTA's scripts carry a non-zero `p5` on
@@ -126,6 +127,23 @@ missions.
   get-in test map the player walked the same distance as the zero-duration
   control and boarded the Bulldog with 37 frames still on the timer. In a
   separate run he was back on foot with 61 frames remaining after exiting.
+- **`FREEZE_ENTER`** and **`UNFREEZE_ENTER`** turn the Enter key off and on
+  again, then pay `p5` and take `p2` (AmiGTA1's `freeze_enter`, which drops
+  a press rather than queueing it). Unlike `FREEZE_TIMED`'s countdown, this
+  is what holds him in the car. Every stock use follows a `STEAL`, with him
+  at the wheel of a car the script has rigged to blow:
+  - [1]'s `3516 FREEZE_ENTER` comes before the speed bomb (`3540 SETBOMB
+    297 0 0 6 0`, "IT'S A TRAP! … rigged this bitch to blow if it drops
+    under 50") and `3580 UNFREEZE_ENTER` after it is disarmed;
+  - [103]'s four trapped cars (`2033`–`2167`, "That car will be your
+    coffin…"): each place he is sent to runs `UNFREEZE_ENTER` (`2301`,
+    `2321`, `2341`) so he can get out and steal the next car;
+  - every job's failure path unfreezes him too ([1]'s `5254` and `5264`,
+    [103]'s `2461`), so ppc-sim leaves the flag to the script. Only a new
+    mission (`World::start_mission`) clears it.
+  - **Here:** `World::enter_frozen` drops every Enter press: he cannot get
+    out of a car, onto or off a train, or into a car on foot (AmiGTA1;
+    no stock script freezes him on foot). A checkpoint keeps it (`FRE1`).
 - **`LOCATE`** waits for the player on foot to reach `p1`. It takes `p2`
   when both X and Y distances are strictly less than `p5` original pixels
   (64 per block). Zero selects 16 pixels. A negative radius cannot succeed.
@@ -388,6 +406,37 @@ missions.
     player caused pays). A burnt-out wreck takes no more harm, so a second
     `EXPLODE_CAR` on it does nothing. An unmade car, or a name that is no
     car, changes nothing; both pay and take `p2`.
+- **`SETBOMB`** fits a bomb of kind `p4` to the car `p1` names, or takes
+  its bomb away for kind 0, then pays `p5` and takes `p2` (AmiGTA1's
+  `GTA_CMD_SETBOMB` and `script_setbomb`). The bomb is the bomb shop's
+  (`World::bombs`, four slots), so it goes off as a bought one does. The
+  stock kinds:
+  - **1**, armed by the player's fire as a bought bomb is: [102]'s
+    `5581 SETBOMB 213 0 0 1 0`, on a parked car before he steals it.
+  - **2**, a five-second fuse (0x7d ticks at 25 Hz): [202]'s ten
+    booby-trapped parked cars, whose `CARTRIGGER` runs `2902 SETBOMB 295
+    -1 -1 2 0` as he gets in.
+  - **4**, off once the car's damage is above 10 (measured,
+    docs/M6B_PROBES.md, _Type-4 tanker bomb global_): [1]'s tanker,
+    `1020 SETBOMB 230 0 0 4 0`, and five more.
+  - **6**, the speed bomb, already armed: off once the car he drives is
+    slow. [1]'s `3540 SETBOMB 297 0 0 6 0` follows the brief that tells
+    him to keep his speed up; [1]'s `1160 SETBOMB 230 0 0 6 0` ends a job
+    that has run out of time.
+  - **0** disarms. [1]'s `3570 SETBOMB 297 0 0 0 20000` pays for it.
+  - **Arming** starts the car's damage again from 0 (AmiGTA1, from the
+    original's `car+0xf7`), wherever the car is: at his wheel, being got
+    into, or in the fleet. A car keeps one slot; a second `SETBOMB` on it
+    replaces the kind. With all four slots taken nothing is fitted.
+  - **Nobody is paid** when a script's bomb blows up a car in the fleet
+    (a guess, as `EXPLODE_CAR`: the player did not set it). A bought bomb
+    still pays him.
+  - An unmade car, or a name that is no car, changes nothing; it still
+    pays and takes `p2`.
+- **`ARMEDMESS`** and **`DISARMMESS`** show the `bomb_on` and `bomb_off`
+  texts on the big card, as AmiGTA1 does (its `named_text`; where the
+  original shows them is not measured), then pay `p5` and take `p2`. They
+  come with `SETBOMB` in [1] and [2].
 - **`CHANGE_BLOCK`** and **`CHANGE_TYPE`** edit the map at the
   `BLOCK_INFO` that `p1` names, `(x,y,z) a b`, then pay `p5` and take `p2`.
   The file's `z` counts down from the top, so the block is on layer
