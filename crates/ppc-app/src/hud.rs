@@ -405,6 +405,7 @@ impl HudState {
         renderer: &HudRenderer,
         batch: &mut HudBatch,
         vw: f32,
+        brief_bottom: f32,
         paused: bool,
     ) {
         batch.clear();
@@ -627,7 +628,7 @@ impl HudState {
             let icon = HudSprite::BriefIcon(self.brief_kind as u8);
             let [iw, ih] = renderer.sprite_size(icon).unwrap_or([48.0, 60.0]);
             let icon_x = 6.0;
-            let icon_y = vh - ih - 6.0;
+            let icon_y = brief_bottom - ih - 6.0;
             renderer.push_sprite(batch, icon, icon_x, icon_y);
 
             let text_x = icon_x + iw + 8.0;
@@ -638,7 +639,7 @@ impl HudState {
             let lh = renderer.font_height(HudFontKind::Sub).unwrap_or(22.0) + 2.0;
             let n = lines.len();
             for (i, line) in lines.iter().enumerate() {
-                let y = vh - 8.0 - (n - i) as f32 * lh;
+                let y = brief_bottom - 8.0 - (n - i) as f32 * lh;
                 renderer.push_text(batch, HudFontKind::Sub, text_x, y, line, true, None);
             }
         }

@@ -9,7 +9,7 @@
 //! Rust with [`ppc_add_file`], then calls [`ppc_files_done`]. The files never
 //! leave the user's browser.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 use ppc_assets::{
@@ -42,6 +42,7 @@ thread_local! {
     static PAUSE: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     static TOUCH: RefCell<Option<TouchSink>> = RefCell::new(None);
     static TOUCH_STICK: RefCell<Option<TouchStickSink>> = RefCell::new(None);
+    static BRIEF_INSET: Cell<f32> = const { Cell::new(0.0) };
 }
 
 pub fn set_canvas_id(id: &str) {
@@ -350,6 +351,16 @@ pub async fn ppc_unpack(
 /// The page owns the touch controls. Show them once a chapter starts.
 pub fn set_playing(playing: bool) {
     set_root_attr("data-playing", if playing { "true" } else { "false" });
+}
+
+/// The fraction of the canvas height reserved for portrait touch controls.
+#[wasm_bindgen]
+pub fn ppc_set_brief_inset(inset: f32) {
+    BRIEF_INSET.set(inset);
+}
+
+pub fn brief_inset() -> f32 {
+    BRIEF_INSET.get()
 }
 
 /// Tell the page whether Classic Controls is active (classic D-pad vs modern twin-stick).

@@ -110,10 +110,11 @@ if [ -f dist/index.html ]; then
     mv dist/index.html.tmp dist/index.html
 fi
 
-# The bundle is the page, scripts, wasm and the original Windy City archive;
-# anything else is a mistake. (Trunk may leave its lock file behind.)
+# The bundle is the page, scripts, wasm, favicon and original Windy City archive.
+# Trunk may leave its lock file behind.
 rm -f dist/.trunk-lock
-stray=$(find dist -type f ! -name '*.html' ! -name '*.js' ! -name '*.wasm' ! -name '*.css' ! -name 'windy_city.zip')
+stray=$(find dist -type f ! -name '*.html' ! -name '*.js' ! -name '*.wasm' ! -name '*.css' \
+    ! -name 'payphone-city-64.png' ! -name 'payphone-city-64-*.png' ! -name 'windy_city.zip')
 if [ -n "$stray" ]; then
     echo "build.sh: unexpected files in the bundle:" >&2
     echo "$stray" >&2

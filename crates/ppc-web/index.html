@@ -9,10 +9,11 @@
     <!-- The page may talk only to its own site: the player's game files
          cannot be sent anywhere else. -->
     <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'" />
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <title>Payphone City</title>
     <meta name="ppc-release-tag" content="__PPC_RELEASE_TAG__" />
     <meta name="ppc-release-repo" content="__PPC_RELEASE_REPO__" />
+    <link data-trunk rel="icon" href="../../assets/icon/payphone-city-64.png" />
     <link data-trunk rel="rust" data-wasm-opt="2" />
     <style>
       :root {
@@ -948,6 +949,21 @@
         touchPad.hidden = !touchScreen;
       }
       addEventListener("touchstart", () => { touchScreen = true; showTouch(); }, { once: true, passive: true });
+
+      // Send the reserved height as a fraction of the canvas so it matches the HUD at any pixel density.
+      wasmReady.then((w) => {
+        const canvas = $("ppc-canvas");
+        const observer = new ResizeObserver(() => {
+          const game = canvas.getBoundingClientRect();
+          const controls = touchPad.getBoundingClientRect();
+          const inset = game.height > game.width && controls.height > 0
+            ? Math.max(0, game.bottom - controls.top) / game.height
+            : 0;
+          w.ppc_set_brief_inset(inset);
+        });
+        observer.observe(canvas);
+        observer.observe(touchPad, { box: "border-box" });
+      });
 
       const pressed = new Map();
       function press(b, down) {

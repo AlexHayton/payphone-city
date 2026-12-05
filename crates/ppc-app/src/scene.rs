@@ -634,7 +634,17 @@ impl Scene {
         let viewport = ppc_render::camera::pillarbox(size.0, size.1);
         let aspect = viewport[2] as f32 / viewport[3].max(1) as f32;
         let vw = HUD_VIRTUAL_H * aspect;
-        hud.build(world, &self.hud_renderer, &mut self.hud_batch, vw, paused);
+        let brief_bottom = HUD_VIRTUAL_H;
+        #[cfg(target_arch = "wasm32")]
+        let brief_bottom = brief_bottom * (1.0 - crate::web::brief_inset());
+        hud.build(
+            world,
+            &self.hud_renderer,
+            &mut self.hud_batch,
+            vw,
+            brief_bottom,
+            paused,
+        );
         self.hud_renderer.draw(
             &gpu.device,
             &gpu.queue,
