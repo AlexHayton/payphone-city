@@ -25,8 +25,21 @@ determine what the original engine does, we compute its behaviour by running it
 in DOSBox and measuring from screenshots (alongside the MIT-licensed Carnage3D
 and AmiGTA1 projects and public documentation).
 
-Status: early. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the
-roadmap, decision log and progress log.
+## Feature Parity
+
+| Status | Feature | Scope |
+| --- | --- | --- |
+| ☑ Done | NYC mission opcodes | Every command used in both NYC chapters is implemented. |
+| ☑ Done | NYC opening jobs | Scripted playthroughs verify the car delivery and bank robbery from start to finish. |
+| ☐ Next | Base-game missions | Finish SANB and MIAMI commands and triggers. Verify every job across all six chapters, including payouts and timing. |
+| ☐ Planned | Front end and audio | Add chapter briefings, the high-score screen, remaining mission audio and intro movie playback on desktop and web. |
+| ☐ Planned | London 1969 and 1961 | Complete the missions, left-hand traffic and pack-specific asset support. |
+| ☐ Planned | Release polish | Finish settings and documentation. Check performance on Apple silicon and in Safari. |
+| ☐ Planned | Optional HD art | Port `hdtex` and add an original/HD toggle. Keep tiles seamless and preserve vehicle and pedestrian colour remaps. |
+
+The [parity ledger](docs/PARITY.md) tracks individual behaviours, and the
+[implementation plan](IMPLEMENTATION_PLAN.md) records milestones and how
+they are checked.
 
 ## Screenshots
 
@@ -107,14 +120,14 @@ cargo run --release -p ppc-tool -- archive game.rar --all # will this archive do
 You start on foot at the level's starting point. Traffic drives the streets
 and people walk the pavements. Any car can be taken: the ones parked around
 the city, or one out of the traffic, whose driver you drag out. Your car rams
-traffic and traffic shunts back, and runs people over. Weapons, police and
-missions arrive in later milestones.
+traffic and traffic shunts back, and runs people over. You can use weapons,
+draw police attention and take jobs from payphones.
 
 ### Choosing a city
 
 `--level` takes a section number from `GTADATA/MISSION.INI`. Each city has two
-sections, one per chapter. Both play on the same map, and for now they differ
-only in where you start. The map names its style, which is loaded from beside
+sections, one per chapter. Both use the same map, with their own starting
+points and mission scripts. The map names its style, which is loaded from beside
 it: `.G24` if present, otherwise `.GRY`.
 
 | City                            | `--level`          | Map         | Style         |
