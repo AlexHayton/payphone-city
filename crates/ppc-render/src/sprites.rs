@@ -154,6 +154,27 @@ pub fn sprite_palette(style: &Style, sprite: usize, colours: SpriteColours) -> u
 
 /// Sprite instance flag: render silhouette as a translucent ground shadow.
 pub const FLAG_SHADOW: u16 = 1;
+/// Sprite instance flag: skip directional lighting and shadows (emissive
+/// effects like fire, explosions, projectiles, and mission arrows).
+pub const FLAG_UNLIT: u16 = 2;
+/// Sprite instance flag: glossy vehicle body with curved normal, micro-normal
+/// clearcoat, and pseudo environment reflections.
+pub const FLAG_CAR: u16 = 4;
+
+/// Return a ground-shadow copy of `inst`, shifted by `offset` and placed at `z`.
+pub fn shadow_of(mut inst: SpriteInstance, offset: [f32; 2], z: f32) -> SpriteInstance {
+    inst.pos[0] += offset[0];
+    inst.pos[1] += offset[1];
+    inst.pos[2] = z;
+    inst.palette_flags[1] = FLAG_SHADOW;
+    inst
+}
+
+/// Mark `inst` as unlit (emissive / UI-like).
+pub fn unlit(mut inst: SpriteInstance) -> SpriteInstance {
+    inst.palette_flags[1] |= FLAG_UNLIT;
+    inst
+}
 
 /// One sprite to draw. 28 bytes.
 #[repr(C)]
@@ -330,7 +351,7 @@ pub fn push_car(
     out.push(SpriteInstance {
         pos: at,
         rect,
-        palette_flags: [palette, 0],
+        palette_flags: [palette, FLAG_CAR],
     });
     // Same place and height, added after: drawn on top of the car.
     for (k, &rect) in atlas.deltas[sprite].iter().enumerate().take(32) {
@@ -338,7 +359,7 @@ pub fn push_car(
             out.push(SpriteInstance {
                 pos: at,
                 rect,
-                palette_flags: [palette, 0],
+                palette_flags: [palette, FLAG_CAR],
             });
         }
     }
@@ -597,6 +618,7 @@ impl SpriteRenderer {
         target_format: wgpu::TextureFormat,
         atlas: &SpriteAtlas,
         palettes: &wgpu::TextureView,
+        atmosphere_layout: &wgpu::BindGroupLayout,
     ) -> Self {
         let size = wgpu::Extent3d {
             width: ATLAS_WIDTH as u32,
@@ -650,7 +672,7 @@ impl SpriteRenderer {
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -686,7 +708,7 @@ impl SpriteRenderer {
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("sprites"),
-            bind_group_layouts: &[Some(&layout)],
+            bind_group_layouts: &[Some(&layout), Some(atmosphere_layout)],
             immediate_size: 0,
         });
         let attributes = [
@@ -788,12 +810,13 @@ impl SpriteRenderer {
         self.count = sorted.len() as u32;
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, atmosphere: &wgpu::BindGroup) {
         if self.count == 0 {
             return;
         }
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_bind_group(1, atmosphere, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
         pass.draw(0..6, 0..self.count);
     }

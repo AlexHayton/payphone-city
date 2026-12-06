@@ -42,7 +42,7 @@
 //!   see-through. Its tile is a virtual one past the style's, which the
 //!   tile animation table points at the door's frame now.
 
-use ppc_formats::cmp::{Block, Cmp, Face, MAP_DIM, MAP_LAYERS};
+use ppc_formats::cmp::{Block, Cmp, Face, GroundType, MAP_DIM, MAP_LAYERS};
 
 /// Pixels per block, horizontally and vertically.
 pub const BLOCK_PX: u16 = 64;
@@ -57,6 +57,8 @@ pub mod flags {
     /// Part of a flat block: drawn a hair towards the camera so it wins
     /// against the cube face it shares a plane with.
     pub const FLAT: u8 = 1 << 1;
+    /// Paved street surface (road or pavement, flat, non-grass) eligible for puddles.
+    pub const PUDDLE: u8 = 1 << 2;
     /// The face, `Face as u8`, in bits 4..7 (for the inspector and debug views).
     pub const FACE_SHIFT: u8 = 4;
 }
@@ -187,6 +189,7 @@ const SW: usize = 3;
 
 struct Builder<'a> {
     banks: TileBanks,
+    map: Option<&'a Cmp>,
     mesh: &'a mut CityMesh,
 }
 
@@ -195,12 +198,55 @@ struct Builder<'a> {
 type Quad = [(u16, u16, u16, u8, u8); 4];
 
 impl Builder<'_> {
+    fn is_occluder(&self, bx: isize, by: isize, bz: usize) -> bool {
+        let Some(map) = self.map else {
+            return false;
+        };
+        if bx < 0 || by < 0 || bz >= MAP_LAYERS {
+            return false;
+        }
+        let (x, y) = (bx as usize, by as usize);
+        if x >= MAP_DIM || y >= MAP_DIM {
+            return false;
+        }
+        map.block(x, y, bz).is_some_and(|b| !b.is_flat())
+    }
+
+    /// Baked corner occlusion (0..=63) for a lid corner at grid intersection
+    /// `(gx, gy)` on top of layer `bz`.
+    fn lid_corner_ao(&self, gx: isize, gy: isize, bz: usize) -> u8 {
+        if bz + 1 >= MAP_LAYERS {
+            return 0;
+        }
+        let mut count = 0u8;
+        for dy in -1..=0 {
+            for dx in -1..=0 {
+                if self.is_occluder(gx + dx, gy + dy, bz + 1) {
+                    count += 1;
+                }
+            }
+        }
+        match count {
+            0 => 0,
+            1 => 16,
+            2 => 28,
+            3 => 38,
+            _ => 46,
+        }
+    }
+
     fn push(&mut self, quad: Quad, tile: usize, remap: u8, flags: u8) {
+        self.push_ao(quad, tile, remap, flags, [0; 4]);
+    }
+
+    fn push_ao(&mut self, quad: Quad, tile: usize, remap: u8, flags: u8, ao: [u8; 4]) {
         let base = self.mesh.vertices.len() as u32;
-        for (x, y, z, u, v) in quad {
+        let r = remap & 3;
+        for (idx, (x, y, z, u, v)) in quad.into_iter().enumerate() {
+            let packed = r | (ao[idx].min(63) << 2);
             self.mesh.vertices.push(CityVertex {
                 pos: [x, y, z, tile as u16],
-                attr: [u, v, remap, flags],
+                attr: [u, v, packed, flags],
             });
         }
         self.mesh
@@ -291,7 +337,23 @@ impl Builder<'_> {
 
         let (lr, tb) = (b.flip_left_right(), b.flip_top_bottom());
         let emit_side = |this: &mut Self, face: Face, quad: Option<Quad>, tile: usize| match quad {
-            Some(q) => this.push(q, tile, 0, fl(face)),
+            Some(q) => {
+                let bottom_ao = if !flat {
+                    let (dx, dy): (isize, isize) = match face {
+                        Face::West => (-1, 0),
+                        Face::East => (1, 0),
+                        Face::North => (0, -1),
+                        Face::South => (0, 1),
+                        Face::Lid => (0, 0),
+                    };
+                    let grounded =
+                        bz == 0 || this.is_occluder(bx as isize + dx, by as isize + dy, bz - 1);
+                    if grounded { 18 } else { 0 }
+                } else {
+                    0
+                };
+                this.push_ao(q, tile, 0, fl(face), [0, 0, bottom_ao, bottom_ao]);
+            }
             None => this.mesh.stats.degenerate += 1,
         };
 
@@ -350,8 +412,27 @@ impl Builder<'_> {
                 let mut f = (Face::Lid as u8) << flags::FACE_SHIFT;
                 if flat {
                     f |= flags::TRANSPARENT | flags::FLAT;
+                } else if b.slope() == 0
+                    && !matches!(b.ground_type(), GroundType::Field | GroundType::Water)
+                    && let Some(map) = self.map
+                    && bz + 1 < MAP_LAYERS
+                    && let Some(above) = map.block(bx, by, bz + 1)
+                    && matches!(above.ground_type(), GroundType::Road | GroundType::Pavement)
+                {
+                    f |= flags::PUDDLE;
                 }
-                self.push(quad, self.banks.side + lid as usize, b.remap(), f);
+                let ao = if flat {
+                    [0; 4]
+                } else {
+                    let (gx, gy) = (bx as isize, by as isize);
+                    [
+                        self.lid_corner_ao(gx, gy, bz),
+                        self.lid_corner_ao(gx + 1, gy, bz),
+                        self.lid_corner_ao(gx + 1, gy + 1, bz),
+                        self.lid_corner_ao(gx, gy + 1, bz),
+                    ]
+                };
+                self.push_ao(quad, self.banks.side + lid as usize, b.remap(), f, ao);
                 self.mesh.stats.lids += 1;
             } else {
                 self.mesh.stats.bad_tiles += 1;
@@ -420,7 +501,11 @@ impl CityMesh {
     ) -> Chunk {
         let first_index = self.indices.len() as u32;
         let mut height = 0;
-        let mut b = Builder { banks, mesh: self };
+        let mut b = Builder {
+            banks,
+            map: Some(map),
+            mesh: self,
+        };
         for by in cy * CHUNK_BLOCKS..(cy + 1) * CHUNK_BLOCKS {
             for bx in cx * CHUNK_BLOCKS..(cx + 1) * CHUNK_BLOCKS {
                 let h = map.column_height(bx, by);
@@ -451,6 +536,7 @@ impl CityMesh {
         let mut mesh = CityMesh::default();
         Builder {
             banks,
+            map: None,
             mesh: &mut mesh,
         }
         .block(block, bx, by, bz);

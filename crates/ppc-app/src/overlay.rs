@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use ppc_render::atmosphere::{AtmosphereSettings, TimeOfDay, VisualMode, Weather};
 use ppc_render::city::DebugView;
 use ppc_render::hud::HudFilter;
 use winit::window::Window;
@@ -32,6 +33,8 @@ pub struct OverlayInfo<'a> {
     pub frames: u64,
     /// The last frame's time, milliseconds.
     pub frame_ms: f32,
+    /// Elapsed render time in seconds (for displaying the day/night clock).
+    pub render_seconds: f64,
     pub paused: bool,
     pub sim: Option<SimInfo>,
     /// The top-up is pressed and waiting for a tick (none run while paused).
@@ -91,6 +94,7 @@ pub struct Overlay {
     pub visible: bool,
     pub debug_view: DebugView,
     pub hud_filter: HudFilter,
+    pub atmosphere: AtmosphereSettings,
 }
 
 impl Overlay {
@@ -118,6 +122,10 @@ impl Overlay {
                 ..Default::default()
             },
         );
+        let mut atmosphere = AtmosphereSettings::enhanced();
+        if let Ok(d) = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH) {
+            atmosphere.weather_seed = d.as_nanos() as u64 ^ (d.as_secs().rotate_left(29));
+        }
         Overlay {
             ctx,
             state,
@@ -125,6 +133,7 @@ impl Overlay {
             visible: false,
             debug_view: DebugView::Normal,
             hud_filter: HudFilter::SmoothHd,
+            atmosphere,
         }
     }
 
@@ -168,6 +177,7 @@ impl Overlay {
         }
         let mut debug_view = self.debug_view;
         let mut hud_filter = self.hud_filter;
+        let mut atmosphere = self.atmosphere;
         let show_debug = self.visible;
         let show_ui_cursor = launcher_open || menu.is_some() || pause_open || show_debug;
         let mut output = self.ctx.run_ui(input, |ui| {
@@ -213,7 +223,14 @@ impl Overlay {
                         .default_pos([12.0, 12.0])
                         .resizable(false)
                         .show(&ctx, |ui| {
-                            panel(ui, info, &mut debug_view, &mut hud_filter, &mut actions)
+                            panel(
+                                ui,
+                                info,
+                                &mut debug_view,
+                                &mut hud_filter,
+                                &mut atmosphere,
+                                &mut actions,
+                            )
                         });
                 }
             }
@@ -234,6 +251,7 @@ impl Overlay {
         });
         self.debug_view = debug_view;
         self.hud_filter = hud_filter;
+        self.atmosphere = atmosphere;
         // Keep the OS cursor hidden over our window; we render our own cursor / aim reticle.
         output.platform_output.cursor_icon = egui::CursorIcon::None;
         self.state
@@ -416,6 +434,7 @@ fn panel(
     info: &OverlayInfo<'_>,
     debug_view: &mut DebugView,
     hud_filter: &mut HudFilter,
+    atmosphere: &mut AtmosphereSettings,
     actions: &mut OverlayActions,
 ) {
     // The counter line: frames drawn, the simulation's tick, the rate.
@@ -473,6 +492,94 @@ fn panel(
                     m.faces, m.flat_blocks, m.sloped_blocks
                 ));
             }
+        });
+
+    egui::CollapsingHeader::new("atmosphere")
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("mode");
+                for m in [VisualMode::Classic, VisualMode::Enhanced] {
+                    ui.selectable_value(&mut atmosphere.mode, m, m.name());
+                }
+            });
+            ui.add_enabled_ui(atmosphere.is_enhanced(), |ui| {
+                let (hh, mm, stage) = atmosphere.clock(info.render_seconds);
+                let (wx_cur, wx_next) = atmosphere.weather_state(info.render_seconds);
+                let wx_label = match wx_next {
+                    Some(next) => format!("{} -> {}", wx_cur.name(), next.name()),
+                    None => wx_cur.name().to_owned(),
+                };
+                ui.monospace(format!("clock: {hh:02}:{mm:02} ({stage})  |  {wx_label}"));
+                ui.horizontal(|ui| {
+                    ui.label("time");
+                    for tod in TimeOfDay::ALL {
+                        let selected =
+                            atmosphere.time_override.is_none() && atmosphere.time_of_day == tod;
+                        if ui.selectable_label(selected, tod.name()).clicked() {
+                            atmosphere.time_of_day = tod;
+                            atmosphere.time_override = None;
+                        }
+                    }
+                });
+                let mut hours = atmosphere.clock_hours(info.render_seconds);
+                if ui
+                    .add(
+                        egui::Slider::new(&mut hours, 0.0..=24.0)
+                            .text("time of day")
+                            .custom_formatter(|v, _| {
+                                let mins = (v.rem_euclid(24.0) * 60.0).floor() as u32 % (24 * 60);
+                                format!("{:02}:{:02}", mins / 60, mins % 60)
+                            }),
+                    )
+                    .changed()
+                {
+                    atmosphere.time_override = Some(hours);
+                }
+                ui.horizontal(|ui| {
+                    ui.label("weather");
+                    for w in Weather::ALL {
+                        let selected =
+                            atmosphere.weather_override.is_none() && atmosphere.weather == w;
+                        if ui.selectable_label(selected, w.name()).clicked() {
+                            atmosphere.weather = w;
+                            atmosphere.weather_override = None;
+                        }
+                    }
+                });
+                let mut wx_pos = atmosphere.weather_slider_value(info.render_seconds);
+                if ui
+                    .add(
+                        egui::Slider::new(&mut wx_pos, 0.0..=3.0)
+                            .text("weather blend")
+                            .custom_formatter(|v, _| {
+                                const NAMES: [&str; 4] = ["Clear", "Misty", "Rain", "Storm"];
+                                let v = v.clamp(0.0, 3.0);
+                                let i = (v.floor() as usize).min(2);
+                                let f = v - i as f64;
+                                if f < 0.05 {
+                                    NAMES[i].to_owned()
+                                } else if f > 0.95 {
+                                    NAMES[i + 1].to_owned()
+                                } else {
+                                    format!("{} -> {}", NAMES[i], NAMES[i + 1])
+                                }
+                            }),
+                    )
+                    .changed()
+                {
+                    atmosphere.weather_override = Some(wx_pos);
+                }
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut atmosphere.shadows, "shadows");
+                    ui.checkbox(&mut atmosphere.canyon_ao, "canyon AO");
+                });
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut atmosphere.dynamic_lights, "lights");
+                    ui.checkbox(&mut atmosphere.micro_normals, "micro normals");
+                    ui.checkbox(&mut atmosphere.bloom, "bloom");
+                });
+            });
         });
 
     egui::CollapsingHeader::new("camera")

@@ -138,6 +138,7 @@ impl Scene {
             OFFSCREEN_FORMAT,
             &atlas,
             city.palette_view(),
+            city.atmosphere_layout(),
         );
         let mut batch = SpriteBatch::default();
         let skipped =
@@ -291,7 +292,8 @@ impl Scene {
             );
             self.city.draw(&mut pass);
             if self.show_sprites {
-                self.sprites.draw(&mut pass);
+                self.sprites
+                    .draw(&mut pass, self.city.atmosphere_bind_group());
             }
         }
         self.gpu.queue.submit([encoder.finish()]);

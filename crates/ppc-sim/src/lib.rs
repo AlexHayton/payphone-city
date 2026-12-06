@@ -24,7 +24,9 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod audio;
+pub mod barrels;
 pub mod barricades;
+pub mod bins;
 pub mod cars;
 pub mod clock;
 pub mod cones;

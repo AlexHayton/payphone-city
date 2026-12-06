@@ -4921,6 +4921,177 @@ fn vehicles_crash_through_barricades() {
 }
 
 #[test]
+fn vehicles_knock_over_barrels() {
+    use ppc_formats::cmp::StartupObject;
+    use ppc_sim::barrels::OBJ_BARREL;
+
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let barrel_x = ((15 * 32 + 16) * 2) as i16;
+    let barrel_y = ((13 * 32 + 16) * 2) as i16;
+    b.object(StartupObject {
+        x: barrel_x,
+        y: barrel_y,
+        z: 255,
+        kind: OBJ_BARREL,
+        remap: 0,
+        rotation: 0,
+        pitch: 0,
+        roll: 0,
+    });
+    let tbarrel_x = ((18 * 32 + 16) * 2) as i16;
+    let tbarrel_y = ((12 * 32 + 16) * 2) as i16;
+    b.object(StartupObject {
+        x: tbarrel_x,
+        y: tbarrel_y,
+        z: 255,
+        kind: OBJ_BARREL,
+        remap: 0,
+        rotation: 0,
+        pitch: 0,
+        roll: 0,
+    });
+
+    let mut w = world(&b, south(15, 10));
+    assert_eq!(w.barrels.b.len(), 2);
+    assert!(!w.barrels.b[0].knocked);
+    assert!(!w.barrels.b[1].knocked);
+
+    // Player drives south through barrel 0.
+    w.put_in_car(0, 15, 10, 128);
+    run(&mut w, Buttons::UP, 45);
+    assert!(
+        w.barrels.b[0].knocked,
+        "player vehicle should knock over barrel 0"
+    );
+    assert!(!w.barrels.b[1].knocked, "barrel 1 should still be upright");
+
+    run(&mut w, Buttons::NONE, 40);
+    assert_eq!(w.barrels.b[0].frame(), 2);
+    let saved = w.checkpoint().expect("checkpoint");
+    let hash_before = w.hash();
+    w.restore_checkpoint(&saved).expect("restore");
+    assert_eq!(w.hash(), hash_before);
+    assert!(w.barrels.b[0].knocked);
+
+    // Stationary parked car right on barrel 1 must not knock it over.
+    w.traffic.clear();
+    w.park(0, 0, 0, 128);
+    w.traffic.cars[0].x = i64::from(tbarrel_x) << 15;
+    w.traffic.cars[0].y = i64::from(tbarrel_y) << 15;
+    run(&mut w, Buttons::NONE, 10);
+    assert!(
+        !w.barrels.b[1].knocked,
+        "stationary car must not knock barrel 1"
+    );
+
+    // Knock that traffic car so it slides south through barrel 1.
+    let tc = &mut w.traffic.cars[0];
+    tc.y = (i64::from(tbarrel_y) << 15) - (32 << 16);
+    tc.knock = 20;
+    tc.kvy = 3 << 16;
+    run(&mut w, Buttons::NONE, 20);
+    assert!(
+        w.barrels.b[1].knocked,
+        "moving traffic vehicle should knock over barrel 1"
+    );
+    assert_eq!(w.barrels.stat_knocked, 2);
+}
+
+#[test]
+fn vehicles_knock_over_trash_cans() {
+    use ppc_formats::cmp::StartupObject;
+    use ppc_sim::bins::{OBJ_BIN, OBJ_BIN_LID};
+
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let bin_x = ((15 * 32 + 16) * 2) as i16;
+    let bin_y = ((13 * 32 + 16) * 2) as i16;
+    // Place a trash can with its lid sitting on top, as in NYC.CMP.
+    for kind in [OBJ_BIN, OBJ_BIN_LID] {
+        b.object(StartupObject {
+            x: bin_x,
+            y: bin_y,
+            z: 255,
+            kind,
+            remap: 0,
+            rotation: 0,
+            pitch: 0,
+            roll: 0,
+        });
+    }
+    let tbin_x = ((18 * 32 + 16) * 2) as i16;
+    let tbin_y = ((12 * 32 + 16) * 2) as i16;
+    b.object(StartupObject {
+        x: tbin_x,
+        y: tbin_y,
+        z: 255,
+        kind: OBJ_BIN,
+        remap: 0,
+        rotation: 0,
+        pitch: 0,
+        roll: 0,
+    });
+
+    let mut w = world(&b, south(15, 10));
+    assert_eq!(w.bins.b.len(), 3);
+    assert!(!w.bins.b[0].knocked);
+    assert!(!w.bins.b[1].knocked);
+    assert!(!w.bins.b[2].knocked);
+
+    // Player drives south through the trash can and lid pair.
+    w.put_in_car(0, 15, 10, 128);
+    run(&mut w, Buttons::UP, 45);
+    assert!(
+        w.bins.b[0].knocked,
+        "player vehicle should knock over trash can 0"
+    );
+    assert!(
+        w.bins.b[1].knocked,
+        "player vehicle should knock off trash can lid 1"
+    );
+    assert!(!w.bins.b[2].knocked, "trash can 2 should still be upright");
+
+    run(&mut w, Buttons::NONE, 40);
+    assert_eq!(w.bins.b[0].frame(), 1);
+    assert_eq!(w.bins.b[1].frame(), 3);
+    assert_ne!(
+        (w.bins.b[0].x, w.bins.b[0].y),
+        (w.bins.b[1].x, w.bins.b[1].y),
+        "lid should settle away from the trash can body"
+    );
+    let saved = w.checkpoint().expect("checkpoint");
+    let hash_before = w.hash();
+    w.restore_checkpoint(&saved).expect("restore");
+    assert_eq!(w.hash(), hash_before);
+    assert!(w.bins.b[0].knocked);
+    assert!(w.bins.b[1].knocked);
+
+    // Stationary parked car right on trash can 2 must not knock it over.
+    w.traffic.clear();
+    w.park(0, 0, 0, 128);
+    w.traffic.cars[0].x = i64::from(tbin_x) << 15;
+    w.traffic.cars[0].y = i64::from(tbin_y) << 15;
+    run(&mut w, Buttons::NONE, 10);
+    assert!(
+        !w.bins.b[2].knocked,
+        "stationary car must not knock trash can 2"
+    );
+
+    // Knock that traffic car so it slides south through trash can 2.
+    let tc = &mut w.traffic.cars[0];
+    tc.y = (i64::from(tbin_y) << 15) - (32 << 16);
+    tc.knock = 20;
+    tc.kvy = 3 << 16;
+    run(&mut w, Buttons::NONE, 20);
+    assert!(
+        w.bins.b[2].knocked,
+        "moving traffic vehicle should knock over trash can 2"
+    );
+    assert_eq!(w.bins.stat_knocked, 3);
+}
+
+#[test]
 fn player_footsteps_emit_walk_and_run_sfx() {
     use ppc_sim::audio::{AudioEvent, snd};
     use ppc_sim::input::TwinStick;

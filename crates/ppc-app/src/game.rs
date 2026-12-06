@@ -198,6 +198,8 @@ pub struct TrafficCar {
     /// Ticks left before a burning write-off or wreck burns out; 0 when not alight.
     pub fuse: i32,
     pub wrecked: bool,
+    /// True when actively driven (false for parked, abandoned, or wrecked cars).
+    pub has_driver: bool,
     pub cop: u8,
     pub face: i32,
     pub layer: i32,
@@ -364,6 +366,7 @@ impl Game {
                     deltas: c.dmg_bits | lights,
                     fuse: if c.fuse > 0 { c.fuse } else { c.fire_ticks },
                     wrecked: c.wrecked,
+                    has_driver: (!c.abandoned || c.driver) && !c.wrecked,
                     cop: c.cop,
                     face: c.face,
                     layer: c.layer,

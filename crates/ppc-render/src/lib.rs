@@ -16,15 +16,19 @@
 //! - **Exact palette colours.** A non-sRGB surface format is preferred, so a
 //!   palette byte written by the shader reaches the screen unchanged.
 
+pub mod atmosphere;
 pub mod camera;
 pub mod city;
 pub mod city_mesh;
 mod gpu;
 pub mod hud;
+pub mod lights;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod offscreen;
+pub mod post;
 pub mod sprites;
 pub mod style_tables;
+pub mod weather;
 
 pub use gpu::{FrameOutcome, Gpu, GpuError, WindowSurface, clear};
 pub use {glam, wgpu};
