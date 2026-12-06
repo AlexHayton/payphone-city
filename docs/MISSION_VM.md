@@ -371,8 +371,7 @@ missions.
     takes `p2`.
   - Of the 55 stock uses, 32 name a car made by `PARKED_ON`, 21 one made by
     `CAR_ON`, whose driver already sits in it, and one a `PIXEL_CAR_ON` car
-    (not run yet). All have `p5` 0, and all
-    but two have `p2` 0.
+    in [203]. All have `p5` 0, and all but two have `p2` 0.
 - **`SENDTO`** sends the car `p1` names to the block of `p4`'s place, then
   pays `p5` and takes `p2`. DOSBox-X measured it (`docs/M6B_PROBES.md`,
   SENDTO).
@@ -750,6 +749,23 @@ missions.
   - A probe spawning model 18 at successive targets exhausted car creation.
     GTA8 exited with error 78.83. The simulator logs the allocation failure
     and takes `p3` without payment, following its `PARKED_ON` convention.
+- **`PIXEL_CAR_ON`** spawns an occupied mission car at the pixel coordinates
+  of target `p1`, using its declared model and turn. The driver sits in the
+  parked car. The command binds the car to the target label, pays `p5` and
+  takes `p2`. Section [103] places five coaches this way at labels 290–330.
+  Section [203] uses it once at 16003.
+  - In DOSBox-X, a model-18 target at (8240,8224,256), turned 256, gave
+    palette 0 with `p4 = 0` and palette 16 with `p4 = 3`. The success
+    branch paid a 1,000-point marker. One spawn paying 11 produced 1,011
+    points and handle 225. A second spawn on the same label paying 17
+    produced 1,028 points and rebound it to handle 226.
+  - On that repeat, the original used 225 (the previous handle) in the
+    new car’s model field. As for `PARKED_PIXELS_ON`, the simulator uses
+    the declared model on repeat. All six stock commands use distinct targets.
+  - A stress probe issuing successive spawns exited GTA8 with error 182.228
+    (invalid command at physical line 0). It did not establish the original’s
+    allocation-failure branch. The simulator follows its pixel-car convention:
+    preserve the previous binding, skip payment and take `p3`.
 - **`CAR_ON`** (see _Cars_): as `PARKED_ON`, with a driver sitting in the car
   (DOSBox-X, `docs/M6B_PROBES.md`, CAR_ON).
   - **The car stays where it was made** until `DUMMYON` drives it off: on a

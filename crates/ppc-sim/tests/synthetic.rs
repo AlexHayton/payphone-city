@@ -946,6 +946,54 @@ fn ped_back_walks_him_into_the_taxi_and_he_stays_across_checkpoints() {
 }
 
 #[test]
+fn pixel_car_on_places_the_five_occupied_cars_from_section_103() {
+    let text = "[103]\nT, 22, sanb.cmp, 0,\n1 1\n\
+        200 (5728,5766,320) TARGET 9 512\n205 (5920,5766,320) TARGET 9 512\n\
+        210 (6240,5766,320) TARGET 9 512\n215 (6048,5955,320) TARGET 9 0\n\
+        220 (5920,5955,320) TARGET 9 0\n-1\n\
+        290 PIXEL_CAR_ON 200 0 0 0 0\n300 PIXEL_CAR_ON 205 0 0 0 0\n\
+        310 PIXEL_CAR_ON 210 0 0 0 0\n320 PIXEL_CAR_ON 215 0 0 0 0\n\
+        330 PIXEL_CAR_ON 220 0 0 0 0\n340 LOCK_DOOR 215 350 0 0 25\n\
+        350 SURVIVE 0 360 0 50 0\n360 PIXEL_CAR_ON 220 -1 0 3 11\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 87..101, 88..96);
+    let mut w = world(&b, south(95, 94));
+    w.cars[0].model = 9;
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 30);
+    assert_eq!(w.score.score, 25, "reached the marker at label 340");
+    let cars: Vec<_> = w.traffic.standing().filter(|car| car.mission).collect();
+    assert_eq!(cars.len(), 5);
+    for (x, y, face, locked) in [
+        (5728_i64, 5766_i64, 128, false),
+        (5920, 5766, 128, false),
+        (6240, 5766, 128, false),
+        (6048, 5955, 0, true),
+        (5920, 5955, 0, false),
+    ] {
+        let car = cars
+            .iter()
+            .find(|c| (c.x, c.y) == (x << 15, y << 15))
+            .unwrap();
+        assert_eq!(w.cars[car.model].model, 9);
+        assert_eq!((car.face, car.locked), (face, locked));
+        assert!(car.driver);
+    }
+    run(&mut w, Buttons::NONE, 100);
+    assert_eq!(w.score.score, 36);
+    let mut replacement = w
+        .traffic
+        .standing()
+        .filter(|c| (c.x, c.y) == (5920 << 15, 5955 << 15));
+    let car = replacement.next().unwrap();
+    assert!(car.driver);
+    assert_eq!(car.remap, 2);
+    assert!(replacement.next().is_none());
+}
+
+#[test]
 fn parked_pixels_on_places_both_section_103_cars_and_reaches_19500() {
     let text = "[103]\nT, 22, sanb.cmp, 0,\n1 1\n\
         6140 (7232,15680,256) TARGET 35 256\n6150 (7616,15936,256) TARGET 35 512\n\

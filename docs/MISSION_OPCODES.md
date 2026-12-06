@@ -203,6 +203,7 @@ them.
   - cars: `PARKED_ON`, which makes a `FUTURECAR`'s car, the mission's.
     `PARKED_PIXELS_ON` makes an empty mission car at a target’s pixel
     coordinates with its declared model and heading and paint from p4.
+    `PIXEL_CAR_ON` places the same car with a driver seated inside.
     `CAR_ON` makes it with a driver sitting in it, who stays put until
     `DUMMYON` and whom `GET_DRIVER_INFO` finds at once (DOSBox-X).
     `PARK` accepts a delivery at a garage door or barrier, places the player
@@ -337,7 +338,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 116 of them, 19618 of the 20130 lines (97.4%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 117 of them, 19624 of the 20130 lines (97.4%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -450,7 +451,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  92 | `FREEZE_TIMED`             |     7 |   1 |   0 |     0 |     3 |     2 |     1 | yes     |
 |  58 | `MODEL_HUNT`               |     7 |   0 |   0 |     0 |     0 |     4 |     3 |         |
 |  50 | `KILL_CAR`                 |     6 |   1 |   3 |     1 |     0 |     0 |     1 | yes     |
-| 112 | `PIXEL_CAR_ON`             |     6 |   0 |   0 |     0 |     5 |     0 |     1 |         |
+| 112 | `PIXEL_CAR_ON`             |     6 |   0 |   0 |     0 |     5 |     0 |     1 | yes     |
 |  60 | `STARTUP`                  |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  80 | `BANK_ALARM_ON`            |     5 |   2 |   1 |     1 |     0 |     1 |     0 | yes     |
 | 146 | `RED_ARROW_OFF`            |     5 |   2 |   1 |     0 |     0 |     2 |     0 | yes     |

@@ -2322,19 +2322,20 @@ impl Vm {
                 self.log.push(format!("mission: brief {key} (phone)"));
                 self.success(slot)
             }
-            Op::ParkedPixelsOn => {
+            Op::PixelCarOn | Op::ParkedPixelsOn => {
                 let index = self.decl_index(p1);
                 let Some(d) = self.decls.get(index) else {
-                    return Step::Wait("PARKED_PIXELS_ON has no target");
+                    return Step::Wait("pixel car spawn has no target");
                 };
                 if d.kind != Some(DeclKind::Target) && !d.pixel_car {
-                    return Step::Wait("PARKED_PIXELS_ON needs a pixel target");
+                    return Step::Wait("pixel car spawn needs a pixel target");
                 }
                 let model = d.nums.first().copied().unwrap_or(0);
                 let turn = d.nums.get(1).copied().unwrap_or(0);
                 let Some(car) = w.car_on_pixels_with_paint(model, d.pos, turn, p4) else {
                     self.log.push(format!(
-                        "mission: PARKED_PIXELS_ON {p1} made no car of model {model}: the original stops here (78.83)"
+                        "mission: {} {p1} made no car of model {model}",
+                        op.name()
                     ));
                     return self.failure(slot);
                 };
@@ -2349,6 +2350,9 @@ impl Vm {
                     } else {
                         w.car_unmark(previous);
                     }
+                }
+                if op == Op::PixelCarOn {
+                    w.car_driver_in(car);
                 }
                 self.decls[index].pixel_car = true;
                 self.decls[index].kind = Some(DeclKind::Car);
@@ -5856,26 +5860,35 @@ mod tests {
     const CAR_189: &str = "189 (167,97,4) FUTURECAR 18 256\n-1\n";
 
     #[test]
-    fn parked_pixels_on_rebinds_on_success_and_preserves_the_binding_on_failure() {
-        let mut v = vm("20 (8240,8224,256) TARGET 18 256\n-1\n\
-            0 PARKED_PIXELS_ON 20 2 9 3 100\n2 PARKED_PIXELS_ON 20 8 9 0 200\n\
-            8 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n");
-        let mut w = Fake::default();
-        frames(&mut v, &mut w, 1);
-        assert_eq!(v.bound_car(0), Some(0));
-        let mut full = v.clone();
-        w.no_room = true;
-        frames(&mut full, &mut w, 1);
-        assert_eq!(on(&full), (9, "DONOWT"));
-        assert_eq!(full.bound_car(0), Some(0));
-        assert_eq!(full.cars, [7000]);
-        assert_eq!(w.paid, [100]);
-        w.no_room = false;
-        frames(&mut v, &mut w, 1);
-        assert_eq!(v.bound_car(0), Some(1));
-        assert_eq!(v.cars, [7000, 7001]);
-        assert_eq!(w.paid, [100, 200]);
-        assert_eq!(on(&v), (8, "DONOWT"));
+    fn pixel_car_spawning_rebinds_on_success_and_preserves_the_binding_on_failure() {
+        for (name, drivers) in [
+            ("PIXEL_CAR_ON", &[7000, 7001][..]),
+            ("PARKED_PIXELS_ON", &[]),
+        ] {
+            let mut v = vm(&format!(
+                "20 (8240,8224,256) TARGET 18 256\n-1\n\
+            0 {name} 20 2 9 3 100\n2 {name} 20 8 9 0 200\n\
+            8 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n"
+            ));
+            let mut w = Fake::default();
+            frames(&mut v, &mut w, 1);
+            assert_eq!(v.bound_car(0), Some(0));
+            let mut full = v.clone();
+            w.no_room = true;
+            frames(&mut full, &mut w, 1);
+            assert_eq!(on(&full), (9, "DONOWT"));
+            assert_eq!(full.bound_car(0), Some(0));
+            assert_eq!(full.cars, [7000]);
+            assert_eq!(w.paid, [100]);
+            assert!(w.drivers_in.iter().eq(drivers.iter().take(1)));
+            w.no_room = false;
+            frames(&mut v, &mut w, 1);
+            assert_eq!(v.bound_car(0), Some(1));
+            assert_eq!(v.cars, [7000, 7001]);
+            assert_eq!(w.paid, [100, 200]);
+            assert_eq!(on(&v), (8, "DONOWT"));
+            assert_eq!(w.drivers_in, drivers);
+        }
     }
 
     #[test]
