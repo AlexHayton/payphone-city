@@ -1,6 +1,6 @@
 # Payphone City
 
-A Rust reimplementation of the 1997 _Grand Theft Auto_ engine, natively on
+A Rust game engine compatible with _1997 Grand Theft Auto_ files, natively on
 desktop (macOS, Windows, Linux) and in the browser (WebGL2), with optional HD
 art.
 
