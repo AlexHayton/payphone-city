@@ -4,24 +4,56 @@
 use ppc_assets::level::Level;
 use ppc_formats::cmp::{Face, MAP_DIM, MAP_LAYERS};
 use ppc_formats::style::SpriteCategory;
+use ppc_render::atmosphere::{
+    AtmosphereFrame, AtmosphereSettings, LightOccluder, MAX_OCCLUDERS, MAX_SHADER_LIGHTS,
+    ShaderLight,
+};
 use ppc_render::camera::Camera;
 use ppc_render::city::{CityRenderer, DepthTarget};
 use ppc_render::city_mesh::{BLOCK_PX, CityMesh, DoorFace, TileBanks};
 use ppc_render::hud::{HUD_VIRTUAL_H, HudBatch, HudFilter, HudFonts, HudRenderer};
+use ppc_render::lights::{LightInstance, LightRenderer, build_heightmap};
+use ppc_render::post::{PostParams, PostProcessor};
 use ppc_render::sprites::{
     SpriteAtlas, SpriteBatch, SpriteInstance, SpriteRenderer, own_sprite, push_startup_objects,
+    shadow_of, unlit,
 };
 use ppc_render::style_tables::{StyleTables, TileAnimator};
+use ppc_render::weather::{SplashCar, WeatherRenderer};
 use ppc_render::{Gpu, wgpu};
 
 pub struct Scene {
     pub level: Level,
     pub city: CityRenderer,
+    pub atmosphere: AtmosphereSettings,
+    last_atmo: AtmosphereFrame,
     sprites: SpriteRenderer,
+    lights: LightRenderer,
+    weather_fx: WeatherRenderer,
+    post: PostProcessor,
+    /// Pre-scanned streetlight positions along pavement/road edges.
+    streetlights: Vec<[f32; 3]>,
+    /// Streetlights within camera range this frame (for fast dynamic ped/car shadow projection).
+    nearby_streetlights: Vec<[f32; 2]>,
+    /// Active car headlight beams `(origin_xy, fwd_dir)` this frame (for casting ped/car shadows).
+    active_headlights: Vec<([f32; 2], [f32; 2])>,
+    /// This frame's additive light splats.
+    light_splats: Vec<LightInstance>,
+    /// This frame's closest shader point lights (up to 24).
+    shader_lights: Vec<ShaderLight>,
+    /// Nearby peds, vehicles & street props casting shadows inside car headlight beams.
+    light_occluders: Vec<LightOccluder>,
+    /// Nearby moving cars on paved streets (for dynamic wet-road puddle splashes).
+    splash_cars: Vec<SplashCar>,
+    /// Pre-scanned static street props (bins, barrels, bollards, hydrants, etc.)
+    /// that cast shadows inside car headlights.
+    static_occluders: Vec<LightOccluder>,
     atlas: SpriteAtlas,
     /// The map's startup objects, drawn every frame. The simulation will
     /// own these once it spawns objects (M4 and on).
     statics: SpriteBatch,
+    /// Tree canopies (`kind 26..=28`) paired with their ground `z` for dynamic shadows.
+    canopy_statics: Vec<(SpriteInstance, f32)>,
     /// This frame's sprites: the statics plus what moves.
     batch: SpriteBatch,
     depth: DepthTarget,
@@ -83,18 +115,91 @@ impl Scene {
         );
         let city = CityRenderer::new(&gpu.device, &gpu.queue, format, &tables, animator, &mesh);
         let atlas = SpriteAtlas::new(&level.style);
-        let sprites =
-            SpriteRenderer::new(&gpu.device, &gpu.queue, format, &atlas, city.palette_view());
+        let sprites = SpriteRenderer::new(
+            &gpu.device,
+            &gpu.queue,
+            format,
+            &atlas,
+            city.palette_view(),
+            city.atmosphere_layout(),
+        );
+        let lights = LightRenderer::new(&gpu.device, format);
+        let heightmap = build_heightmap(world.map.cmp());
+        lights.update_heightmap(&gpu.queue, &heightmap);
+        city.update_heightmap(&gpu.queue, &heightmap);
+        let weather_fx = WeatherRenderer::new(&gpu.device, format);
+        let post = PostProcessor::new(&gpu.device, format, size);
+        let streetlights = scan_streetlights(&world.map);
+        log::info!(
+            "{}: {} kerb streetlights placed",
+            level.files.map,
+            streetlights.len()
+        );
         let mut statics = SpriteBatch::default();
         let skipped = push_startup_objects(&level.map, &level.style, &atlas, &mut statics, |o| {
-            // The simulation owns the parked vehicles, cones, and barricades and draws them itself.
+            // The simulation owns the parked vehicles, cones, barricades, barrels, and bins and draws them itself.
             ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_none()
                 && !ppc_sim::cones::is_cone(o)
                 && !ppc_sim::barricades::is_barricade(o)
+                && !ppc_sim::barrels::is_barrel(o)
+                && !ppc_sim::bins::is_bin(o)
         });
         if skipped > 0 {
             log::warn!("{skipped} startup objects have no sprite");
         }
+        let mut canopy_statics = Vec::new();
+        let mut static_occluders = Vec::new();
+        for o in &level.map.objects {
+            if o.remap >= 128
+                || ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_some()
+                || ppc_sim::cones::is_cone(o)
+                || ppc_sim::barricades::is_barricade(o)
+                || ppc_sim::barrels::is_barrel(o)
+                || ppc_sim::bins::is_bin(o)
+            {
+                continue;
+            }
+            let Some(info) = level.style.objects.get(o.kind as usize) else {
+                continue;
+            };
+            if matches!(o.kind, 26..=28)
+                && let Some(sprite) = level.style.object_sprite(info)
+                && let Some(&rect) = atlas.rects.get(sprite)
+            {
+                let ground_z = ppc_render::sprites::startup_height(o.z);
+                canopy_statics.push((
+                    SpriteInstance {
+                        pos: [
+                            f32::from(o.x),
+                            f32::from(o.y),
+                            ground_z,
+                            ppc_render::sprites::draw_angle(ppc_render::sprites::startup_heading(
+                                o.rotation,
+                            )),
+                        ],
+                        rect,
+                        palette_flags: [0, ppc_render::sprites::FLAG_SHADOW],
+                    },
+                    ground_z,
+                ));
+            } else if matches!(info.status, 0 | 2 | 8) && info.width > 0 && info.height > 0 {
+                // Solid/smashable/scenery street props: bins, barrels, hydrants, bollards, etc.
+                let radius = (info.width.min(info.height) as f32 * 0.42).clamp(4.5, 11.5);
+                static_occluders.push(LightOccluder {
+                    pos: [
+                        f32::from(o.x),
+                        f32::from(o.y),
+                        ppc_render::sprites::startup_height(o.z),
+                    ],
+                    radius,
+                });
+            }
+        }
+        let mut atmosphere = AtmosphereSettings::enhanced();
+        if let Ok(d) = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH) {
+            atmosphere.weather_seed = d.as_nanos() as u64 ^ (d.as_secs().rotate_left(29));
+        }
+        let last_atmo = AtmosphereFrame::evaluate(&atmosphere, 0.0);
         let hud_renderer = HudRenderer::new(
             &gpu.device,
             &gpu.queue,
@@ -111,9 +216,23 @@ impl Scene {
         Scene {
             level,
             city,
+            atmosphere,
+            last_atmo,
             sprites,
+            lights,
+            weather_fx,
+            post,
+            streetlights,
+            nearby_streetlights: Vec::new(),
+            active_headlights: Vec::new(),
+            light_splats: Vec::new(),
+            shader_lights: Vec::new(),
+            light_occluders: Vec::new(),
+            splash_cars: Vec::new(),
+            static_occluders,
             atlas,
             statics,
+            canopy_statics,
             batch: SpriteBatch::default(),
             depth: DepthTarget::new(&gpu.device, size),
             hud_fonts,
@@ -144,6 +263,7 @@ impl Scene {
         let sprite = style.sprite_index(SpriteCategory::Ped, usize::from(frame))?;
         own_sprite(style, &self.atlas, sprite, pos, angle)
     }
+
     /// The simulation's sprites this frame: the traffic lights, the crowd
     /// (first, so a car at the same height is drawn over a body), standing
     /// cars, the player's car (dents, door, fire) and the player.
@@ -153,7 +273,8 @@ impl Scene {
         let world = &game.world;
         let frame = game.frame();
         let style = &self.level.style;
-        let mut out = Vec::with_capacity(world.traffic.n + world.peds.p.len() + 64);
+        let shadows = self.atmosphere.shadows_active();
+        let mut out = Vec::with_capacity(world.traffic.n * 2 + world.peds.p.len() * 2 + 64);
         // The traffic lights first: on the pavement, under whoever passes.
         for (light, pos, angle) in game.lamps() {
             if let Some(sprite) = style.sprite_index(SpriteCategory::TrafficLight, light.sprite()) {
@@ -186,7 +307,16 @@ impl Scene {
                 PickupState::Gone => {}
                 PickupState::Crate => {
                     let pos = ground(p.x, p.y, p.layer, 0);
-                    out.extend(object_sprite(style, &self.atlas, OBJ_CRATE, 0, pos, 0.0));
+                    if let Some(inst) = object_sprite(style, &self.atlas, OBJ_CRATE, 0, pos, 0.0) {
+                        if shadows {
+                            out.push(shadow_of(
+                                inst,
+                                self.entity_shadow_offset(pos, 4.5),
+                                pos[2] - 0.5,
+                            ));
+                        }
+                        out.push(inst);
+                    }
                 }
                 PickupState::Open | PickupState::Loose => {
                     let pos = ground(p.x, p.y, p.layer, 0);
@@ -244,12 +374,9 @@ impl Scene {
             let [x, y, z] = him.pos.to_array();
             // The original's pixels are the renderer's.
             let pos = [x + dx as f32 / 65536.0, y + dy as f32 / 65536.0, z + 1.0];
-            out.extend(ppc_render::sprites::arrow_sprite(
-                style,
-                &self.atlas,
-                pos,
-                angle,
-            ));
+            out.extend(
+                ppc_render::sprites::arrow_sprite(style, &self.atlas, pos, angle).map(unlit),
+            );
         }
         // The red arrow (RED_ARROW), placed as the first one is and drawn
         // in player 2's colours.
@@ -260,13 +387,16 @@ impl Scene {
             let (dx, dy) = (ax.wrapping_sub(arrow.from.0), ay.wrapping_sub(arrow.from.1));
             let [x, y, z] = him.pos.to_array();
             let pos = [x + dx as f32 / 65536.0, y + dy as f32 / 65536.0, z + 1.0];
-            out.extend(ppc_render::sprites::arrow_sprite_in(
-                style,
-                &self.atlas,
-                pos,
-                angle,
-                ppc_sim::mission::vm::RED_ARROW_TABLE,
-            ));
+            out.extend(
+                ppc_render::sprites::arrow_sprite_in(
+                    style,
+                    &self.atlas,
+                    pos,
+                    angle,
+                    ppc_sim::mission::vm::RED_ARROW_TABLE,
+                )
+                .map(unlit),
+            );
         }
         for s in &world.pickups.smashes {
             if let Some(frame) = s.frame() {
@@ -288,43 +418,125 @@ impl Scene {
             } else {
                 sim_angle(cone.angle)
             };
-            out.extend(object_sprite(
+            if let Some(inst) = object_sprite(
                 style,
                 &self.atlas,
                 usize::from(ppc_sim::cones::OBJ_CONE),
                 cone.frame(),
                 pos,
                 angle,
-            ));
+            ) {
+                if shadows && !cone.knocked {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 3.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
         }
         for bar in &world.barricades.b {
             let pos = ground(bar.x, bar.y, bar.layer, 0);
-            out.extend(object_sprite(
+            if let Some(inst) = object_sprite(
                 style,
                 &self.atlas,
                 usize::from(bar.kind),
                 bar.frame(),
                 pos,
                 sim_angle(bar.angle),
-            ));
+            ) {
+                if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
+        }
+        for barrel in &world.barrels.b {
+            let pos = ground(barrel.x, barrel.y, barrel.layer, 0);
+            if let Some(inst) = object_sprite(
+                style,
+                &self.atlas,
+                usize::from(ppc_sim::barrels::OBJ_BARREL),
+                barrel.frame(),
+                pos,
+                sim_angle(barrel.angle),
+            ) {
+                if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
+        }
+        // Draw trash can bodies before lids so upright lids sit cleanly on top.
+        for pass_lids in [false, true] {
+            for bin in &world.bins.b {
+                if bin.is_lid() != pass_lids {
+                    continue;
+                }
+                let mut pos = ground(bin.x, bin.y, bin.layer, 0);
+                if pass_lids && !bin.knocked {
+                    pos[2] += 0.01;
+                }
+                let kind = usize::from(bin.kind);
+                let frame = if style.objects.get(kind).is_some_and(|o| o.status == 0) {
+                    bin.frame()
+                } else {
+                    0
+                };
+                if let Some(inst) =
+                    object_sprite(style, &self.atlas, kind, frame, pos, sim_angle(bin.angle))
+                {
+                    if shadows && !pass_lids && !bin.knocked {
+                        out.push(shadow_of(
+                            inst,
+                            self.entity_shadow_offset(pos, 4.0),
+                            pos[2] - 0.5,
+                        ));
+                    }
+                    out.push(inst);
+                }
+            }
         }
         for p in game.peds() {
             let pos = p.pose.pos.to_array();
-            out.extend(ped_sprite(
-                style,
-                &self.atlas,
-                p.frame,
-                p.table,
-                pos,
-                p.pose.draw_angle,
-            ));
+            if let Some(inst) =
+                ped_sprite(style, &self.atlas, p.frame, p.table, pos, p.pose.draw_angle)
+            {
+                if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
             if let Some(f) = p.burning {
                 out.extend(flames(style, &self.atlas, f, pos));
             }
         }
         let player_under = world.player_under_car();
         if player_under && let Some((pose, f)) = frame.player {
-            out.extend(self.ped_sprite(f, pose.pos.to_array(), pose.draw_angle));
+            let pos = pose.pos.to_array();
+            if let Some(inst) = self.ped_sprite(f, pos, pose.draw_angle) {
+                if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
         }
         for crane in world.mission.iter().flat_map(|vm| &vm.cranes) {
             let pos = from_sim(crane.position());
@@ -351,43 +563,64 @@ impl Scene {
         }
         for c in world.standing_cars() {
             let angle = sim_angle(c.face + 128);
+            let pos = from_sim(c.pos);
+            let start = out.len();
             push_car(
                 &mut out,
                 style,
                 &self.atlas,
                 c.model,
                 c.remap,
-                from_sim(c.pos),
+                pos,
                 angle,
                 c.deltas,
             );
+            if shadows && let Some(&body) = out.get(start) {
+                out.push(shadow_of(
+                    body,
+                    self.entity_shadow_offset(pos, 7.0),
+                    pos[2] - 0.5,
+                ));
+            }
         }
         for t in game.traffic() {
+            let pos = t.pose.pos.to_array();
             if t.wrecked
                 && let Some(ci) = style.cars.get(t.model)
                 && let Some(ws) = ppc_render::sprites::wreck_sprite(style, ci.vtype)
             {
-                out.extend(own_sprite(
-                    style,
-                    &self.atlas,
-                    ws,
-                    t.pose.pos.to_array(),
-                    t.pose.draw_angle,
-                ));
+                if let Some(inst) = own_sprite(style, &self.atlas, ws, pos, t.pose.draw_angle) {
+                    if shadows {
+                        out.push(shadow_of(
+                            inst,
+                            self.entity_shadow_offset(pos, 7.0),
+                            pos[2] - 0.5,
+                        ));
+                    }
+                    out.push(inst);
+                }
             } else {
+                let start = out.len();
                 push_car(
                     &mut out,
                     style,
                     &self.atlas,
                     t.model,
                     t.remap,
-                    t.pose.pos.to_array(),
+                    pos,
                     t.pose.draw_angle,
                     t.deltas,
                 );
+                if shadows && let Some(&body) = out.get(start) {
+                    out.push(shadow_of(
+                        body,
+                        self.entity_shadow_offset(pos, 7.0),
+                        pos[2] - 0.5,
+                    ));
+                }
                 if world.is_tank(t.model) {
                     let heading = t.pose.draw_angle - std::f32::consts::PI;
-                    out.extend(turret(style, &self.atlas, t.pose.pos.to_array(), heading));
+                    out.extend(turret(style, &self.atlas, pos, heading));
                 }
             }
             if t.cop == 4 {
@@ -417,6 +650,7 @@ impl Scene {
         if let (Some((pose, model, remap)), Some((deltas, fuse))) = (frame.car, world.driven_look())
         {
             let pos = pose.pos.to_array();
+            let start = out.len();
             push_car(
                 &mut out,
                 style,
@@ -427,6 +661,13 @@ impl Scene {
                 pose.draw_angle,
                 deltas,
             );
+            if shadows && let Some(&body) = out.get(start) {
+                out.push(shadow_of(
+                    body,
+                    self.entity_shadow_offset(pos, 7.0),
+                    pos[2] - 0.5,
+                ));
+            }
             if world.is_tank(model)
                 && let Some(d) = &world.driven
             {
@@ -477,7 +718,17 @@ impl Scene {
             );
         }
         if !player_under && let Some((pose, f)) = frame.player {
-            out.extend(self.ped_sprite(f, pose.pos.to_array(), pose.draw_angle));
+            let pos = pose.pos.to_array();
+            if let Some(inst) = self.ped_sprite(f, pos, pose.draw_angle) {
+                if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
         }
         // In the air, over everything: the shots, the fires and the
         // explosions. The art of a shot faces south; the rocket's and the
@@ -492,14 +743,9 @@ impl Scene {
                 Kind::Flame => (OBJ_FLAME, sh.frame - 1, sh.heading),
             };
             let frame = usize::try_from(frame).unwrap_or(0);
-            out.extend(object_sprite(
-                style,
-                &self.atlas,
-                object,
-                frame,
-                pos,
-                sim_angle(angle),
-            ));
+            out.extend(
+                object_sprite(style, &self.atlas, object, frame, pos, sim_angle(angle)).map(unlit),
+            );
         }
         for f in w.fires.iter().filter(|f| f.ticks > 0) {
             let pos = ground(f.x, f.y, f.layer, 0);
@@ -517,7 +763,7 @@ impl Scene {
                     continue;
                 };
                 let pos = ground(b.x + (dx << 16), b.y + (dy << 16), b.layer, 8);
-                out.extend(own_sprite(style, &self.atlas, sprite, pos, 0.0));
+                out.extend(own_sprite(style, &self.atlas, sprite, pos, 0.0).map(unlit));
             }
         }
         for j in world.service.water_jets(&world.traffic) {
@@ -572,6 +818,9 @@ impl Scene {
             self.mesh = CityMesh::build_with_doors(cmp, self.banks, &self.door_faces);
             self.city.set_mesh(&gpu.device, &gpu.queue, &self.mesh);
         }
+        let heightmap = build_heightmap(cmp);
+        self.lights.update_heightmap(&gpu.queue, &heightmap);
+        self.city.update_heightmap(&gpu.queue, &heightmap);
         self.map_revision = revision;
         true
     }
@@ -584,6 +833,441 @@ impl Scene {
                 &gpu.queue,
                 frames.map(|(k, d)| (k, usize::from(d.first) + usize::from(d.frame))),
             );
+        }
+    }
+
+    /// Compute a dynamic ground shadow offset for a car or ped at `pos`.
+    /// During the day this follows the sun; at Dusk/Night it blends smoothly
+    /// toward shadows cast directly away from approaching headlights or the
+    /// nearest curb streetlight.
+    fn entity_shadow_offset(&self, pos: [f32; 3], height: f32) -> [f32; 2] {
+        let sun_off = self.last_atmo.ground_shadow_offset(height);
+        let night = ((self.last_atmo.night_factor - 0.30) / 0.50).clamp(0.0, 1.0);
+        if night <= 0.01 || !self.atmosphere.lights_active() {
+            return sun_off;
+        }
+        // 1. Check approaching car headlights first (dramatic forward-stretched shadow).
+        for &(origin, fwd) in &self.active_headlights {
+            let dx = pos[0] - origin[0];
+            let dy = pos[1] - origin[1];
+            let d2 = dx * dx + dy * dy;
+            if d2 < 24.0 * 24.0 || d2 > 145.0 * 145.0 {
+                continue;
+            }
+            let d = d2.sqrt();
+            let dir = [dx / d, dy / d];
+            let align = dir[0] * fwd[0] + dir[1] * fwd[1];
+            if align > 0.68 {
+                let strength = ((1.0 - d / 145.0) * (align - 0.68) / 0.32).clamp(0.0, 1.0);
+                let len = (height * 1.65).min(13.0);
+                let light_off = [dir[0] * len, dir[1] * len];
+                let w = (night * strength * 1.4).clamp(0.0, 1.0);
+                return [
+                    sun_off[0] + (light_off[0] - sun_off[0]) * w,
+                    sun_off[1] + (light_off[1] - sun_off[1]) * w,
+                ];
+            }
+        }
+        // 2. Otherwise cast away from the nearest curb streetlight (swings 360° as you walk under it).
+        let mut best_d2 = 165.0_f32 * 165.0;
+        let mut best_lamp = None;
+        for &lamp in &self.nearby_streetlights {
+            let dx = pos[0] - lamp[0];
+            let dy = pos[1] - lamp[1];
+            let d2 = dx * dx + dy * dy;
+            if d2 < best_d2 {
+                best_d2 = d2;
+                best_lamp = Some([dx, dy]);
+            }
+        }
+        if let Some([dx, dy]) = best_lamp {
+            let d = best_d2.sqrt();
+            let proximity = (1.0 - d / 165.0).clamp(0.0, 1.0);
+            let w = (night * proximity * 1.35).clamp(0.0, 1.0);
+            let light_off = if d > 1.0 {
+                let len = (height * (d / 44.0).clamp(0.15, 1.85)).min(12.0);
+                [dx / d * len, dy / d * len]
+            } else {
+                [0.0, 0.0]
+            };
+            return [
+                sun_off[0] + (light_off[0] - sun_off[0]) * w,
+                sun_off[1] + (light_off[1] - sun_off[1]) * w,
+            ];
+        }
+        sun_off
+    }
+
+    /// Collect dynamic lights (car headlights/taillights, siren strobes,
+    /// streetlights, traffic light halos, fires, explosions, and shots) for
+    /// this frame.
+    pub fn sync_lights(&mut self, game: &crate::game::Game, camera: &Camera, seconds: f64) {
+        self.light_splats.clear();
+        self.shader_lights.clear();
+        self.light_occluders.clear();
+        self.nearby_streetlights.clear();
+        self.active_headlights.clear();
+        self.splash_cars.clear();
+        if !self.atmosphere.is_enhanced() {
+            return;
+        }
+        let atmo = AtmosphereFrame::evaluate(&self.atmosphere, seconds);
+        let cam_xy = [camera.eye.x, camera.eye.y];
+        let max_dist_sq = 980.0_f32 * 980.0;
+        let in_range = |x: f32, y: f32| {
+            let dx = x - cam_xy[0];
+            let dy = y - cam_xy[1];
+            dx * dx + dy * dy <= max_dist_sq
+        };
+        let world = &game.world;
+        let frame = game.frame();
+
+        // Collect nearby moving cars on paved streets for dynamic puddle splashes.
+        if atmo.wetness > 0.14 {
+            let is_paved = |pos: [f32; 3]| -> bool {
+                let bx = (pos[0] / 64.0).floor() as i32;
+                let by = (pos[1] / 64.0).floor() as i32;
+                let layer = ((pos[2] / 64.0).round() as i32).clamp(0, 7);
+                matches!(
+                    world.map.ground_type(bx, by, layer),
+                    ppc_sim::map::ground::ROAD | ppc_sim::map::ground::PAVEMENT
+                )
+            };
+            if let Some((pose, _, _)) = frame.car {
+                let pos = pose.pos.to_array();
+                let vel_xy = game.player_car_vel_xy();
+                if in_range(pos[0], pos[1]) && is_paved(pos) {
+                    let heading = pose.draw_angle - std::f32::consts::PI;
+                    self.splash_cars.push(SplashCar {
+                        pos,
+                        vel_xy,
+                        fwd: [heading.sin(), -heading.cos()],
+                        right: [heading.cos(), heading.sin()],
+                    });
+                }
+            }
+            for t in game.traffic() {
+                if !t.wrecked {
+                    let pos = t.pose.pos.to_array();
+                    if in_range(pos[0], pos[1]) && is_paved(pos) {
+                        let heading = t.pose.draw_angle - std::f32::consts::PI;
+                        self.splash_cars.push(SplashCar {
+                            pos,
+                            vel_xy: t.vel_xy,
+                            fwd: [heading.sin(), -heading.cos()],
+                            right: [heading.cos(), heading.sin()],
+                        });
+                    }
+                }
+            }
+        }
+
+        if !self.atmosphere.lights_active() {
+            return;
+        }
+        let lamp_gain = (atmo.night_factor + atmo.rain_intensity * 0.35).clamp(0.0, 1.0);
+
+        // Priority-scored candidate shader lights: (priority_score, ShaderLight).
+        let mut candidates: Vec<(f32, ShaderLight)> = Vec::with_capacity(64);
+        let mut add_shader = |light: ShaderLight, boost: f32| {
+            let dx = light.pos[0] - cam_xy[0];
+            let dy = light.pos[1] - cam_xy[1];
+            let dist = (dx * dx + dy * dy).sqrt();
+            // Lower score = higher priority.
+            candidates.push((dist - boost, light));
+        };
+
+        // Helper for a vehicle's twin headlights, taillights, and siren strobes.
+        let mut emit_car =
+            |pos: [f32; 3], draw_angle: f32, deltas: u32, headlights: bool, priority: f32| {
+                if !in_range(pos[0], pos[1]) {
+                    return;
+                }
+                let heading = draw_angle - std::f32::consts::PI;
+                let fwd = [heading.sin(), -heading.cos()];
+                let right = [heading.cos(), heading.sin()];
+
+                if headlights && lamp_gain > 0.12 {
+                    self.active_headlights
+                        .push(([pos[0] + fwd[0] * 17.0, pos[1] + fwd[1] * 17.0], fwd));
+                    // Crisp twin headlamp bulb glints + faint mist scatter (no milky glare).
+                    let beam_haze = (0.04 + atmo.fog_density * 0.14) * lamp_gain;
+                    for side in [-7.5_f32, 7.5] {
+                        let origin = [
+                            pos[0] + fwd[0] * 17.0 + right[0] * side,
+                            pos[1] + fwd[1] * 17.0 + right[1] * side,
+                            pos[2] + 3.0,
+                        ];
+                        self.light_splats.push(LightInstance::point(
+                            origin,
+                            15.0,
+                            [1.0, 0.96, 0.84],
+                            0.28 * lamp_gain,
+                        ));
+                        if beam_haze > 0.01 {
+                            self.light_splats.push(LightInstance::cone(
+                                origin,
+                                115.0,
+                                [1.0, 0.94, 0.78],
+                                beam_haze,
+                                fwd,
+                                0.76,
+                                0.16,
+                            ));
+                        }
+                    }
+                    // True spotlight illuminating the asphalt, lane markings, peds & walls.
+                    add_shader(
+                        ShaderLight::spot(
+                            [
+                                pos[0] + fwd[0] * 14.0,
+                                pos[1] + fwd[1] * 14.0,
+                                pos[2] + 16.0,
+                            ],
+                            195.0,
+                            [1.0, 0.94, 0.78],
+                            2.25 * lamp_gain,
+                            fwd,
+                            0.72,
+                            0.16,
+                        ),
+                        priority,
+                    );
+                }
+
+                // Emergency siren strobes (deltas 15 & 16 alternate red/blue).
+                const SIREN_A: u32 = 1 << 15;
+                const SIREN_B: u32 = 1 << 16;
+                if (deltas & (SIREN_A | SIREN_B)) != 0 {
+                    let red = (deltas & SIREN_A) != 0;
+                    let col = if red {
+                        [1.0, 0.08, 0.06]
+                    } else {
+                        [0.10, 0.36, 1.0]
+                    };
+                    let strobe_pos = [pos[0], pos[1], pos[2] + 14.0];
+                    self.light_splats
+                        .push(LightInstance::point(strobe_pos, 96.0, col, 0.52));
+                    add_shader(
+                        ShaderLight::point([pos[0], pos[1], pos[2] + 24.0], 175.0, col, 1.55),
+                        420.0,
+                    );
+                }
+            };
+
+        if let (Some((pose, _, _)), Some((deltas, _))) = (frame.car, world.driven_look()) {
+            emit_car(pose.pos.to_array(), pose.draw_angle, deltas, true, 500.0);
+        }
+        for t in game.traffic() {
+            if !t.wrecked {
+                emit_car(
+                    t.pose.pos.to_array(),
+                    t.pose.draw_angle,
+                    t.deltas,
+                    t.has_driver,
+                    220.0,
+                );
+            }
+        }
+        drop(emit_car);
+        for t in game.traffic() {
+            if t.fuse > 0 {
+                let pos = t.pose.pos.to_array();
+                if in_range(pos[0], pos[1]) {
+                    let flicker = 0.85 + 0.15 * ((seconds * 17.0 + pos[0] as f64).sin() as f32);
+                    let col = [1.0, 0.44, 0.10];
+                    self.light_splats.push(LightInstance::point(
+                        [pos[0], pos[1], pos[2] + 8.0],
+                        92.0,
+                        col,
+                        0.62 * flicker,
+                    ));
+                    add_shader(
+                        ShaderLight::point(
+                            [pos[0], pos[1], pos[2] + 22.0],
+                            155.0,
+                            col,
+                            1.25 * flicker,
+                        ),
+                        360.0,
+                    );
+                }
+            }
+        }
+
+        // Streetlights (warm overhead lamp bulbs + sodium-vapour pools along curbs).
+        if lamp_gain > 0.16 {
+            let pool_col = [1.0, 0.70, 0.30];
+            let bulb_col = [1.0, 0.92, 0.72];
+            for &pos in &self.streetlights {
+                if !in_range(pos[0], pos[1]) {
+                    continue;
+                }
+                self.nearby_streetlights.push([pos[0], pos[1]]);
+                // Warm sodium pool spilling over sidewalk and road lane.
+                self.light_splats.push(LightInstance::point(
+                    [pos[0], pos[1], pos[2] + 3.0],
+                    118.0,
+                    pool_col,
+                    0.22 * lamp_gain,
+                ));
+                // Subtle glowing overhead lamp fixture hot spot.
+                self.light_splats.push(LightInstance::point(
+                    [pos[0], pos[1], pos[2] + 26.0],
+                    14.0,
+                    bulb_col,
+                    0.36 * lamp_gain,
+                ));
+                add_shader(
+                    ShaderLight::point(
+                        [pos[0], pos[1], pos[2] + 48.0],
+                        150.0,
+                        pool_col,
+                        0.52 * lamp_gain,
+                    ),
+                    90.0,
+                );
+            }
+        }
+
+        // Traffic light glows.
+        for (light, pos, _) in game.lamps() {
+            if !in_range(pos[0], pos[1]) {
+                continue;
+            }
+            let col = match light {
+                ppc_sim::traffic::roads::Light::Red => [1.0, 0.12, 0.08],
+                ppc_sim::traffic::roads::Light::Amber => [1.0, 0.68, 0.08],
+                ppc_sim::traffic::roads::Light::Green => [0.12, 1.0, 0.30],
+            };
+            self.light_splats.push(LightInstance::point(
+                [pos[0], pos[1], pos[2] + 4.0],
+                42.0,
+                col,
+                0.20 + 0.38 * lamp_gain,
+            ));
+        }
+
+        // Weapon fires, explosions, and muzzle/tracer flashes.
+        let ground = |x: i64, y: i64, layer: i32, lift: i32| {
+            let z = world.map.ground_z(x as i32, y as i32, layer);
+            ppc_render::sprites::from_sim([x as i32, y as i32, z + (lift << 16)])
+        };
+        let w = &world.weapons;
+        for f in w.fires.iter().filter(|f| f.ticks > 0) {
+            let pos = ground(f.x, f.y, f.layer, 2);
+            if in_range(pos[0], pos[1]) {
+                let flicker = 0.84 + 0.16 * ((seconds * 21.0 + pos[1] as f64).sin() as f32);
+                let col = [1.0, 0.42, 0.08];
+                self.light_splats
+                    .push(LightInstance::point(pos, 86.0, col, 0.58 * flicker));
+                add_shader(
+                    ShaderLight::point([pos[0], pos[1], pos[2] + 18.0], 145.0, col, 1.20 * flicker),
+                    340.0,
+                );
+            }
+        }
+        for b in w.blasts.iter().filter(|b| b.frame > 0) {
+            let pos = ground(b.x, b.y, b.layer, 8);
+            if in_range(pos[0], pos[1]) {
+                let col = [1.0, 0.68, 0.24];
+                self.light_splats
+                    .push(LightInstance::point(pos, 220.0, col, 1.10));
+                add_shader(
+                    ShaderLight::point([pos[0], pos[1], pos[2] + 28.0], 280.0, col, 2.2),
+                    700.0,
+                );
+            }
+        }
+        for sh in w.shots.iter().filter(|s| s.alive) {
+            let pos = ground(sh.x, sh.y, sh.layer, 4);
+            if in_range(pos[0], pos[1]) {
+                let (radius, col, intensity) = match sh.kind {
+                    ppc_sim::weapons::Kind::Bullet => (12.0, [1.0, 0.82, 0.40], 0.08),
+                    ppc_sim::weapons::Kind::Rocket | ppc_sim::weapons::Kind::Shell => {
+                        (32.0, [1.0, 0.66, 0.22], 0.34)
+                    }
+                    ppc_sim::weapons::Kind::Flame => (44.0, [1.0, 0.48, 0.12], 0.42),
+                };
+                self.light_splats
+                    .push(LightInstance::point(pos, radius, col, intensity));
+            }
+        }
+
+        candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.shader_lights.extend(
+            candidates
+                .into_iter()
+                .take(MAX_SHADER_LIGHTS)
+                .map(|(_, l)| l),
+        );
+
+        // Gather nearby peds, vehicles & street props (crates, cones, barricades,
+        // payphones, bins, barrels, etc.) so car headlights cast real perspective
+        // shadows behind them across the asphalt.
+        if self.atmosphere.shadows_active() && lamp_gain > 0.12 {
+            let mut occs: Vec<(f32, LightOccluder)> = Vec::with_capacity(96);
+            let mut push_occ = |pos: [f32; 3], radius: f32| {
+                let dx = pos[0] - cam_xy[0];
+                let dy = pos[1] - cam_xy[1];
+                let d2 = dx * dx + dy * dy;
+                if d2 <= max_dist_sq {
+                    occs.push((d2, LightOccluder { pos, radius }));
+                }
+            };
+            if let Some((pose, _)) = frame.player {
+                push_occ(pose.pos.to_array(), 7.5);
+            }
+            if let Some((pose, _, _)) = frame.car {
+                push_occ(pose.pos.to_array(), 15.5);
+            }
+            for p in game.peds() {
+                push_occ(p.pose.pos.to_array(), 7.5);
+            }
+            for t in game.traffic() {
+                push_occ(t.pose.pos.to_array(), 15.5);
+            }
+            for c in world.standing_cars() {
+                push_occ(ppc_render::sprites::from_sim(c.pos), 15.5);
+            }
+            for p in &world.pickups.p {
+                if matches!(p.state, ppc_sim::pickups::PickupState::Crate) {
+                    push_occ(ground(p.x, p.y, p.layer, 0), 8.5);
+                }
+            }
+            for cone in &world.cones.c {
+                if !cone.knocked {
+                    push_occ(ground(cone.x, cone.y, cone.layer, 0), 5.0);
+                }
+            }
+            for bar in &world.barricades.b {
+                push_occ(ground(bar.x, bar.y, bar.layer, 0), 10.0);
+            }
+            for barrel in &world.barrels.b {
+                push_occ(ground(barrel.x, barrel.y, barrel.layer, 0), 7.5);
+            }
+            for bin in &world.bins.b {
+                if !bin.is_lid() && !bin.knocked {
+                    push_occ(ground(bin.x, bin.y, bin.layer, 0), 7.0);
+                }
+            }
+            if let Some(vm) = &world.mission {
+                for p in &vm.phones {
+                    let [bx, by, bz] = p.block;
+                    let (x, y) = (
+                        ppc_sim::ppc_fixed::fx::block_centre(bx),
+                        ppc_sim::ppc_fixed::fx::block_centre(by),
+                    );
+                    let layer = world.map.stand_layer(bx, by).unwrap_or(bz);
+                    push_occ(ground(i64::from(x), i64::from(y), layer, 0), 7.0);
+                }
+            }
+            for &o in &self.static_occluders {
+                push_occ(o.pos, o.radius);
+            }
+            occs.sort_by(|a, b| a.0.total_cmp(&b.0));
+            self.light_occluders
+                .extend(occs.into_iter().take(MAX_OCCLUDERS).map(|(_, o)| o));
         }
     }
 
@@ -605,18 +1289,109 @@ impl Scene {
         let [x, y, w, h] = ppc_render::camera::pillarbox(size.0, size.1);
         let aspect = w as f32 / h.max(1) as f32;
         self.city.prepare(&gpu.queue, camera, aspect);
+        self.last_atmo = self.city.prepare_atmosphere(
+            &gpu.queue,
+            camera,
+            &self.atmosphere,
+            seconds,
+            &self.shader_lights,
+            &self.light_occluders,
+        );
+        self.city.render_shadow_pass(encoder);
         self.batch.clear();
         self.batch.extend(&self.statics);
+        if self.atmosphere.shadows_active() {
+            let tree_off = self.last_atmo.ground_shadow_offset(10.0);
+            for &(inst, ground_z) in &self.canopy_statics {
+                self.batch.push(shadow_of(inst, tree_off, ground_z));
+            }
+        }
         for &s in extra {
             self.batch.push(s);
         }
         self.sprites
             .prepare(&gpu.device, &gpu.queue, camera, aspect, &mut self.batch);
-        let mut pass = ppc_render::city::begin_scene(encoder, view, &self.depth, SKY);
-        pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
-        pass.set_scissor_rect(x, y, w, h);
-        self.city.draw(&mut pass);
-        self.sprites.draw(&mut pass);
+        let active_splats = if self.atmosphere.lights_active() {
+            &self.light_splats[..]
+        } else {
+            &[]
+        };
+        self.lights
+            .prepare(&gpu.device, &gpu.queue, camera, aspect, active_splats);
+        let rain_intensity = if self.atmosphere.is_enhanced() {
+            self.last_atmo.rain_intensity
+        } else {
+            0.0
+        };
+        let rain_tint = ppc_render::glam::Vec3::new(0.76, 0.84, 0.96)
+            * (0.55 + 0.45 * (1.0 - self.last_atmo.night_factor) + self.last_atmo.lightning * 0.6);
+        let splash_wetness = if self.atmosphere.is_enhanced() {
+            self.last_atmo.wetness
+        } else {
+            0.0
+        };
+        let splash_tint = ppc_render::glam::Vec3::new(0.84, 0.90, 0.98)
+            * (0.42 + 0.58 * (1.0 - self.last_atmo.night_factor) + self.last_atmo.lightning * 0.65);
+        self.weather_fx.prepare_splashes(
+            &gpu.queue,
+            camera,
+            aspect,
+            seconds,
+            splash_wetness,
+            splash_tint,
+            &self.splash_cars,
+        );
+        self.weather_fx.prepare(
+            &gpu.queue,
+            camera,
+            aspect,
+            seconds,
+            rain_intensity,
+            self.last_atmo.wind,
+            rain_tint,
+        );
+        let clear = if self.atmosphere.is_enhanced() {
+            let f = self.last_atmo.fog_color;
+            let to_srgb = |c: f32| f64::from(c.clamp(0.0, 1.0).powf(1.0 / 2.2));
+            wgpu::Color {
+                r: to_srgb(f.x),
+                g: to_srgb(f.y),
+                b: to_srgb(f.z),
+                a: 1.0,
+            }
+        } else {
+            SKY
+        };
+        let use_post = self.atmosphere.post_active();
+        if use_post {
+            self.post.fit(&gpu.device, size);
+        }
+        let scene_target = if use_post {
+            self.post.scene_view()
+        } else {
+            view
+        };
+        {
+            let mut pass = ppc_render::city::begin_scene(encoder, scene_target, &self.depth, clear);
+            pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+            pass.set_scissor_rect(x, y, w, h);
+            self.city.draw(&mut pass);
+            self.sprites
+                .draw(&mut pass, self.city.atmosphere_bind_group());
+            self.lights.draw(&mut pass);
+            self.weather_fx.draw(&mut pass);
+        }
+        if use_post {
+            self.post.render(
+                &gpu.queue,
+                encoder,
+                view,
+                &self.last_atmo,
+                PostParams {
+                    bloom: self.atmosphere.bloom,
+                },
+            );
+        }
     }
 
     /// Draw the 2D original HUD inside the pillarboxed game viewport.
@@ -764,7 +1539,7 @@ fn flames(
     const FIRE: usize = 0x2e;
     // A pixel above what burns, so the flames win against its top.
     let pos = [pos[0], pos[1], pos[2] + 1.0];
-    ppc_render::sprites::object_sprite(style, atlas, FIRE, frame, pos, 0.0)
+    ppc_render::sprites::object_sprite(style, atlas, FIRE, frame, pos, 0.0).map(unlit)
 }
 
 /// A payphone, as the mission script makes one (GTA8.EXE's 0x76da0).
@@ -776,6 +1551,45 @@ const OBJ_BARRIER: usize = 0x18;
 const OBJ_ROCKET: usize = 0x1f;
 const OBJ_BULLET: usize = 0x4a;
 const OBJ_FLAME: usize = 0x4b;
+
+/// Scan the simulation map once for spaced streetlight positions along pavement
+/// curbs bordering roads. Uses `SimMap` so the one-block-up ground types in
+/// `.CMP` files are decoded accurately across Windy City, NYC, SANB, MIAMI,
+/// and London.
+fn scan_streetlights(map: &ppc_sim::map::SimMap) -> Vec<[f32; 3]> {
+    use ppc_sim::map::ground;
+    let mut out = Vec::new();
+    let px = f32::from(BLOCK_PX);
+
+    for by in 1..(MAP_DIM as i32 - 1) {
+        for bx in 1..(MAP_DIM as i32 - 1) {
+            // Evenly spaced along avenues & cross-streets without overcrowding.
+            if (bx + by) % 4 != 0 {
+                continue;
+            }
+            let Some(layer) = map.stand_layer(bx, by) else {
+                continue;
+            };
+            if map.ground_type(bx, by, layer) != ground::PAVEMENT {
+                continue;
+            }
+            let mut road_dir = [0.0_f32; 2];
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                if map.ground_type(bx + dx, by + dy, layer) == ground::ROAD {
+                    road_dir = [dx as f32, dy as f32];
+                    break;
+                }
+            }
+            if road_dir != [0.0, 0.0] {
+                let x = (bx as f32 + 0.5 + road_dir[0] * 0.42) * px;
+                let y = (by as f32 + 0.5 + road_dir[1] * 0.42) * px;
+                let world_z = layer as f32 * px;
+                out.push([x, y, world_z]);
+            }
+        }
+    }
+    out
+}
 
 /// Behind everything: only visible past the map's edge.
 pub const SKY: wgpu::Color = wgpu::Color {

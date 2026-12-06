@@ -3,6 +3,9 @@
 
 use glam::Vec3;
 
+use crate::atmosphere::{
+    AtmosphereFrame, AtmosphereResources, AtmosphereSettings, LightOccluder, ShaderLight,
+};
 use crate::camera::{Camera, Frustum};
 use crate::city_mesh::{CityMesh, CityVertex, MeshStats};
 use crate::style_tables::{ATLAS_WIDTH, StyleTables, TABLE_WIDTH, TileAnimator};
@@ -39,7 +42,9 @@ pub struct DrawStats {
 /// The city's GPU resources and pipeline.
 pub struct CityRenderer {
     pipeline: wgpu::RenderPipeline,
+    shadow_pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
+    atmosphere: AtmosphereResources,
     globals: wgpu::Buffer,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
@@ -52,6 +57,8 @@ pub struct CityRenderer {
     uploaded: (usize, usize),
     /// Index ranges to draw this frame.
     runs: Vec<std::ops::Range<u32>>,
+    /// Index ranges visible to the sun shadow camera.
+    shadow_runs: Vec<std::ops::Range<u32>>,
     pub mesh_stats: MeshStats,
     pub last_draw: DrawStats,
     pub debug_view: DebugView,
@@ -284,13 +291,14 @@ impl CityRenderer {
             ],
         });
 
+        let atmosphere = AtmosphereResources::new(device);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("city.wgsl"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/city.wgsl").into()),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("city"),
-            bind_group_layouts: &[Some(&layout)],
+            bind_group_layouts: &[Some(&layout), Some(&atmosphere.layout)],
             immediate_size: 0,
         });
         let attributes = [
@@ -305,6 +313,11 @@ impl CityRenderer {
                 shader_location: 1,
             },
         ];
+        let vertex_buffer_layout = wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<CityVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &attributes,
+        };
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("city"),
             layout: Some(&pipeline_layout),
@@ -312,11 +325,7 @@ impl CityRenderer {
                 module: &shader,
                 entry_point: Some("vs_main"),
                 compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<CityVertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &attributes,
-                })],
+                buffers: &[Some(vertex_buffer_layout.clone())],
             },
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleList,
@@ -343,11 +352,60 @@ impl CityRenderer {
             cache: None,
         });
 
+        let shadow_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("city_shadow.wgsl"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/city_shadow.wgsl").into()),
+        });
+        let shadow_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("city shadow"),
+                bind_group_layouts: &[Some(&layout), Some(&atmosphere.shadow_layout)],
+                immediate_size: 0,
+            });
+        let shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("city shadow"),
+            layout: Some(&shadow_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shadow_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(vertex_buffer_layout)],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Cw,
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: wgpu::DepthBiasState {
+                    constant: 2,
+                    slope_scale: 2.0,
+                    clamp: 0.0,
+                },
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shadow_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
         let (vertices, indices) = mesh_buffers(device, queue, mesh);
 
         CityRenderer {
             pipeline,
+            shadow_pipeline,
             bind_group,
+            atmosphere,
             globals,
             vertices,
             indices,
@@ -357,6 +415,7 @@ impl CityRenderer {
             mesh_chunks: mesh.chunks.clone(),
             uploaded: (mesh.vertices.len(), mesh.indices.len()),
             runs: Vec::new(),
+            shadow_runs: Vec::new(),
             mesh_stats: mesh.stats,
             last_draw: DrawStats::default(),
             debug_view: DebugView::Normal,
@@ -472,9 +531,66 @@ impl CityRenderer {
         self.last_draw = stats;
     }
 
+    /// Upload the `256×256` city column heightmap for dynamic light occlusion.
+    pub fn update_heightmap(&self, queue: &wgpu::Queue, data: &[u8]) {
+        self.atmosphere.update_heightmap(queue, data);
+    }
+
+    /// Update atmosphere lighting and cull chunks for the sun shadow pass.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare_atmosphere(
+        &mut self,
+        queue: &wgpu::Queue,
+        camera: &Camera,
+        settings: &AtmosphereSettings,
+        seconds: f64,
+        shader_lights: &[ShaderLight],
+        occluders: &[LightOccluder],
+    ) -> AtmosphereFrame {
+        let frame =
+            self.atmosphere
+                .prepare(queue, camera, settings, seconds, shader_lights, occluders);
+        self.shadow_runs.clear();
+        if settings.shadows_active() {
+            let frustum = self.atmosphere.light_frustum();
+            for c in &self.mesh_chunks {
+                if c.index_count == 0 {
+                    continue;
+                }
+                let (min, max) = c.bounds();
+                if !frustum.intersects_box(Vec3::from(min), Vec3::from(max)) {
+                    continue;
+                }
+                let range = c.first_index..c.first_index + c.index_count;
+                match self.shadow_runs.last_mut() {
+                    Some(last) if last.end == range.start => last.end = range.end,
+                    _ => self.shadow_runs.push(range),
+                }
+            }
+        }
+        frame
+    }
+
+    /// Run the depth-only sun shadow pass (no-op if shadows are disabled).
+    pub fn render_shadow_pass(&self, encoder: &mut wgpu::CommandEncoder) {
+        if self.shadow_runs.is_empty() {
+            return;
+        }
+        let mut pass = self.atmosphere.begin_shadow_pass(encoder);
+        pass.set_pipeline(&self.shadow_pipeline);
+        pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_bind_group(1, &self.atmosphere.shadow_bind_group, &[]);
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        for r in &self.shadow_runs {
+            pass.draw_indexed(r.clone(), 0, 0..1);
+        }
+    }
+
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_bind_group(1, &self.atmosphere.bind_group, &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         for r in &self.runs {
@@ -485,6 +601,16 @@ impl CityRenderer {
     /// The palette texture, for other renderers that colour with it.
     pub fn palette_view(&self) -> &wgpu::TextureView {
         &self.palette_view
+    }
+
+    /// The atmosphere bind group layout, shared with [`crate::sprites::SpriteRenderer`].
+    pub fn atmosphere_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.atmosphere.layout
+    }
+
+    /// The atmosphere bind group, shared with [`crate::sprites::SpriteRenderer`].
+    pub fn atmosphere_bind_group(&self) -> &wgpu::BindGroup {
+        &self.atmosphere.bind_group
     }
 
     pub fn animations(&self) -> usize {

@@ -1167,6 +1167,7 @@ impl App {
         let overlay = &mut self.overlay;
         if let (Some(scene), Some(o)) = (scene.as_mut(), overlay.as_ref()) {
             scene.city.debug_view = o.debug_view;
+            scene.atmosphere = o.atmosphere;
             scene.set_hud_filter(gpu, o.hud_filter);
         }
         let inspect = match (scene.as_ref(), self.controls.cursor) {
@@ -1220,6 +1221,7 @@ impl App {
                             pause.map.invalidate_texture();
                         }
                         s.sync_doors(gpu, &g.world);
+                        s.sync_lights(g, &camera, seconds);
                     }
                     s.draw(gpu, encoder, view, size, &camera, seconds, &extra);
                     if let (Some(h), Some(g)) = (hud, game) {
@@ -1235,6 +1237,7 @@ impl App {
                     fps,
                     frames,
                     frame_ms,
+                    render_seconds: seconds,
                     paused: effective_paused,
                     sim,
                     top_up_waiting,
@@ -1520,6 +1523,7 @@ impl App {
                 self.pause.map.invalidate_texture();
             }
             scene.sync_doors(gpu, &g.world);
+            scene.sync_lights(g, &camera, seconds);
         }
         scene.draw(
             gpu,

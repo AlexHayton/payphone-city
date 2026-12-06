@@ -41,6 +41,35 @@ The [parity ledger](docs/PARITY.md) tracks individual behaviours, and the
 [implementation plan](IMPLEMENTATION_PLAN.md) records milestones and how
 they are checked.
 
+## Enhanced Mode
+
+Alongside the original 1997 **Classic** palette look, Payphone City includes an
+optional **Enhanced** rendering mode (enabled by default for interactive play)
+that stays strictly render-side and WebGL2-compatible with zero impact on
+simulation determinism:
+
+- **Time-of-day cycle & lighting**: smooth 10-minute cycle across `Sunrise`,
+  `Day`, `Golden Hour`, `Dusk`, and `Night` with ACES filmic tonemapping and
+  real-time `2048×2048` sun shadows, baked street-canyon AO, and dynamic
+  pedestrian/vehicle/prop shadows.
+- **Dynamic lighting**: directional car headlights (with analytic occluder
+  shadows for pedestrians, vehicles, and street props), kerb streetlights,
+  alternating emergency sirens, traffic-light halos, fires, and explosions —
+  all raymarched against the city heightmap so light clips around building
+  corners.
+- **Surface detail & post-processing**: zero-VRAM runtime micro-normals on city
+  tiles, curved car-body shading with pseudo-reflections, and quarter-resolution
+  selective bloom.
+- **Dynamic weather & wet streets**: session-seeded randomised transitions
+  across `Clear`, `Misty`, `Rain`, and `Storm` with 3D parallax rain, storm
+  lightning, sky-reflecting road puddles with animated raindrop ripples, and
+  speed-scaled tyre splashes.
+
+Press `` ` `` in-game to switch between **Classic** and **Enhanced**, scrub
+time of day or weather continuously, or toggle individual effects. See
+[ENHANCED_MODE.md](ENHANCED_MODE.md) for a full technical breakdown of how each
+effect works.
+
 ## Screenshots
 
 The desktop app opens on the launcher. Windy City is ready to play straight
