@@ -200,6 +200,8 @@ pub struct TrafficCar {
     pub wrecked: bool,
     /// True when actively driven (false for parked, abandoned, or wrecked cars).
     pub has_driver: bool,
+    /// Horizontal velocity in world pixels per second (for render-only effects like splashes).
+    pub vel_xy: [f32; 2],
     pub cop: u8,
     pub face: i32,
     pub layer: i32,
@@ -338,6 +340,21 @@ impl Game {
         n
     }
 
+    /// Horizontal velocity of the player's driven car in world pixels per second
+    /// (zero when on foot). Render-only helper for wet-road tyre splashes.
+    pub fn player_car_vel_xy(&self) -> [f32; 2] {
+        let (Some((prev_pos, _)), Some(d)) = (self.prev.car, self.world.driven.as_ref()) else {
+            return [0.0, 0.0];
+        };
+        let p0 = ppc_render::sprites::from_sim(prev_pos);
+        let p1 = ppc_render::sprites::from_sim([
+            d.veh.ox as i32,
+            d.veh.oy as i32,
+            d.z(&self.world.map) as i32,
+        ]);
+        [(p1[0] - p0[0]) * SIM_HZ_F32, (p1[1] - p0[1]) * SIM_HZ_F32]
+    }
+
     /// The fleet between the last two ticks. A car added this tick is drawn
     /// where it is.
     pub fn traffic(&self) -> Vec<TrafficCar> {
@@ -359,6 +376,8 @@ impl Game {
                 } else {
                     0
                 };
+                let p0 = ppc_render::sprites::from_sim(before.0);
+                let p1 = ppc_render::sprites::from_sim(pose.0);
                 TrafficCar {
                     pose: between(before, pose, alpha),
                     model: c.model,
@@ -367,6 +386,7 @@ impl Game {
                     fuse: if c.fuse > 0 { c.fuse } else { c.fire_ticks },
                     wrecked: c.wrecked,
                     has_driver: (!c.abandoned || c.driver) && !c.wrecked,
+                    vel_xy: [(p1[0] - p0[0]) * SIM_HZ_F32, (p1[1] - p0[1]) * SIM_HZ_F32],
                     cop: c.cop,
                     face: c.face,
                     layer: c.layer,

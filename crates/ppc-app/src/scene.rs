@@ -19,7 +19,7 @@ use ppc_render::sprites::{
     shadow_of, unlit,
 };
 use ppc_render::style_tables::{StyleTables, TileAnimator};
-use ppc_render::weather::WeatherRenderer;
+use ppc_render::weather::{SplashCar, WeatherRenderer};
 use ppc_render::{Gpu, wgpu};
 
 pub struct Scene {
@@ -43,6 +43,8 @@ pub struct Scene {
     shader_lights: Vec<ShaderLight>,
     /// Nearby peds, vehicles & street props casting shadows inside car headlight beams.
     light_occluders: Vec<LightOccluder>,
+    /// Nearby moving cars on paved streets (for dynamic wet-road puddle splashes).
+    splash_cars: Vec<SplashCar>,
     /// Pre-scanned static street props (bins, barrels, bollards, hydrants, etc.)
     /// that cast shadows inside car headlights.
     static_occluders: Vec<LightOccluder>,
@@ -226,6 +228,7 @@ impl Scene {
             light_splats: Vec::new(),
             shader_lights: Vec::new(),
             light_occluders: Vec::new(),
+            splash_cars: Vec::new(),
             static_occluders,
             atlas,
             statics,
@@ -904,11 +907,11 @@ impl Scene {
         self.light_occluders.clear();
         self.nearby_streetlights.clear();
         self.active_headlights.clear();
-        if !self.atmosphere.lights_active() {
+        self.splash_cars.clear();
+        if !self.atmosphere.is_enhanced() {
             return;
         }
         let atmo = AtmosphereFrame::evaluate(&self.atmosphere, seconds);
-        let lamp_gain = (atmo.night_factor + atmo.rain_intensity * 0.35).clamp(0.0, 1.0);
         let cam_xy = [camera.eye.x, camera.eye.y];
         let max_dist_sq = 980.0_f32 * 980.0;
         let in_range = |x: f32, y: f32| {
@@ -916,6 +919,53 @@ impl Scene {
             let dy = y - cam_xy[1];
             dx * dx + dy * dy <= max_dist_sq
         };
+        let world = &game.world;
+        let frame = game.frame();
+
+        // Collect nearby moving cars on paved streets for dynamic puddle splashes.
+        if atmo.wetness > 0.14 {
+            let is_paved = |pos: [f32; 3]| -> bool {
+                let bx = (pos[0] / 64.0).floor() as i32;
+                let by = (pos[1] / 64.0).floor() as i32;
+                let layer = ((pos[2] / 64.0).round() as i32).clamp(0, 7);
+                matches!(
+                    world.map.ground_type(bx, by, layer),
+                    ppc_sim::map::ground::ROAD | ppc_sim::map::ground::PAVEMENT
+                )
+            };
+            if let Some((pose, _, _)) = frame.car {
+                let pos = pose.pos.to_array();
+                let vel_xy = game.player_car_vel_xy();
+                if in_range(pos[0], pos[1]) && is_paved(pos) {
+                    let heading = pose.draw_angle - std::f32::consts::PI;
+                    self.splash_cars.push(SplashCar {
+                        pos,
+                        vel_xy,
+                        fwd: [heading.sin(), -heading.cos()],
+                        right: [heading.cos(), heading.sin()],
+                    });
+                }
+            }
+            for t in game.traffic() {
+                if !t.wrecked {
+                    let pos = t.pose.pos.to_array();
+                    if in_range(pos[0], pos[1]) && is_paved(pos) {
+                        let heading = t.pose.draw_angle - std::f32::consts::PI;
+                        self.splash_cars.push(SplashCar {
+                            pos,
+                            vel_xy: t.vel_xy,
+                            fwd: [heading.sin(), -heading.cos()],
+                            right: [heading.cos(), heading.sin()],
+                        });
+                    }
+                }
+            }
+        }
+
+        if !self.atmosphere.lights_active() {
+            return;
+        }
+        let lamp_gain = (atmo.night_factor + atmo.rain_intensity * 0.35).clamp(0.0, 1.0);
 
         // Priority-scored candidate shader lights: (priority_score, ShaderLight).
         let mut candidates: Vec<(f32, ShaderLight)> = Vec::with_capacity(64);
@@ -926,9 +976,6 @@ impl Scene {
             // Lower score = higher priority.
             candidates.push((dist - boost, light));
         };
-
-        let world = &game.world;
-        let frame = game.frame();
 
         // Helper for a vehicle's twin headlights, taillights, and siren strobes.
         let mut emit_car =
@@ -1278,6 +1325,22 @@ impl Scene {
         };
         let rain_tint = ppc_render::glam::Vec3::new(0.76, 0.84, 0.96)
             * (0.55 + 0.45 * (1.0 - self.last_atmo.night_factor) + self.last_atmo.lightning * 0.6);
+        let splash_wetness = if self.atmosphere.is_enhanced() {
+            self.last_atmo.wetness
+        } else {
+            0.0
+        };
+        let splash_tint = ppc_render::glam::Vec3::new(0.84, 0.90, 0.98)
+            * (0.42 + 0.58 * (1.0 - self.last_atmo.night_factor) + self.last_atmo.lightning * 0.65);
+        self.weather_fx.prepare_splashes(
+            &gpu.queue,
+            camera,
+            aspect,
+            seconds,
+            splash_wetness,
+            splash_tint,
+            &self.splash_cars,
+        );
         self.weather_fx.prepare(
             &gpu.queue,
             camera,
