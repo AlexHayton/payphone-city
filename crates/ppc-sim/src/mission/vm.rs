@@ -266,6 +266,10 @@ pub struct Decl {
     pub flag: u8,
     /// As written: blocks or the original's pixels (64 to a block).
     pub pos: [i32; 3],
+    /// Converted from a pixel TARGET to a CAR. Its coordinates keep their units.
+    /// Stored in the checkpoint's PXC1 tail.
+    #[serde(skip)]
+    pub(crate) pixel_car: bool,
     pub nums: Vec<i32>,
     pub source_line: usize,
     /// Record +4: a counter's value, a trigger's index, or -1.
@@ -643,6 +647,7 @@ impl Vm {
             kind,
             flag,
             pos: d.pos,
+            pixel_car: false,
             nums: d.nums.clone(),
             source_line: d.source_line,
             handle: -1,
@@ -2317,6 +2322,40 @@ impl Vm {
                 self.log.push(format!("mission: brief {key} (phone)"));
                 self.success(slot)
             }
+            Op::ParkedPixelsOn => {
+                let index = self.decl_index(p1);
+                let Some(d) = self.decls.get(index) else {
+                    return Step::Wait("PARKED_PIXELS_ON has no target");
+                };
+                if d.kind != Some(DeclKind::Target) && !d.pixel_car {
+                    return Step::Wait("PARKED_PIXELS_ON needs a pixel target");
+                }
+                let model = d.nums.first().copied().unwrap_or(0);
+                let turn = d.nums.get(1).copied().unwrap_or(0);
+                let Some(car) = w.car_on_pixels_with_paint(model, d.pos, turn, p4) else {
+                    self.log.push(format!(
+                        "mission: PARKED_PIXELS_ON {p1} made no car of model {model}: the original stops here (78.83)"
+                    ));
+                    return self.failure(slot);
+                };
+                // A second visit binds a new car. Release the previous one
+                // while its serial is still available through the declaration.
+                if let Some(previous) = self.bound_car(index) {
+                    let previous = self.cars[previous];
+                    if w.car_pos(previous) == Some((d.pos[0] << 16, d.pos[1] << 16))
+                        && w.player_car() != Some(previous)
+                    {
+                        w.car_remove(previous);
+                    } else {
+                        w.car_unmark(previous);
+                    }
+                }
+                self.decls[index].pixel_car = true;
+                self.decls[index].kind = Some(DeclKind::Car);
+                self.decls[index].handle = self.cars.len() as i32;
+                self.cars.push(car);
+                self.paid(slot, w)
+            }
             // p1's `FUTURECAR` made, a car
             // of its model (+4) turned by its +8 at its block's centre, and
             // marked the mission's with p1. The declaration becomes a `CAR`
@@ -3969,6 +4008,9 @@ impl Vm {
         for d in &self.decls {
             h.i32(d.handle);
             h.i32(d.second);
+            if d.pixel_car {
+                h.u8(117);
+            }
         }
         for c in &self.cmds {
             for v in c.p {
@@ -4245,7 +4287,11 @@ fn original_pixels(d: &Decl) -> [i32; 3] {
                 | K::ChopperEndpoint
         )
     );
-    if pixels { d.pos } else { d.pos.map(|v| v * 64) }
+    if pixels || d.pixel_car {
+        d.pos
+    } else {
+        d.pos.map(|v| v * 64)
+    }
 }
 
 #[cfg(test)]
@@ -5808,6 +5854,29 @@ mod tests {
 
     /// NYC's first job's car: `189 FUTURECAR`, model 18, turned 256.
     const CAR_189: &str = "189 (167,97,4) FUTURECAR 18 256\n-1\n";
+
+    #[test]
+    fn parked_pixels_on_rebinds_on_success_and_preserves_the_binding_on_failure() {
+        let mut v = vm("20 (8240,8224,256) TARGET 18 256\n-1\n\
+            0 PARKED_PIXELS_ON 20 2 9 3 100\n2 PARKED_PIXELS_ON 20 8 9 0 200\n\
+            8 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.bound_car(0), Some(0));
+        let mut full = v.clone();
+        w.no_room = true;
+        frames(&mut full, &mut w, 1);
+        assert_eq!(on(&full), (9, "DONOWT"));
+        assert_eq!(full.bound_car(0), Some(0));
+        assert_eq!(full.cars, [7000]);
+        assert_eq!(w.paid, [100]);
+        w.no_room = false;
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.bound_car(0), Some(1));
+        assert_eq!(v.cars, [7000, 7001]);
+        assert_eq!(w.paid, [100, 200]);
+        assert_eq!(on(&v), (8, "DONOWT"));
+    }
 
     #[test]
     fn parked_on_makes_the_futurecar_a_car_and_pays() {

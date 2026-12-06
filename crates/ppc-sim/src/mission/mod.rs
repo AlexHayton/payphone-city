@@ -358,6 +358,7 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::Crane,
     Op::DoGta,
     Op::ParkedOn,
+    Op::ParkedPixelsOn,
     Op::BankAlarmOn,
     Op::BankAlarmOff,
     Op::BankRobbery,

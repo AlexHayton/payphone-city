@@ -735,6 +735,21 @@ missions.
 - **`PARKED_ON`** (see _Cars_): spawns `p1`'s `FUTURECAR`. With a car made, it
   pays and takes `p2`; with none, `p3`. GTA's scripts give it a `FUTURECAR`
   every time, and `p4` is always 0.
+- **`PARKED_PIXELS_ON`** spawns an empty mission car at the pixel coordinates
+  of target `p1`. Its two declaration numbers give the model and turn. Paint
+  0 uses the base colour, and paints 1–12 select the model’s style remaps.
+  The label becomes a car binding. Success pays `p5` and takes `p2`.
+  Both stock calls run consecutively in [103] at labels 18920 and 18930.
+  Staging the section in DOSBox-X with a score marker at their destination
+  (19500) produced the marker payout.
+  - In a probe with model 18 at (8240,8224), changing `p4` from 0 to 3
+    selected palette 16, the model’s third remap. Running the command twice
+    changed the declaration’s car handle from 101 to 102 and paid both
+    times. A single-spawn control kept handle 101. The simulator uses the
+    declared model again on a repeat and releases the old binding.
+  - A probe spawning model 18 at successive targets exhausted car creation.
+    GTA8 exited with error 78.83. The simulator logs the allocation failure
+    and takes `p3` without payment, following its `PARKED_ON` convention.
 - **`CAR_ON`** (see _Cars_): as `PARKED_ON`, with a driver sitting in the car
   (DOSBox-X, `docs/M6B_PROBES.md`, CAR_ON).
   - **The car stays where it was made** until `DUMMYON` drives it off: on a

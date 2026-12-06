@@ -246,6 +246,18 @@ pub trait ScriptWorld {
         self.car_on(model, at.map(|v| v >> 6), turn)
     }
 
+    /// Spawn a parked mission car at original pixel coordinates with script
+    /// paint (0 for the base colour, 1 through 12 for a style remap).
+    fn car_on_pixels_with_paint(
+        &mut self,
+        model: i32,
+        at: [i32; 3],
+        turn: i32,
+        _paint: i32,
+    ) -> Option<u64> {
+        self.car_on_pixels(model, at, turn)
+    }
+
     /// Model of the traffic car if an NPC occupies its driver seat.
     fn driver_model(&self, car: u64) -> Option<u8>;
     /// Car `car`'s model wherever it is: standing, in traffic, being got
@@ -678,13 +690,23 @@ impl ScriptWorld for World {
     /// ported.
     fn car_on(&mut self, model: i32, block: [i32; 3], turn: i32) -> Option<u64> {
         let [bx, by, _] = block;
-        // ppc-sim's pixels: 32 to a block.
-        self.mission_car_on(model, (bx * 32 + 16, by * 32 + 16), turn)
+        let centre = |b| i64::from(ppc_fixed::fx::block_centre(b));
+        self.mission_car_on(model, (centre(bx), centre(by)), turn, 0)
     }
 
     fn car_on_pixels(&mut self, model: i32, at: [i32; 3], turn: i32) -> Option<u64> {
-        // The original's pixels are 64 to a block, ppc-sim's 32.
-        self.mission_car_on(model, (at[0] / 2, at[1] / 2), turn)
+        self.car_on_pixels_with_paint(model, at, turn, 0)
+    }
+
+    fn car_on_pixels_with_paint(
+        &mut self,
+        model: i32,
+        [x, y, _]: [i32; 3],
+        turn: i32,
+        paint: i32,
+    ) -> Option<u64> {
+        // 64 original pixels per block, 32 in the simulation.
+        self.mission_car_on(model, (i64::from(x) << 15, i64::from(y) << 15), turn, paint)
     }
 
     fn driver_model(&self, car: u64) -> Option<u8> {
@@ -1140,10 +1162,17 @@ const FLAT: u16 = 0x80;
 const FIELD: u16 = 0x40;
 
 impl World {
-    /// The mission's car of model `model` at `(x, y)` in ppc-sim's pixels,
+    /// The mission's car of model `model` at `(x, y)` in ppc-sim’s 16.16 pixels,
     /// on the lowest ground of that block (`car_on`, `car_on_pixels`).
-    fn mission_car_on(&mut self, model: i32, (x, y): (i32, i32), turn: i32) -> Option<u64> {
-        let (bx, by) = (x >> 5, y >> 5);
+    fn mission_car_on(
+        &mut self,
+        model: i32,
+        (x, y): (i64, i64),
+        turn: i32,
+        paint: i32,
+    ) -> Option<u64> {
+        let shift = ppc_fixed::fx::FP + ppc_fixed::fx::BLOCK_SHIFT;
+        let (bx, by) = ((x >> shift) as i32, (y >> shift) as i32);
         let Some(rec) = self.cars.iter().position(|c| i32::from(c.model) == model) else {
             self.say(format!(
                 "car: the mission wants model {model}, which this style lacks"
@@ -1152,10 +1181,14 @@ impl World {
         };
         let layer = self.map.stand_layer(bx, by).unwrap_or(0);
         let face = (turn >> 2) & 255;
-        let (x, y) = (i64::from(x) << 16, i64::from(y) << 16);
+        let remap = if (1..=ppc_formats::style::CAR_REMAPS as i32).contains(&paint) {
+            paint - 1
+        } else {
+            -1
+        };
         let Some(car) = self
             .traffic
-            .abandon(&self.cars, rec, x, y, face, layer, -1, 0)
+            .abandon(&self.cars, rec, x, y, face, layer, remap, 0)
         else {
             self.say(format!(
                 "car: no room in the fleet for the mission's model {model}"

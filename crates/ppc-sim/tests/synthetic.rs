@@ -946,6 +946,51 @@ fn ped_back_walks_him_into_the_taxi_and_he_stays_across_checkpoints() {
 }
 
 #[test]
+fn parked_pixels_on_places_both_section_103_cars_and_reaches_19500() {
+    let text = "[103]\nT, 22, sanb.cmp, 0,\n1 1\n\
+        6140 (7232,15680,256) TARGET 35 256\n6150 (7616,15936,256) TARGET 35 512\n\
+        6160 (7411,15785,256) TARGET 35 128\n-1\n\
+        18920 PARKED_PIXELS_ON 6140 0 0 0 0\n18930 PARKED_PIXELS_ON 6150 19500 0 0 0\n\
+        19000 DONOWT 0 0 0 0 0\n19500 PARKED_PIXELS_ON 6160 19510 0 3 25\n\
+        19510 LOCK_DOOR 6150 19520 0 0 0\n19520 SURVIVE 0 19530 0 40 0\n\
+        19530 PARKED_PIXELS_ON 6160 19540 0 0 50\n19540 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 110..122, 242..253);
+    let mut w = world(&b, south(115, 246));
+    w.cars[0].model = 35;
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 30);
+    assert_eq!(w.score.score, 25);
+    let cars: Vec<_> = w.traffic.standing().filter(|car| car.mission).collect();
+    assert_eq!(cars.len(), 3);
+    for (car, (x, y, face, remap, locked)) in cars.iter().zip([
+        (7232_i64, 15680_i64, 64, -1, false),
+        (7616, 15936, 128, -1, true),
+        (7411, 15785, 32, 2, false),
+    ]) {
+        assert_eq!(w.cars[car.model].model, 35);
+        assert_eq!((car.x, car.y), (x << 15, y << 15));
+        assert_eq!((car.face, car.remap, car.locked), (face, remap, locked));
+        assert!(!car.driver);
+    }
+    let checkpoint = w.checkpoint().unwrap();
+    let mut restored = world(&b, south(115, 246));
+    restored.cars[0].model = 35;
+    restored.restore_checkpoint(&checkpoint).unwrap();
+    run(&mut restored, Buttons::NONE, 200);
+    assert_eq!(restored.score.score, 75);
+    assert_eq!(restored.traffic.standing().count(), 3);
+    let replacement = restored
+        .traffic
+        .standing()
+        .find(|c| c.x == 7411 << 15)
+        .unwrap();
+    assert_eq!((replacement.y, replacement.remap), (15785 << 15, -1));
+}
+
+#[test]
 fn enter_does_nothing_at_a_locked_car_until_unlock_door_across_a_checkpoint() {
     // SANB's getaway car ([102]): `602 PARKED_ON 136` / `16242 LOCK_DOOR 136`, and
     // `647 UNLOCK_DOOR 136` once it has stopped. A locked car beside him and

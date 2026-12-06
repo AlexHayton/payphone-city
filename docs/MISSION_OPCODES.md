@@ -201,6 +201,8 @@ them.
     including their vehicle checks. `DOOR_OFF` disables it.
     `OPEN_DOOR` starts opening them immediately, and `CLOSE_DOOR` closes them.
   - cars: `PARKED_ON`, which makes a `FUTURECAR`'s car, the mission's.
+    `PARKED_PIXELS_ON` makes an empty mission car at a target’s pixel
+    coordinates with its declared model and heading and paint from p4.
     `CAR_ON` makes it with a driver sitting in it, who stays put until
     `DUMMYON` and whom `GET_DRIVER_INFO` finds at once (DOSBox-X).
     `PARK` accepts a delivery at a garage door or barrier, places the player
@@ -335,7 +337,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 115 of them, 19616 of the 20130 lines (97.4%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 116 of them, 19618 of the 20130 lines (97.4%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -464,7 +466,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  42 | `DO_REPO`                  |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 115 | `FREEUP_CAR`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 |  13 | `OBTAIN`                   |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
-| 117 | `PARKED_PIXELS_ON`         |     2 |   0 |   0 |     0 |     2 |     0 |     0 |         |
+| 117 | `PARKED_PIXELS_ON`         |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  84 | `PLAYER_ARE_BOTH_ONSCREEN` |     2 |   1 |   0 |     0 |     0 |     0 |     1 | yes     |
 | 145 | `RESET_WITH_BRIEFS`        |     2 |   0 |   0 |     2 |     0 |     0 |     0 |         |
 |  41 | `SETUP_REPO`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |

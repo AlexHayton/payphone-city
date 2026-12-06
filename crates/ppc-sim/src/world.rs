@@ -433,6 +433,12 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"DRP1");
                         bincode::options().serialize_into(&mut bytes, &vm.drops)?;
                     }
+                    let pixel_cars: Vec<_> = vm.decls.iter().enumerate()
+                        .filter_map(|(i, d)| d.pixel_car.then_some(i)).collect();
+                    if !pixel_cars.is_empty() {
+                        bytes.extend_from_slice(b"PXC1");
+                        bincode::options().serialize_into(&mut bytes, &pixel_cars)?;
+                    }
                 }
                 // Who killed the named dead, after the mission's tails.
                 if !self.peds.killers.is_empty() {
@@ -526,6 +532,14 @@ macro_rules! checkpoint_fields {
                         if let Some(mut drops) = input.strip_prefix(b"DRP1") {
                             vm.drops = codec.deserialize_from(&mut drops)?;
                             input = drops;
+                        }
+                        if let Some(mut cars) = input.strip_prefix(b"PXC1") {
+                            for index in codec.deserialize_from::<_, Vec<usize>>(&mut cars)? {
+                                if let Some(d) = vm.decls.get_mut(index) {
+                                    d.pixel_car = true;
+                                }
+                            }
+                            input = cars;
                         }
                     } else if input.is_empty() {
                         // Older VMs loaded FUTUREPED with an empty handle.
