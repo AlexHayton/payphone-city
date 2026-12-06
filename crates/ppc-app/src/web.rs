@@ -353,7 +353,7 @@ pub fn set_playing(playing: bool) {
     set_root_attr("data-playing", if playing { "true" } else { "false" });
 }
 
-/// The fraction of the canvas height reserved for portrait touch controls.
+/// The fraction of the canvas height reserved for visible touch controls.
 #[wasm_bindgen]
 pub fn ppc_set_brief_inset(inset: f32) {
     BRIEF_INSET.set(inset);
