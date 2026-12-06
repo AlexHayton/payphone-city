@@ -12,7 +12,7 @@ use glam::{Mat4, Vec3};
 use ppc_formats::cmp::MAP_DIM;
 
 use crate::camera::{Camera, Frustum};
-use crate::city::DEPTH_FORMAT;
+use crate::city::SHADOW_DEPTH_FORMAT;
 
 /// Shadow map resolution (square). Stays within [`crate::ASSET_TEXTURE_MAX`].
 pub const SHADOW_MAP_SIZE: u32 = 2048;
@@ -1053,7 +1053,7 @@ impl AtmosphereResources {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: DEPTH_FORMAT,
+            format: SHADOW_DEPTH_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });

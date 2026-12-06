@@ -54,6 +54,8 @@ struct VsOut {
     @location(5) local_uv: vec2<f32>,
     // (sin(draw_angle), cos(draw_angle)) for rotating car normals to world space.
     @location(6) @interpolate(flat) rot_sc: vec2<f32>,
+    // World xy centre of this sprite instance (for self-headlight exclusion).
+    @location(7) @interpolate(flat) sprite_center: vec2<f32>,
 };
 
 @vertex
@@ -87,6 +89,7 @@ fn vs_main(
     out.world_pos = base_world;
     out.local_uv = (c - vec2<f32>(0.5)) * 2.0;
     out.rot_sc = vec2<f32>(s, k);
+    out.sprite_center = pos.xy;
     return out;
 }
 
@@ -252,15 +255,27 @@ fn apply_atmosphere(srgb: vec3<f32>, in: VsOut, t: vec2<u32>) -> vec3<f32> {
         var cone_mask = 1.0;
         let lcone = atmo.lights_dir[i];
         if (lcone.z > -0.99) {
-            let from_l = in.world_pos.xy - lp.xy;
-            let d_xy = length(from_l);
-            if (d_xy > 1.0) {
-                let align = dot(from_l / d_xy, lcone.xy);
-                let soft = max(lcone.w, 0.08);
-                cone_mask = smoothstep(lcone.z - soft, lcone.z + soft, align);
-                if (cone_mask <= 0.002) {
+            // Skip the spotlight originating from this car itself so its own
+            // bonnet is never washed out by its headlamps, while other cars'
+            // headlights still illuminate it.
+            if (is_car) {
+                let car_fwd = vec2<f32>(-in.rot_sc.x, in.rot_sc.y);
+                let rel_lp = lp.xy - in.sprite_center;
+                if (dot(rel_lp, rel_lp) < 26.0 * 26.0 && dot(lcone.xy, car_fwd) > 0.7) {
                     continue;
                 }
+            }
+            let from_l = in.world_pos.xy - lp.xy;
+            let fwd_proj = dot(from_l, lcone.xy);
+            if (fwd_proj <= 0.0) {
+                continue;
+            }
+            let d_xy = length(from_l);
+            let align = fwd_proj / max(d_xy, 0.0001);
+            let soft = max(lcone.w, 0.08);
+            cone_mask = smoothstep(lcone.z - soft, lcone.z + soft, align);
+            if (cone_mask <= 0.002) {
+                continue;
             }
         }
         let att = 1.0 - d / lp.w;

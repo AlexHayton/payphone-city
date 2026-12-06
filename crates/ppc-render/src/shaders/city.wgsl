@@ -398,14 +398,16 @@ fn apply_atmosphere(
         let lcone = atmo.lights_dir[i];
         if (lcone.z > -0.99) {
             let from_l = world_pos.xy - lp.xy;
+            let fwd_proj = dot(from_l, lcone.xy);
+            if (fwd_proj <= 0.0) {
+                continue;
+            }
             let d_xy = length(from_l);
-            if (d_xy > 1.0) {
-                let align = dot(from_l / d_xy, lcone.xy);
-                let soft = max(lcone.w, 0.08);
-                cone_mask = smoothstep(lcone.z - soft, lcone.z + soft, align);
-                if (cone_mask <= 0.002) {
-                    continue;
-                }
+            let align = fwd_proj / max(d_xy, 0.0001);
+            let soft = max(lcone.w, 0.08);
+            cone_mask = smoothstep(lcone.z - soft, lcone.z + soft, align);
+            if (cone_mask <= 0.002) {
+                continue;
             }
         }
         var lvis = light_visibility(lp.xyz, world_pos);
