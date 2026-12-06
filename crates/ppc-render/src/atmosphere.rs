@@ -898,7 +898,9 @@ impl Default for AtmosphereUniform {
 
 /// Orthographic light-space view-projection matrix centred on the camera's
 /// ground focus, snapped to shadow-texel increments to prevent shimmering.
-pub fn sun_view_proj(camera: &Camera, sun_dir: Vec3) -> Mat4 {
+/// Returns `(view_proj, depth_span)` so the fragment shader can keep a
+/// constant world-space depth bias.
+pub fn sun_view_proj(camera: &Camera, sun_dir: Vec3) -> (Mat4, f32) {
     // Ground focus point under the camera (layer 2 = 128 px).
     let focus = Vec3::new(camera.eye.x, camera.eye.y, 128.0);
     // Generous coverage for 16:9 / 21:9 speed-zoom plus offscreen skyscraper
@@ -912,13 +914,16 @@ pub fn sun_view_proj(camera: &Camera, sun_dir: Vec3) -> Mat4 {
     let dir_rh = Vec3::new(sun_dir.x, -sun_dir.y, sun_dir.z.max(0.25)).normalize();
     let focus_rh = flip.transform_point3(focus);
 
-    // Light looks toward the ground along `-dir_rh`.
+    // Pull the light well beyond `half_extent` + max building height so tall
+    // buildings on the sunward (top-left) side of the screen are never clipped
+    // by the near plane when zoomed out at high speed.
     let up = if dir_rh.z.abs() > 0.98 {
         Vec3::Y
     } else {
         Vec3::Z
     };
-    let light_pos_rh = focus_rh + dir_rh * 900.0;
+    let light_dist = half_extent + 1400.0;
+    let light_pos_rh = focus_rh + dir_rh * light_dist;
     let raw_view = Mat4::look_at_rh(light_pos_rh, focus_rh, up);
 
     // Snap the ortho window to shadow-map texels in light view space.
@@ -932,15 +937,17 @@ pub fn sun_view_proj(camera: &Camera, sun_dir: Vec3) -> Mat4 {
         0.0,
     ));
 
+    let near = 64.0;
+    let far = light_dist * 2.0 + 800.0;
     let proj = Mat4::orthographic_rh(
         -half_extent,
         half_extent,
         -half_extent,
         half_extent,
-        64.0,
-        2200.0,
+        near,
+        far,
     );
-    proj * snap * raw_view * flip
+    (proj * snap * raw_view * flip, far - near)
 }
 
 /// GPU resources for atmosphere lighting and the sun shadow map.
@@ -1146,7 +1153,8 @@ impl AtmosphereResources {
         occluders_in: &[LightOccluder],
     ) -> AtmosphereFrame {
         let frame = AtmosphereFrame::evaluate(settings, seconds);
-        let light_vp = sun_view_proj(camera, frame.sun_dir);
+        let (light_vp, depth_span) = sun_view_proj(camera, frame.sun_dir);
+        let shadow_bias = 3.8 / depth_span.max(1.0);
         let data = if settings.is_enhanced() {
             let mut lights_pos = [[0.0; 4]; MAX_SHADER_LIGHTS];
             let mut lights_col = [[0.0; 4]; MAX_SHADER_LIGHTS];
@@ -1205,7 +1213,7 @@ impl AtmosphereResources {
                     1.0,
                     (seconds % 3600.0) as f32,
                     1.0 / SHADOW_MAP_SIZE as f32,
-                    0.0018,
+                    shadow_bias,
                 ],
                 weather: [
                     frame.wetness,
