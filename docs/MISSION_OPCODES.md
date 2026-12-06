@@ -171,6 +171,11 @@ them.
     each one reads and what a kill of each pays were measured in DOSBox-X for
     every type the scripts use (`MISSION_VM.md`). A pedestrian not made is
     left as he is.
+  - `GET_CAR_INFO` binds p4 to the vehicle associated with p1. For the
+    player this starts with the car named by the PLAYER declaration and
+    becomes the last car boarded, even after getting out. A seated NPC
+    supplies their vehicle. Success pays p5 and takes p2. An NPC on foot
+    takes p3 and leaves p4 alone.
   - `GET_DRIVER_INFO` binds declaration p4 to the NPC driving car p1, pays
     p5, and takes p2. An absent car, driver, or destination takes p3 and
     preserves the previous binding. While seated, the driver can be located
@@ -338,7 +343,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 117 of them, 19624 of the 20130 lines (97.4%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 118 of them, 19633 of the 20130 lines (97.5%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -440,7 +445,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  87 | `EXPL_PED`                 |    12 |   0 |   0 |     6 |     3 |     1 |     2 |         |
 |  16 | `MPHONE`                   |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
 |  47 | `START_MODEL`              |    12 |   0 |   1 |     2 |     3 |     3 |     3 | yes     |
-| 107 | `GET_CAR_INFO`             |     9 |   0 |   0 |     3 |     4 |     1 |     1 |         |
+| 107 | `GET_CAR_INFO`             |     9 |   0 |   0 |     3 |     4 |     1 |     1 | yes     |
 | 121 | `HELL_ON`                  |     9 |   3 |   2 |     0 |     0 |     4 |     0 | yes     |
 |  96 | `KILL_PROCESS`             |     9 |   0 |   0 |     9 |     0 |     0 |     0 | yes     |
 |  97 | `NEXT_KICK`                |     8 |   0 |   0 |     7 |     0 |     1 |     0 | yes     |

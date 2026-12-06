@@ -405,6 +405,7 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::SetPedSpeed,
     Op::PedWeapon,
     Op::GetDriverInfo,
+    Op::GetCarInfo,
     Op::PedOutOfCar,
     Op::ArrowOff,
     Op::PowerupOn,

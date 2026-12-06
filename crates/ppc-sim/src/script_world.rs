@@ -354,6 +354,10 @@ pub trait ScriptWorld {
     /// (+0x17) is 0, which in the probe it was from when the door shut.
     /// `None` on foot, while he gets in or out, and while the door swings.
     fn player_car(&self) -> Option<u64>;
+    /// The seated player's vehicle, including while the door swings.
+    fn occupied_car(&self) -> Option<u64> {
+        self.player_car()
+    }
     fn export_bombed(&self, serial: u64) -> bool;
     fn export_mission_car(&self, serial: u64) -> bool;
     fn lift_export(&mut self, serial: u64, dock: usize) -> Option<crate::mission::crane::Cargo>;
@@ -785,6 +789,10 @@ impl ScriptWorld for World {
 
     fn player_car(&self) -> Option<u64> {
         self.at_wheel().map(|d| d.serial).filter(|&s| s != 0)
+    }
+
+    fn occupied_car(&self) -> Option<u64> {
+        self.in_car().map(|car| car.serial).filter(|&s| s != 0)
     }
 
     fn export_bombed(&self, serial: u64) -> bool {

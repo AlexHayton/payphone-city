@@ -790,6 +790,21 @@ missions.
   A driver bound by `GET_DRIVER_INFO` or a `PED_BACK` passenger is in his
   car, and `p4` is that car's model (`2482 IS_PED_IN_CAR 281 0 2482 78`
   names a `FUTURECAR 78`).
+- **`GET_CAR_INFO`** copies the car associated with p1 into declaration p4,
+  which becomes a `CAR`. Success pays p5 and takes p2. All nine stock calls
+  name the player. In [203], command 24081 captures the car and 24082 sends
+  a pedestrian to board it with `PED_BACK`.
+  - A DOSBox-X probe on the `getin` map put the starting car, a bike, in
+    slot 2 and a Bulldog by the player in slot 1. With the player on foot,
+    a capture wrote slot 2. After he boarded the Bulldog, a second capture
+    wrote slot 1. After he got out, a capture into a fresh dummy still wrote
+    slot 1. The three captures paid 400, 200 and 800 respectively.
+  - An unmade or on-foot NPC took p3 without pay and left the destination
+    untouched. A seated passenger in the `ped_back` scenario took p2 and
+    paid 400. A driver bound by `GET_DRIVER_INFO` also took p2, paid 400,
+    and wrote the slot of the car created by `CAR_ON`.
+  - The VM reuses the fleet serial. A temporary alias is cleared at
+    mission cleanup without releasing the underlying vehicle.
 - **`CHECK_CAR`**: if the root player is driving `p1`'s car and, with `p4`
   above -1, the car's paint colour matches `p4`, it pays and takes `p2`;
   otherwise `p3`. NYC command 4084 asks for colour 3 after directing

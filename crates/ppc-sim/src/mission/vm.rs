@@ -474,10 +474,17 @@ pub struct Vm {
     /// here (the original's is its object's), -1 when none was made or once it
     /// is answered; the phone itself stays.
     pub phones: Vec<Phone>,
-    /// The cars the script made (`PARKED` and `PARKED_ON`), in the order it made them:
+    /// Cars the script has made or captured, in the order first bound:
     /// the world's handle for each. Such a declaration has become a `CAR`
     /// whose handle is its index here (the original's is the car's own index).
     pub cars: Vec<u64>,
+    /// The PLAYER's starting car, then the most recent car occupied, even on foot.
+    #[serde(skip)]
+    pub(crate) last_player_car: Option<u64>,
+    /// Declarations borrowing a car through GET_CAR_INFO. RESET drops the
+    /// binding without unlocking or releasing the actual owner's vehicle.
+    #[serde(skip)]
+    pub(crate) car_aliases: BTreeSet<usize>,
     /// Serials of temporary people created since the last mission cleanup.
     // Stored after the v2 checkpoint fields so older VM records still decode.
     #[serde(skip)]
@@ -562,6 +569,8 @@ impl Vm {
             phone_lock: false,
             phones: Vec::new(),
             cars: Vec::new(),
+            last_player_car: None,
+            car_aliases: BTreeSet::new(),
             bank_alarms: [None; 5],
             freeze_timer: 0,
             temporary_peds: Vec::new(),
@@ -820,6 +829,16 @@ impl Vm {
                 d.handle = self.cars.len() as i32;
                 self.cars.push(car);
             }
+        }
+        if self.last_player_car.is_none() {
+            self.last_player_car = self
+                .decls
+                .iter()
+                .find(|d| d.kind == Some(DeclKind::Player))
+                .and_then(|d| d.nums.first())
+                .and_then(|label| self.decl_labels.get(label))
+                .and_then(|&index| self.bound_car(index))
+                .map(|handle| self.cars[handle]);
         }
     }
 
@@ -1297,6 +1316,9 @@ impl Vm {
     /// One game frame: the events due, the trigger scan, then every process
     /// once.
     pub fn run_frame(&mut self, w: &mut dyn ScriptWorld) {
+        if let Some(car) = w.occupied_car() {
+            self.last_player_car = Some(car);
+        }
         self.run_events(w);
         self.step_doors(w);
         self.step_boarding(w);
@@ -1787,9 +1809,11 @@ impl Vm {
         for serial in self.temporary_peds.drain(..) {
             w.ped_remove(serial);
         }
-        for d in &mut self.decls {
+        for (index, d) in self.decls.iter_mut().enumerate() {
             if d.flag == 0 && d.kind == Some(DeclKind::Car) && d.handle >= 0 {
-                if let Some(&car) = self.cars.get(d.handle as usize) {
+                if !self.car_aliases.remove(&index)
+                    && let Some(&car) = self.cars.get(d.handle as usize)
+                {
                     w.car_unmark(car);
                 }
                 d.handle = -1;
@@ -2341,7 +2365,9 @@ impl Vm {
                 };
                 // A second visit binds a new car. Release the previous one
                 // while its serial is still available through the declaration.
-                if let Some(previous) = self.bound_car(index) {
+                if !self.car_aliases.remove(&index)
+                    && let Some(previous) = self.bound_car(index)
+                {
                     let previous = self.cars[previous];
                     if w.car_pos(previous) == Some((d.pos[0] << 16, d.pos[1] << 16))
                         && w.player_car() != Some(previous)
@@ -2695,6 +2721,56 @@ impl Vm {
                 }
                 self.log.push(format!("mission: pedestrian {p1} spawned"));
                 self.success(slot)
+            }
+            Op::GetCarInfo => {
+                let Some(&dest) = self.decl_labels.get(&p4) else {
+                    return self.failure(slot);
+                };
+                let kind = self.decl_labels.get(&p1).and_then(|&i| self.decls[i].kind);
+                let car = match kind {
+                    Some(DeclKind::Player) => self.last_player_car,
+                    Some(DeclKind::Ped) => self
+                        .passengers
+                        .get(&p1)
+                        .copied()
+                        .filter(|&car| w.car_model(car).is_some())
+                        .or_else(|| {
+                            self.seated_drivers
+                                .get(&p1)
+                                .copied()
+                                .filter(|&car| w.driver_model(car).is_some())
+                        }),
+                    _ => None,
+                };
+                let Some(car) = car else {
+                    return self.failure(slot);
+                };
+                let handle = self
+                    .cars
+                    .iter()
+                    .position(|&serial| serial == car)
+                    .unwrap_or_else(|| {
+                        self.cars.push(car);
+                        self.cars.len() - 1
+                    });
+                let previous = self.bound_car(dest);
+                if previous != Some(handle) {
+                    // Release a temporary car we owned before its only owner
+                    // label is overwritten. Borrowed vehicles keep their owner.
+                    if self.car_aliases.insert(dest)
+                        && self.decls[dest].flag == 0
+                        && let Some(previous) = previous
+                    {
+                        w.car_unmark(self.cars[previous]);
+                    }
+                }
+                self.decls[dest].kind = Some(DeclKind::Car);
+                self.decls[dest].handle = handle as i32;
+                self.ped_serials.remove(&p4);
+                self.seated_drivers.remove(&p4);
+                self.passengers.remove(&p4);
+                self.boarding.remove(&p4);
+                self.paid(slot, w)
             }
             Op::GetDriverInfo => {
                 let Some(car) = self
@@ -4080,6 +4156,14 @@ impl Vm {
         }
         for &serial in &self.temporary_peds {
             h.bytes(&serial.to_le_bytes());
+        }
+        if let Some(car) = self.last_player_car {
+            h.bytes(b"LCAR");
+            h.bytes(&car.to_le_bytes());
+        }
+        for &index in &self.car_aliases {
+            h.bytes(b"CREF");
+            h.u32(index as u32);
         }
         for &c in &self.cars {
             h.bytes(&c.to_le_bytes());
@@ -6917,6 +7001,59 @@ mod tests {
 
     /// NYC's player: `294 PLAYER`, beside car 293.
     const PLAYER_294: &str = "294 1 (105,119,4) PLAYER 293 256\n";
+
+    #[test]
+    fn get_car_info_captures_the_starting_car_then_the_last_occupied_car() {
+        let mut v = vm("1 1 (6,9,4) PARKED 31 0\n2 1 (7,9,4) PARKED 22 0\n\
+            209 1 (6,9,4) PLAYER 2 0\n14050 (0,0,0) DUMMY 0 0\n\
+            14040 (8352,8224,256) FUTUREPED 0 0\n-1\n\
+            0 GET_CAR_INFO 209 1 90 14050 10\n1 PED_ON 14040 0 90 147 0\n\
+            24081 GET_CAR_INFO 209 0 90 14050 20\n24082 PED_BACK 14050 0 90 14040 0\n\
+            24083 GET_CAR_INFO 14040 90 24084 14050 80\n\
+            24084 RESET 0 -1 0 0 0\n90 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            spawns_peds: true,
+            ..Fake::default()
+        };
+        v.place_parked(&mut w);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.bound_car(v.decl_index(14050)), Some(1));
+        // Board a taxi from traffic and leave it before the next capture.
+        let taxi = w.car_on(22, [8, 9, 4], 0).unwrap();
+        w.driving = Some(taxi);
+        frames(&mut v, &mut w, 1);
+        w.driving = None;
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.cars, [7000, 7001, taxi]);
+        // [203] uses the captured car even if the player changes vehicles.
+        w.driving = Some(7000);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.boarding.get(&14040), Some(&(14050, taxi)));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (24084, "RESET"), "pedestrian still on foot");
+        assert_eq!(v.bound_car(v.decl_index(14050)), Some(2));
+        assert_eq!(w.paid, [10, 20]);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.bound_car(v.decl_index(14050)), None);
+        assert!(w.parked.is_empty());
+    }
+
+    #[test]
+    fn get_car_info_requires_both_labels_and_reuses_existing_car_handles() {
+        let mut v = vm("2 1 (6,9,4) PLAYER 1 0\n20 (0,0,0) FUTURECAR 0 0\n-1\n\
+            0 GET_CAR_INFO 2 1 9 20 3\n1 GET_CAR_INFO 2 2 9 20 4\n\
+            2 GET_CAR_INFO 999 9 3 20 8\n3 GET_CAR_INFO 2 9 4 999 16\n\
+            4 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            driving: Some(72),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (4, "DONOWT"));
+        assert_eq!(v.cars, [72]);
+        assert_eq!(v.bound_car(1), Some(0));
+        assert_eq!(w.paid, [3, 4]);
+    }
 
     #[test]
     fn is_ped_in_car_asks_after_his_ped_and_its_cars_model() {

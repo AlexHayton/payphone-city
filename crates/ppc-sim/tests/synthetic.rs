@@ -1495,6 +1495,55 @@ fn destroy_of_a_seated_driver_waits_for_his_car_to_go() {
 }
 
 #[test]
+fn get_car_info_keeps_the_last_vehicle_and_its_borrowed_binding_across_a_checkpoint() {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1 1 (21,15,4) PARKED 0 512\n2 1 (16,15,4) PARKED 0 512\n\
+        3 1 (15,15,4) PLAYER 1 256\n4 (0,0,0) DUMMY 0 0\n5 (0,0,0) DUMMY 0 0\n-1\n\
+        10 IS_PED_IN_CAR 3 11 10 -1 0\n11 GET_CAR_INFO 3 12 90 4 1\n\
+        12 IS_PED_IN_CAR 3 12 13 -1 0\n13 GET_CAR_INFO 3 14 90 5 2\n\
+        14 RESET 0 90 0 0 0\n90 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || world(&b, south(15, 15));
+    let mut w = fresh();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.step(press(Buttons::ENTER));
+    run(&mut w, Buttons::NONE, 180);
+    assert_eq!(w.doing, Doing::Driving);
+    assert_eq!(w.score.score, 1);
+    w.step(press(Buttons::ENTER));
+    // Save on foot just before the script reads the last car a second time.
+    for _ in 0..180 {
+        if w.mission.as_ref().unwrap().running()[0].1 == 13 {
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+    }
+    assert_eq!(w.mission.as_ref().unwrap().running()[0].1, 13);
+    let mut restored = fresh();
+    restored
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    for w in [&mut w, &mut restored] {
+        let mut vm = w.mission.take().unwrap();
+        vm.run_frame(w);
+        assert_eq!(vm.running()[0].1, 14);
+        assert_eq!(w.score.score, 3);
+        assert_eq!(vm.decls[3].handle, 1);
+        assert_eq!(vm.decls[4].handle, 1);
+        let car = vm.cars[1];
+        vm.run_frame(w);
+        assert!(w.traffic.car_mut(car).unwrap().mission);
+        assert_eq!(vm.decls[3].handle, -1);
+        assert_eq!(vm.decls[4].handle, -1);
+        w.mission = Some(vm);
+    }
+    assert_eq!(w.hash(), restored.hash());
+}
+
+#[test]
 fn get_driver_info_keeps_the_seated_driver_across_a_checkpoint() {
     use ppc_sim::mission::{DeclKind, vm::Follows};
 
