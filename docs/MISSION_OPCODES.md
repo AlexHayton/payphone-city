@@ -220,6 +220,9 @@ them.
     drops a `SENDTO` destination, leaves a wreck or the player's car
     alone, pays p5 and takes p2. That driver is what `GET_DRIVER_INFO`
     waits for.
+    `DUMMY_DRIVE_ON` waits for a pedestrian ordered into the named car by
+    type 2, sends the car off as traffic, pays p5 and takes p2.
+    A driver supplied by `CAR_ON` alone leaves it waiting.
     `SENDTO` sends car p1 by road to the block of place p4, where it stops
     and stays, its driver in it. It pays p5 and takes p2. [103]'s ten uses
     name the trigger first; there the car is not sent, as in the original.
@@ -343,7 +346,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 118 of them, 19633 of the 20130 lines (97.5%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 119 of them, 19647 of the 20130 lines (97.6%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -436,7 +439,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  81 | `BANK_ALARM_OFF`           |    16 |   9 |   1 |     1 |     0 |     5 |     0 | yes     |
 |  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 |         |
 | 113 | `SET_NO_COLLIDE`           |    15 |   0 |   0 |     0 |     5 |     5 |     5 |         |
-|  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 |         |
+|  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 | yes     |
 | 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 | yes     |
 |  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 |         |
 |  94 | `UNFREEZE_ENTER`           |    14 |   5 |   4 |     0 |     5 |     0 |     0 | yes     |

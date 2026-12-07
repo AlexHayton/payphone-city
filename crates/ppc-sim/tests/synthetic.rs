@@ -632,8 +632,7 @@ fn change_ped_type_makes_gunmen_and_fleers_and_keeps_them_across_a_checkpoint() 
             w.clone()
         };
         w.drain_log();
-        let car = (33.5, 29.5);
-        let from = [301, 302, 303].map(|l| ped_block(&w, l));
+        let from = ped_block(&w, 301);
         run(&mut w, Buttons::NONE, 200);
         assert!(log_has(&mut w, "ped: gunman"), "restored: {restored}");
         let (fx, fy) = ped_block(&w, 301);
@@ -641,7 +640,7 @@ fn change_ped_type_makes_gunmen_and_fleers_and_keeps_them_across_a_checkpoint() 
             (fx - 27.5).abs().max((fy - 29.5).abs()) > 4.0,
             "the type 7 runs: {:?} from {:?}",
             (fx, fy),
-            from[0]
+            from
         );
         assert_eq!(w.peds.p[slot(&w, 301)].mode, mode::FLEE);
         let ((gx, gy), (lx, ly)) = (ped_block(&w, 302), ped_block(&w, 300));
@@ -649,12 +648,13 @@ fn change_ped_type_makes_gunmen_and_fleers_and_keeps_them_across_a_checkpoint() 
             (gx - lx).abs().max((gy - ly).abs()) < 1.0,
             "302 keeps behind 300"
         );
-        let (cx, cy) = ped_block(&w, 303);
+        let car = w.traffic.standing().find(|c| c.mission).unwrap();
         assert!(
-            (cx - car.0).abs().max((cy - car.1).abs()) < 1.0,
-            "the type 2 walks to the car: {:?}",
-            (cx, cy)
+            w.traffic.has_driver(car.serial),
+            "303 boarded the parked car"
         );
+        let vm = w.mission.as_ref().unwrap();
+        assert_eq!(vm.decls.iter().find(|d| d.label == 303).unwrap().handle, -1);
     }
 }
 
@@ -876,6 +876,92 @@ fn taxi() -> CarInfo {
         doors: vec![door(23, 4), door(24, -7)],
         ..saloon()
     }
+}
+
+#[test]
+fn dummy_drive_on_waits_for_the_assigned_driver_then_departs() {
+    // [102] 825/826 order the walk and immediately wait. [202] polls
+    // IS_PED_IN_CAR before issuing DUMMY_DRIVE_ON.
+    for poll_first in [false, true] {
+        let poll = if poll_first {
+            "824 IS_PED_IN_CAR 139 0 824 0 0\n"
+        } else {
+            ""
+        };
+        let text = format!(
+            "[102]\nT, 22, sanb.cmp, 0,\n1 1\n\
+            2 1 (25,29,4) PLAYER 3280 256\n3280 1 (28,29,4) PARKED 0 0\n\
+            139 1 (1984,1888,256) FUTUREPED 0 0\n140 1 (1824,1902,256) FUTUREPED 0 0\n\
+            141 (0,0,0) DUMMY 0 0\n-1\n820 PED_ON 140 0 -1 148 0\n\
+            821 PED_ON 139 0 -1 147 0\n823 CHANGE_PED_TYPE 139 0 -1 2 3280\n\
+            {poll}826 DUMMY_DRIVE_ON 3280 828 831 0 10\n827 DONOWT 0 0 0 0 0\n\
+            828 GET_DRIVER_INFO 3280 0 831 141 20\n829 IS_PED_IN_CAR 139 0 831 0 40\n\
+            830 IS_PED_IN_CAR 140 831 832 -1 80\n831 DONOWT 0 0 0 0 0\n\
+            832 DONOWT 0 0 0 0 0\n-1\n"
+        );
+        let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+        let fresh = || {
+            let mut map = ped_arena();
+            for x in 5..45 {
+                map.set(x, 29, 2, block(ROAD | 0x08));
+            }
+            let mut w = world(&map, south(25, 29));
+            w.load_section(section);
+            assert!(w.start_mission());
+            w
+        };
+        let mut w = fresh();
+        run(&mut w, Buttons::NONE, 16);
+        let line = |w: &World| w.mission.as_ref().unwrap().running()[0].1;
+        assert_eq!(line(&w), if poll_first { 824 } else { 826 });
+        assert_eq!(w.score.score, 0);
+        let parked = w.traffic.standing().find(|c| c.mission).unwrap().clone();
+        let saved = w.checkpoint().unwrap();
+        let mut w = fresh();
+        w.restore_checkpoint(&saved).unwrap();
+        if poll_first {
+            for _ in 0..250 {
+                if line(&w) == 826 {
+                    break;
+                }
+                run(&mut w, Buttons::NONE, 1);
+            }
+            assert_eq!(line(&w), 826);
+            assert!(w.traffic.has_driver(parked.serial));
+            let seated = w.checkpoint().unwrap();
+            w = fresh();
+            w.restore_checkpoint(&seated).unwrap();
+            assert_eq!(w.checkpoint().unwrap(), seated);
+        }
+        for _ in 0..250 {
+            if line(&w) == 832 {
+                break;
+            }
+            run(&mut w, Buttons::NONE, 1);
+        }
+        assert_eq!(line(&w), 832);
+        run(&mut w, Buttons::NONE, 45);
+        assert_eq!(w.score.score, 70);
+        let car = w.traffic.find_car(parked.serial).unwrap();
+        assert_ne!((car.0, car.1), (parked.x, parked.y));
+        assert!(w.peds.p.iter().any(|p| p.alive && p.remap == 148));
+    }
+}
+
+#[test]
+fn dummy_drive_on_waits_with_a_car_on_driver() {
+    let text = b"[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1 (12,15,4) FUTURECAR 0 0\n2 1 (8,12,4) PLAYER 1 256\n\
+        3 (0,0,0) DUMMY 0 0\n-1\n10 CAR_ON 1 0 -1 0 1\n\
+        11 GET_DRIVER_INFO 1 0 -1 3 2\n12 DUMMY_DRIVE_ON 1 13 13 0 10\n\
+        13 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text).unwrap()[0];
+    let mut w = world(&ped_arena(), south(8, 12));
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 120);
+    assert_eq!(w.mission.as_ref().unwrap().running()[0].1, 12);
+    assert_eq!(w.score.score, 3);
 }
 
 #[test]

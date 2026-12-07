@@ -513,7 +513,7 @@ pub fn side(script_type: u8) -> Side {
     }
 }
 
-/// What a gunman the script gave a goal fires at, kept up as it moves.
+/// A moving script goal for aiming a gun or walking to a driver seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Aim {
     /// The ped with this serial.
@@ -623,8 +623,8 @@ pub struct Peds {
     /// `World::checkpoint` carries it as its own tail.
     #[serde(skip)]
     pub script_types: std::collections::BTreeMap<u64, u8>,
-    /// What each gunman the script gave a ped or a car for his goal fires
-    /// at, by his serial ([`Peds::refresh_aims`]). Outside the wire
+    /// Moving goals of mission gunmen and pedestrians ordered to board
+    /// a car, keyed by pedestrian serial ([`Peds::refresh_aims`]). Outside the wire
     /// format, as `script_types` is: `World::checkpoint` carries it as its
     /// own tail.
     #[serde(skip)]
@@ -760,7 +760,7 @@ impl Peds {
         owner.is_some_and(|o| self.side_of(o) == Side::Friend)
     }
 
-    /// Bring each gunman's aim up to where his goal is now, the ped from
+    /// Refresh each moving goal, taking the pedestrian position from
     /// the pool and the car from `car_at` (16.16 world px). A goal that is
     /// dead, written off or gone leaves him standing where he is, his gun
     /// down.
@@ -786,7 +786,7 @@ impl Peds {
                 }
                 None => {
                     self.aims.remove(&serial);
-                    if p.mode == mode::HUNT {
+                    if matches!(p.mode, mode::HUNT | mode::SENDTO) {
                         p.mode = mode::MISSION;
                         p.speed = 0;
                         p.tx = 0;
@@ -2872,7 +2872,7 @@ impl Peds {
         Some(i)
     }
 
-    fn by_serial(&self, serial: u64) -> Option<usize> {
+    pub(crate) fn by_serial(&self, serial: u64) -> Option<usize> {
         if serial == 0 {
             return None;
         }
@@ -3029,6 +3029,9 @@ impl Peds {
                 }
             }
             2 if at.is_some() => {
+                if let Some(Aim::Car(car)) = aim {
+                    self.aims.insert(serial, Aim::Car(car));
+                }
                 let (x, y) = at.unwrap_or_default();
                 p.tx = x;
                 p.ty = y;
@@ -3298,7 +3301,7 @@ impl SimHash for Peds {
                 h.u8(ty);
             }
         }
-        // And only once a gunman has a ped or a car to aim at.
+        // Moving mission goals.
         if !self.aims.is_empty() {
             h.u32(self.aims.len() as u32);
             for (&serial, &aim) in &self.aims {

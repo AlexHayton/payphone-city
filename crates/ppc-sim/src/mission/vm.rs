@@ -504,6 +504,10 @@ pub struct Vm {
     /// GET_DRIVER_INFO aliases an occupied vehicle without spawning a pedestrian.
     #[serde(skip)]
     pub(crate) seated_drivers: BTreeMap<i32, u64>,
+    /// Cars whose driver boarded under a type-2 order. CAR_ON drivers do
+    /// not satisfy DUMMY_DRIVE_ON, even when named by GET_DRIVER_INFO.
+    #[serde(skip)]
+    pub(crate) boarded_cars: BTreeSet<u64>,
     /// `PED_BACK`'s orders not carried out yet: a pedestrian's label, and
     /// the label and serial of the car he walks to.
     #[serde(skip)]
@@ -585,6 +589,7 @@ impl Vm {
             temporary_peds: Vec::new(),
             ped_serials: BTreeMap::new(),
             seated_drivers: BTreeMap::new(),
+            boarded_cars: BTreeSet::new(),
             boarding: BTreeMap::new(),
             passengers: BTreeMap::new(),
             park_car: None,
@@ -1000,15 +1005,32 @@ impl Vm {
             .push(format!("mission: door {} closes", self.decls[d.decl].label));
     }
 
-    /// Once a game frame before the script: each running door
-    /// animation counts its frame; every [`DOOR_FRAME_DELAY`] it steps, and
-    /// on its last frame the door is open or shut, with
-    /// the garage door's sound (sample 0x26).
+    /// Seat arriving type-2 drivers and transfer their script bindings.
     /// `PED_BACK`'s walkers, each frame: one whose car has gone or been
     /// written off stops where he is; one within [`BOARD_REACH`] of his car
     /// gets in and leaves the pool, as a seated driver has; the rest go on
     /// towards where it is now.
     fn step_boarding(&mut self, w: &mut dyn ScriptWorld) {
+        self.boarded_cars
+            .retain(|&car| w.driver_model(car).is_some() && w.car_health(car) > 0);
+        for (slot, ped, car) in w.board_mission_drivers() {
+            self.boarded_cars.insert(car);
+            self.temporary_peds.retain(|&s| s != ped);
+            self.ped_serials.retain(|label, serial| {
+                if *serial != ped {
+                    return true;
+                }
+                self.decls[self.decl_labels[label]].handle = -1;
+                self.boarding.remove(label);
+                self.seated_drivers.insert(*label, car);
+                false
+            });
+            if let Some(arrow) = &mut self.arrow
+                && arrow.follows == Follows::Ped(slot)
+            {
+                arrow.follows = Follows::Driver(car);
+            }
+        }
         let orders: Vec<_> = self.boarding.iter().map(|(&l, &o)| (l, o)).collect();
         for (label, (car_label, car)) in orders {
             let index = self.decl_index(label);
@@ -1059,6 +1081,10 @@ impl Vm {
             .copied()
     }
 
+    /// Once a game frame before the script: each running door
+    /// animation counts its frame; every [`DOOR_FRAME_DELAY`] it steps, and
+    /// on its last frame the door is open or shut, with
+    /// the garage door's sound (sample 0x26).
     fn step_doors(&mut self, w: &mut dyn ScriptWorld) {
         for k in 0..self.doors.len() {
             let d = &mut self.doors[k];
@@ -2627,6 +2653,18 @@ impl Vm {
                 }
                 self.paid(slot, w)
             }
+            Op::DummyDriveOn => {
+                let car = self
+                    .decl_labels
+                    .get(&p1)
+                    .and_then(|&index| self.bound_car(index))
+                    .map(|i| self.cars[i]);
+                let Some(car) = car.filter(|c| self.boarded_cars.contains(c)) else {
+                    return Step::Stay;
+                };
+                w.car_dummy_on(car);
+                self.paid(slot, w)
+            }
             // SENDTO car _ _ place: p1's car drives itself by road to the
             // block of p4's place (a DUM_MISSION_TRIG's, in nearly every
             // stock use), stops there and stays, its driver in it
@@ -2857,6 +2895,7 @@ impl Vm {
                     DriverExit::NoDriver if seated.is_some() => self.paid(slot, w),
                     DriverExit::NoDriver => self.failure(slot),
                     DriverExit::OnFoot { slot: ped, serial } => {
+                        self.boarded_cars.remove(&car);
                         let mut permanent = false;
                         self.seated_drivers.retain(|label, vehicle| {
                             if *vehicle != car {
@@ -4171,6 +4210,12 @@ impl Vm {
             for (&label, &serial) in &self.seated_drivers {
                 h.i32(label);
                 h.bytes(&serial.to_le_bytes());
+            }
+        }
+        if !self.boarded_cars.is_empty() {
+            h.bytes(b"DDO1");
+            for car in &self.boarded_cars {
+                h.bytes(&car.to_le_bytes());
             }
         }
         if !self.boarding.is_empty() {

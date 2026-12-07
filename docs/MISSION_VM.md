@@ -352,6 +352,14 @@ missions.
     `3921 UNLOCK_DOOR 1020`), whose second number is the car. What the
     original reads from a trigger's record there is unknown; the VM
     unlocks nothing.
+- **`DUMMY_DRIVE_ON`** waits for a type-2 pedestrian to board car p1.
+  Boarding happens independently of this process: [202] lines 259–262 poll
+  `IS_PED_IN_CAR` before issuing the command. Once the driver has boarded,
+  the car sets off as traffic, the process pays p5 and takes p2. Both the
+  pedestrian's own label and a subsequent `GET_DRIVER_INFO` name the driver.
+  The DOSBox-X measurements are in `M6B_PROBES.md`. The simulation uses
+  a 24-original-pixel reach on each axis on the car's layer and seats the
+  driver in one step; the door animation and its timing are approximate.
 - **`DUMMYON`** gives the car `p1` names a driver, and it drives off as
   ordinary traffic. It then pays `p5` and takes `p2`. This follows AmiGTA1
   (`gta_traffic_wake`) and was not probed.
@@ -626,7 +634,7 @@ missions.
   | ---: | ---: | --- | --- | --- |
   | 0 | 25 | stands (3) | stands | waiting for a `PED_SENDTO`, or after a failure |
   | 1, 21 | 24 | stands and fires (3) | gunman, bursts | police-style attackers of the player |
-  | 2 | 53 | walks to the car (4), then boards it (7) | walks to the car | before a `DUMMY_DRIVE_ON` |
+  | 2 | 53 | walks to the car (4), then boards it (7) | walks to the car and boards as its driver | before a `DUMMY_DRIVE_ON` |
   | 4 | 25 | walks (3) | walks about as a passer-by | after `WAIT_FOR_PED` arrives; a line's leader |
   | 5 | 25 | follows (4) | keeps behind the ped (or the player) | escorts, guards; a line's followers |
   | 6 | 36 | walks about (2) | walks about | the D.A. "out jogging" |

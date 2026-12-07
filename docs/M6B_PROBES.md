@@ -630,3 +630,23 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   python3 tools/dosprobe/cheat_name.py london69 /tmp/asawindow.probe --name asawindow
   python3 tools/dosprobe/run.py --exe gta8_uk.exe --cycles 150000 --script /tmp/asawindow.probe --out /tmp/asawindow --png
   ```
+
+### DUMMY_DRIVE_ON (GTA8.EXE)
+
+On the `ped_back` probe arena, leave parked car 1 at (128,128,4) and the
+player on foot. Spawn pedestrian 20 at (8352,8224,256), remap 147, and a
+stationary bystander 21 at (8224,8238,256), remap 148. After both
+`PED_ON`s, run `CHANGE_PED_TYPE 20 0 -1 2 1`, `DUMMY_DRIVE_ON 1 0 -1 0 10`,
+then test each pedestrian with `IS_PED_IN_CAR`, paying 100 for 20 and
+1,000 for 21. Use the four menu taps from `ped_back.probe`, no further
+input, 150,000 cycles. Read the score and remaps with `gta8.py peds`.
+
+- At 13.3 s the score was zero and 20 was walking (mode 4). At 14 s he
+  was in mode 7 about 21 original pixels from the car centre. By 15 s
+  the score was 110. The nearer bystander stayed in mode 3. Omitting
+  the type change left the score at zero through 28 s.
+- Polling `IS_PED_IN_CAR` in place of opcode 83 paid 100 by 14 s.
+  A second consecutive opcode 83 could also complete and pay again.
+- A separate `CAR_ON` at (128,129,4) paid 1 and `GET_DRIVER_INFO` paid 2.
+  Opcode 83 on that car left the score at 3 through 28 s. An unmade
+  FUTURECAR with distinct paid success and failure markers reached neither.
