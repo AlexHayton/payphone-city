@@ -242,6 +242,15 @@ pub struct Phone {
     pub frame: u8,
 }
 
+/// An active mission payphone bank (`MPHONES` trigger) with unanswered phones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhoneBank {
+    /// Block coordinates `(x, y)` of the `MPHONES` trigger.
+    pub block: [i32; 2],
+    /// Number of unanswered `TELEPHONE` declarations remaining in this bank.
+    pub remaining: usize,
+}
+
 /// An event on the game's timed queue (it runs
 /// the ones due once a frame, before the script). Only the ones the ported
 /// commands schedule are kept.
@@ -1302,6 +1311,38 @@ impl Vm {
             .map(|(s, p)| match self.cmds.get(p.cmd) {
                 Some(c) => (s, c.label, c.name.as_str()),
                 None => (s, -1, "past the end"),
+            })
+            .collect()
+    }
+
+    /// Enabled `MPHONES` payphone banks that still have unanswered phones.
+    pub fn available_phone_banks(&self) -> Vec<PhoneBank> {
+        self.triggers
+            .iter()
+            .filter(|trig| trig.kind == TYPE_MPHONES && trig.state != TriggerState::Disabled)
+            .filter_map(|trig| {
+                let &ci = self.cmd_labels.get(&trig.line)?;
+                let cmd = self.cmds.get(ci)?;
+                if cmd.op != Some(Op::Mphone) {
+                    return None;
+                }
+                let first = cmd.p[0];
+                let count = cmd.p[2];
+                if count <= 0 {
+                    return None;
+                }
+                let last = first.saturating_add(count.saturating_sub(1));
+                let remaining = self
+                    .decl_labels
+                    .range(first..=last.max(first))
+                    .filter(|&(_, &d)| {
+                        self.decls[d].kind == Some(DeclKind::Telephone) && self.decls[d].handle >= 0
+                    })
+                    .count();
+                (remaining > 0).then_some(PhoneBank {
+                    block: [trig.block[0], trig.block[1]],
+                    remaining,
+                })
             })
             .collect()
     }
@@ -5472,6 +5513,54 @@ mod tests {
         assert!(v.running().is_empty());
         assert!(!v.ringing && !v.phone_lock);
         assert!(w.paid.is_empty());
+    }
+
+    #[test]
+    fn available_phone_banks_tracks_enabled_and_unanswered_phones() {
+        let mut v = vm("10 1 (50,50,4) TELEPHONE 0 0\n\
+             11 1 (51,50,4) TELEPHONE 0 256\n\
+             12 1 (80,90,4) TELEPHONE 0 0\n\
+             20 1 (50,50,4) MPHONES 100 3\n\
+             21 1 (80,90,4) MPHONES 110 3\n\
+             -1\n\
+             0 DONOWT 0 0 0 0 0\n\
+             100 MPHONE 10 0 2 30 0\n\
+             110 MPHONE 12 0 1 30 0\n\
+             -1\n");
+        assert_eq!(
+            v.available_phone_banks(),
+            vec![
+                PhoneBank {
+                    block: [50, 50],
+                    remaining: 2,
+                },
+                PhoneBank {
+                    block: [80, 90],
+                    remaining: 1,
+                },
+            ]
+        );
+
+        v.triggers[1].state = TriggerState::Disabled;
+        assert_eq!(
+            v.available_phone_banks(),
+            vec![PhoneBank {
+                block: [50, 50],
+                remaining: 2,
+            }]
+        );
+
+        v.decls[0].handle = -1;
+        assert_eq!(
+            v.available_phone_banks(),
+            vec![PhoneBank {
+                block: [50, 50],
+                remaining: 1,
+            }]
+        );
+
+        v.decls[1].handle = -1;
+        assert!(v.available_phone_banks().is_empty());
     }
 
     #[test]

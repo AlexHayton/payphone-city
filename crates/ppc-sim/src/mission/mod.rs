@@ -25,7 +25,7 @@
 pub mod crane;
 pub mod vm;
 
-pub use vm::Vm;
+pub use vm::{PhoneBank, Vm};
 
 /// Names in the original's order: `enum`, its `ALL` table, `name` and the
 /// lookup by name, which takes the first match as the original's search does.
