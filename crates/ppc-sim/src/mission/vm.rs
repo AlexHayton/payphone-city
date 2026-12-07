@@ -423,7 +423,7 @@ pub enum Brief {
     Big { key: i32 },
     /// `CANCEL_BRIEFING`: the pager is taken down, as AmiGTA1 does it.
     PagerOff,
-    /// Clear the previous job's messages on answering a mission phone.
+    /// Clear active mission messages.
     Clear,
 }
 
@@ -1757,7 +1757,9 @@ impl Vm {
             };
             match c.op {
                 Some(Op::KfProcess) => return true,
-                None | Some(Op::End | Op::Reset | Op::ResetKf) => return false,
+                None | Some(Op::End | Op::Reset | Op::ResetWithBriefs | Op::ResetKf) => {
+                    return false;
+                }
                 Some(_) => {}
             }
             i = match c.p[1] {
@@ -3477,10 +3479,13 @@ impl Vm {
             Op::Answer => self.answer_call(p, slot, ci, w),
             Op::Mphone => self.mphone(p, slot, ci, w),
             // The loop and clean-ups above, then pay and move on.
-            Op::Reset => {
+            Op::Reset | Op::ResetWithBriefs => {
                 self.end_others(slot);
                 self.clean_up(w);
-                self.log.push("mission: RESET".into());
+                if op == Op::ResetWithBriefs {
+                    self.briefs.push(Brief::Clear);
+                }
+                self.log.push(format!("mission: {}", op.name()));
                 self.paid(slot, w)
             }
             // A kill frenzy's process: keep class 2, which `RESET` spares
@@ -5531,6 +5536,48 @@ mod tests {
         assert_eq!(w.parked, ["unmark 7000"]);
         assert_eq!(v.drain_briefs(), [Brief::Clear]);
         assert!(w.paid.is_empty());
+    }
+
+    #[test]
+    fn reset_with_briefs_clears_the_previous_messages_before_the_failure_card() {
+        // Both section 102 failure handlers fall through to MESSAGE_BRIEF 2501.
+        for label in [17774, 17792] {
+            let mut v = vm(&format!(
+                "-1\n0 P_BRIEF 0 {label} 0 0 1002\n{label} RESET_WITH_BRIEFS 0 0 -1 0 0\n\
+                 {} MESSAGE_BRIEF 0 0 -1 0 2501\n{} SURVIVE 0 0 0 100 0\n-1\n",
+                label + 1,
+                label + 2
+            ));
+            let mut w = Fake::default();
+            frames(&mut v, &mut w, 3);
+            assert_eq!(
+                v.drain_briefs(),
+                [
+                    Brief::Pager {
+                        key: 1002,
+                        secs: None
+                    },
+                    Brief::Clear,
+                    Brief::Big { key: 2501 }
+                ]
+            );
+            assert_eq!(on(&v), (label + 2, "SURVIVE"));
+            assert!(w.paid.is_empty());
+        }
+    }
+
+    #[test]
+    fn reset_with_briefs_stops_the_alarm_pays_once_and_takes_p2() {
+        let mut v = vm("241 (128,141,3) DUMMY 0 0\n-1\n\
+            0 BANK_ALARM_ON 0 0 0 241 0\n1 RESET_WITH_BRIEFS 0 3 -1 0 37\n\
+            2 DONOWT 0 -1 0 0 500\n3 SURVIVE 0 -1 0 30 100\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert!(v.bank_alarms[0].is_some());
+        frames(&mut v, &mut w, 1);
+        assert!(v.bank_alarms.iter().all(Option::is_none));
+        assert_eq!(w.paid, [37]);
+        assert_eq!(on(&v), (3, "SURVIVE"));
     }
 
     #[test]

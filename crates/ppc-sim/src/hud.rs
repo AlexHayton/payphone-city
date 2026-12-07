@@ -78,6 +78,6 @@ pub enum HudEvent {
     CarName { model: u8 },
     /// Scroll the player's crime tally on a bust.
     BustCrimes { crimes: [u32; crime::COUNT] },
-    /// Clear active mission messages when a new phone job starts.
+    /// Clear active mission messages.
     ClearBriefs,
 }

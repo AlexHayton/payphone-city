@@ -295,9 +295,10 @@ them.
     or seated pedestrian dies, or the player dies. Then it pays p5 and takes
     p2. A positive p4 sets the timeout in frames, and expiry takes p3 without
     pay. With no timeout, an unspawned target keeps it waiting.
-  - `RESET` and an answered `MPHONE` release temporary mission cars to traffic.
-    They also remove temporary telephone objects. Flagged cars and phones survive
-    cleanup. Answering clears the previous job’s messages.
+  - `RESET`, `RESET_WITH_BRIEFS` and an answered `MPHONE` release temporary
+    mission cars to traffic and remove temporary telephone objects. Flagged
+    cars and phones survive cleanup. Answering and `RESET_WITH_BRIEFS`
+    clear the previous job’s messages.
     `MPHONE` skips missing and non-phone labels, keeps each phone’s handler
     offset, and ends the process if the group contains no phones.
 - **Any other command:** a process that reaches it waits there and logs
@@ -346,7 +347,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 119 of them, 19647 of the 20130 lines (97.6%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 120 of them, 19649 of the 20130 lines (97.6%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -477,7 +478,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  13 | `OBTAIN`                   |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 117 | `PARKED_PIXELS_ON`         |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  84 | `PLAYER_ARE_BOTH_ONSCREEN` |     2 |   1 |   0 |     0 |     0 |     0 |     1 | yes     |
-| 145 | `RESET_WITH_BRIEFS`        |     2 |   0 |   0 |     2 |     0 |     0 |     0 |         |
+| 145 | `RESET_WITH_BRIEFS`        |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
 |  41 | `SETUP_REPO`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 |  14 | `THROW`                    |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 126 | `WRECK_A_TRAIN`            |     2 |   1 |   1 |     0 |     0 |     0 |     0 | yes     |

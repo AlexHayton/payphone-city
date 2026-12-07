@@ -264,9 +264,14 @@ missions.
     - clears the mission arrow;
     - stops active mission sounds/alarms.
   - Pays `p5` and moves on by `p2`.
-- **`RESET_WITH_BRIEFS`**: distinct from `RESET`. Runs the same process loop
-  and clean-ups plus clearing active briefs, while leaving certain sound
-  channels alone. AmiGTA1 treats the two as one.
+- **`RESET_WITH_BRIEFS`** runs the `RESET` process loop and mission cleanup,
+  then clears active briefs, pays `p5` and follows `p2`. In paired GTA8.EXE
+  runs, a timed pager and a mobile brief stayed visible after `RESET` and
+  disappeared after `RESET_WITH_BRIEFS`. Both cleared the bank alarm's
+  active byte. Each paid 37 (score 3 to 40), then the command at the explicit
+  success label paid 100. Other sound channels were not measured.
+  In section 102, labels 17774 and 17792 fall through to the failure card
+  (`MESSAGE_BRIEF 2501`) after clearing the previous messages.
 - **`KEEP_THIS_PROC`**: sets the process's keep class to 1, then pays and
   moves on by `p2`.
 - **`KILL_PROCESS`** pays `p5` and ends the processes in the named
