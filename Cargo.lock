@@ -2354,6 +2354,7 @@ dependencies = [
  "bytemuck",
  "glam 0.30.10",
  "log",
+ "pollster",
  "ppc-assets",
  "ppc-formats",
  "serde",

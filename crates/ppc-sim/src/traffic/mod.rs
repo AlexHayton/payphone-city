@@ -31,6 +31,7 @@ use ppc_formats::style::CarInfo;
 use crate::hash::{SimHash, StateHasher};
 use crate::map::{SimMap, nav};
 use crate::route::{self, Node, Router};
+use crate::view::SimView;
 use geom::{box_hit, box_hit_block, box_mtv};
 use roads::{Boxes, LANE_KERB, LANE_TARGET, heading_step};
 
@@ -42,6 +43,9 @@ const BS: u32 = FP + 5;
 pub const MAX_CARS: usize = 192;
 /// Cars the fleet tops up to by default.
 pub const FLEET_CAP: usize = 20;
+const FLEET_CAP_MAX: usize = 44;
+const DESPAWN_MARGIN: i32 = 9;
+const IN_VIEW_MARGIN: i32 = 3;
 
 pub(crate) const SPAWN_TICKS: i32 = 25;
 const HALFRATE_MARGIN: i32 = 3;
@@ -580,6 +584,10 @@ pub struct Traffic {
     pub tick: u64,
     /// Blocks from the camera to the view's edge, across.
     pub view_blocks: i32,
+    /// Blocks from the camera to the view's vertical edge (`0` falls back
+    /// to `view_blocks` for square-view callers).
+    #[serde(skip)]
+    view_blocks_y: i32,
     cam_bx: i32,
     cam_by: i32,
     pub fleet_cap: usize,
@@ -643,6 +651,7 @@ impl Traffic {
             spawn_wait: 0,
             tick: 0,
             view_blocks: 5,
+            view_blocks_y: 0,
             cam_bx: 0,
             cam_by: 0,
             fleet_cap: FLEET_CAP,
@@ -690,9 +699,35 @@ impl Traffic {
         }
     }
 
-    /// The view's half-width in blocks; clamped to 3..=24.
+    #[inline]
+    fn view_y(&self) -> i32 {
+        if self.view_blocks_y > 0 {
+            self.view_blocks_y
+        } else {
+            self.view_blocks
+        }
+    }
+
+    /// The view's half-width in blocks; clamped to 3..=25. Leaves
+    /// vertical view equal to horizontal for square-view callers.
     pub fn set_view_blocks(&mut self, blocks: i32) {
-        self.view_blocks = blocks.clamp(3, 24);
+        self.view_blocks = blocks.clamp(3, 25);
+        self.view_blocks_y = 0;
+    }
+
+    /// Set the simulation's rectangular view half-extents in blocks.
+    pub fn set_view(&mut self, view: SimView) {
+        self.view_blocks = view.half_w.clamp(3, 25);
+        self.view_blocks_y = view.half_h.clamp(3, 25);
+    }
+
+    /// Scale [`FLEET_CAP`] linearly with the despawn box's perimeter so
+    /// street density stays balanced across `view` sizes without jamming
+    /// junctions.
+    pub fn cap_for(view: SimView) -> usize {
+        let perim = (view.half_w + DESPAWN_MARGIN + view.half_h + DESPAWN_MARGIN) as usize;
+        let base = (2 * (SimView::AMIGTA1.half_w + DESPAWN_MARGIN)) as usize;
+        (FLEET_CAP * perim / base).clamp(FLEET_CAP, FLEET_CAP_MAX)
     }
 
     /// The player, for following gaps: centre, speed, layer and half
@@ -821,11 +856,11 @@ impl Traffic {
         radius: i32,
         want: usize,
     ) -> usize {
-        self.park_band(map, cars, bx, by, 1, radius, want)
+        self.park_band(map, cars, bx, by, 1, radius, 1, radius, want, false)
     }
 
-    /// Place up to `want` cars on road blocks in the square rings
-    /// `ring_lo..=ring_hi` around `(bx, by)`.
+    /// Place up to `want` cars on road blocks in the rectangular rings
+    /// from `(lo_x, lo_y)` out to `(hi_x, hi_y)` around `(bx, by)`.
     #[allow(clippy::too_many_arguments)]
     fn park_band(
         &mut self,
@@ -833,9 +868,12 @@ impl Traffic {
         cars: &[CarInfo],
         bx: i32,
         by: i32,
-        ring_lo: i32,
-        ring_hi: i32,
+        lo_x: i32,
+        hi_x: i32,
+        lo_y: i32,
+        hi_y: i32,
         want: usize,
+        directional: bool,
     ) -> usize {
         if cars.is_empty() {
             return 0;
@@ -880,22 +918,73 @@ impl Traffic {
             return 0;
         }
 
+        // Order sides (0 N, 1 S, 2 W, 3 E): when driving, spawn ahead first,
+        // then flanks, then behind; when still, rotate sides across top-ups.
+        let sides: [usize; 4] = if !directional {
+            [0, 1, 2, 3]
+        } else {
+            let phase = (self.tick / SPAWN_TICKS as u64) as usize;
+            if self.pl_active && self.pl_moved > PL_STILL_PX {
+                let (mvx, mvy) = (self.pl_x - self.pl_prev_x, self.pl_y - self.pl_prev_y);
+                let flip = phase & 1;
+                if mvy.abs() >= mvx.abs() && mvy < 0 {
+                    [0, [2, 3][flip], [3, 2][flip], 1]
+                } else if mvy.abs() >= mvx.abs() {
+                    [1, [3, 2][flip], [2, 3][flip], 0]
+                } else if mvx >= 0 {
+                    [3, [0, 1][flip], [1, 0][flip], 2]
+                } else {
+                    [2, [1, 0][flip], [0, 1][flip], 3]
+                }
+            } else {
+                let s0 = phase & 3;
+                [s0, (s0 + 1) & 3, (s0 + 2) & 3, (s0 + 3) & 3]
+            }
+        };
+
         let mut placed = 0;
-        let mut ring = ring_lo;
-        while ring <= ring_hi && placed < want {
-            for side in 0..4 {
+        let bands = (hi_x - lo_x).max(hi_y - lo_y).max(0);
+        for band in 0..=bands {
+            if placed >= want {
+                break;
+            }
+            let rx = (lo_x + band).min(hi_x);
+            let ry = (lo_y + band).min(hi_y);
+            for (side_pos, &side) in sides.iter().enumerate() {
                 if placed >= want {
                     break;
                 }
-                for step in -ring..=ring {
-                    if placed >= want {
+                let (lo_s, hi_s) = if side == 0 || side == 1 {
+                    (-rx, rx)
+                } else if directional {
+                    (-(ry - 1), ry - 1)
+                } else {
+                    (-ry, ry)
+                };
+                if lo_s > hi_s {
+                    continue;
+                }
+                let span = hi_s - lo_s + 1;
+                let off = if directional {
+                    (self.next_rand() % span as u64) as i32
+                } else {
+                    0
+                };
+                let side_cap = if directional && band == 0 && side_pos == 0 && want >= 3 {
+                    placed + (want + 1) / 2
+                } else {
+                    want
+                };
+                for k in 0..span {
+                    if placed >= want || placed >= side_cap {
                         break;
                     }
+                    let step = lo_s + (off + k) % span;
                     let (cx, cy) = match side {
-                        0 => (bx + step, by - ring),
-                        1 => (bx + step, by + ring),
-                        2 => (bx - ring, by + step),
-                        _ => (bx + ring, by + step),
+                        0 => (bx + step, by - ry),
+                        1 => (bx + step, by + ry),
+                        2 => (bx - rx, by + step),
+                        _ => (bx + rx, by + step),
                     };
                     if self.n >= MAX_CARS {
                         return placed as usize;
@@ -905,7 +994,6 @@ impl Traffic {
                     }
                 }
             }
-            ring += 1;
         }
         placed as usize
     }
@@ -1025,101 +1113,61 @@ impl Traffic {
         let serial = self.next_serial;
         let top = (i64::from(info.max_speed) * STYLE_SPEED_UNIT).min(SPEED_CRUISE * SPEED_UNIT);
         let lane_axis = i32::from(ang & 127 == 64);
-        // AmiGTA1 writes these fields into the next slot and leaves the
-        // rest as the slot's last car had them.
+        // Reset every field when reusing a fleet slot so stale flags (e.g.
+        // `resident`, `locked`, `invuln`, `swap`, `cruise`) cannot leak.
         let n = self.n;
-        let car = &mut self.cars[n];
-        car.honk = 0;
-        car.honk_pat = 0;
-        car.hunt = 0;
-        car.hunt_fuse = 0;
-        car.mission = false;
-        car.mdest_on = false;
-        car.mdest_x = 0;
-        car.mdest_y = 0;
-        car.mf_x = -1;
-        car.mf_y = -1;
-        car.arrived = false;
-        car.svc = 0;
-        car.cop = 0;
-        car.cop_wait = 0;
-        car.cop_re = 0;
-        car.cop_dest_x = 0;
-        car.cop_dest_y = 0;
-        car.uturn_cool = 0;
-        car.fire_ticks = 0;
-        car.driver = false;
-        car.serial = serial;
-        car.convoy = serial;
-        car.book_lx = -1;
-        car.book_ly = -1;
-        car.x = px + ox;
-        car.y = py + oy;
-        car.layer = z;
-        car.angle = ang & 255;
-        car.model = mi;
-        car.done = false;
-        car.top = top;
-        car.speed = top;
-        car.accel = if info.accel != 0 {
-            i64::from(info.accel) * ACCEL_UNIT
-        } else {
-            ACCEL
+        self.cars[n] = Car {
+            serial,
+            convoy: serial,
+            book_lx: -1,
+            book_ly: -1,
+            x: px + ox,
+            y: py + oy,
+            layer: z,
+            angle: ang & 255,
+            model: mi,
+            done: false,
+            top,
+            speed: top,
+            accel: if info.accel != 0 {
+                i64::from(info.accel) * ACCEL_UNIT
+            } else {
+                ACCEL
+            },
+            brake: if info.braking != 0 {
+                i64::from(info.braking) * BRAKE_UNIT
+            } else {
+                BRAKE
+            },
+            face: ang & 255,
+            face16: i64::from(ang & 255) << FP,
+            turn_radius: TURN_RADIUS,
+            since_turn: AFTER_TURN,
+            turn_from: ang & 255,
+            allow_turn: true,
+            lane_bx: cx,
+            lane_by: cy,
+            appr_bx: cx,
+            appr_by: cy,
+            lead_idx: -1,
+            lane_target: tgt,
+            lane_axis,
+            lane_off: i64::from((if lane_axis != 0 { cy } else { cx }) * 32 + tgt) << FP,
+            lane_dir: ang & 255,
+            lane_set: true,
+            hold: hold::NONE,
+            want_route: true,
+            hint_bx: -1,
+            hint_by: -1,
+            last_bx: cx,
+            last_by: cy,
+            dest_x: cx,
+            dest_y: cy,
+            mf_x: -1,
+            mf_y: -1,
+            remap: -1,
+            ..Car::default()
         };
-        car.brake = if info.braking != 0 {
-            i64::from(info.braking) * BRAKE_UNIT
-        } else {
-            BRAKE
-        };
-        car.face = ang & 255;
-        car.turn = 0;
-        car.pull = 0;
-        car.pull_left = false;
-        car.turn_accum = 0;
-        car.turn_radius = TURN_RADIUS;
-        car.since_turn = AFTER_TURN;
-        car.turn_from = ang & 255;
-        car.turn_lock = 0;
-        car.crossing = false;
-        car.abandoned = false;
-        car.wrecked = false;
-        car.damage = 0;
-        car.dmg_bits = 0;
-        car.fuse = 0;
-        car.bombed = false;
-        car.player_kill = false;
-        car.knock = 0;
-        car.recover = 0;
-        car.allow_turn = true;
-        car.lane_bx = cx;
-        car.lane_by = cy;
-        car.appr_bx = cx;
-        car.appr_by = cy;
-        car.odo = 0;
-        car.turn_free_at = 0;
-        car.arc_s = 0;
-        car.arc_len = 0;
-        car.lane_fix = 0;
-        car.lane_target = tgt;
-        car.lane_axis = lane_axis;
-        car.lane_off = i64::from((if lane_axis != 0 { cy } else { cx }) * 32 + tgt) << FP;
-        car.lane_dir = ang & 255;
-        car.lane_set = true;
-        car.wait = 0;
-        car.hold = hold::NONE;
-        car.at_light = false;
-        car.reverse = 0;
-        car.clear_path();
-        car.want_route = true;
-        car.route_cool = 0;
-        car.hint_bx = -1;
-        car.hint_by = -1;
-        car.hint_val = 0;
-        car.last_bx = cx;
-        car.last_by = cy;
-        car.dest_x = cx;
-        car.dest_y = cy;
-        car.remap = -1;
         self.n += 1;
         // One patrol car on the streets when there is none.
         if self.n_cop_patrol + self.n_cop_chasing < 1
@@ -1660,11 +1708,18 @@ impl Traffic {
         (best, lead, lead_i)
     }
 
-    /// Is block `(bx, by)` inside the despawn square, where the player may
-    /// see it?
+    /// Is block `(bx, by)` near enough to the camera to count as visible?
     fn in_view(&self, bx: i32, by: i32) -> bool {
-        let r = self.view_blocks + 9;
-        bx - self.cam_bx < r && self.cam_bx - bx < r && by - self.cam_by < r && self.cam_by - by < r
+        let rx = self.view_blocks + IN_VIEW_MARGIN;
+        let ry = self.view_y() + IN_VIEW_MARGIN;
+        (bx - self.cam_bx).abs() <= rx && (by - self.cam_by).abs() <= ry
+    }
+
+    /// Is block `(bx, by)` inside the despawn keep zone around the camera?
+    fn in_keep_zone(&self, bx: i32, by: i32) -> bool {
+        let rx = self.view_blocks + DESPAWN_MARGIN;
+        let ry = self.view_y() + DESPAWN_MARGIN;
+        (bx - self.cam_bx).abs() <= rx && (by - self.cam_by).abs() <= ry
     }
 
     /// Head to head with the car ahead, which is waiting on us too: should
@@ -1690,8 +1745,20 @@ impl Traffic {
         c.y = i64::from(ny * 32 + LANE_TARGET) << FP;
         c.angle = ang;
         c.face = ang;
+        c.face16 = i64::from(ang) << FP;
         c.turn = 0;
+        c.turn_accum = 0;
         c.turn_lock = 0;
+        c.arc_s = 0;
+        c.arc_len = 0;
+        c.crossing = false;
+        c.swap = 0;
+        c.swap_wait = 0;
+        c.swap_ticks = 0;
+        c.reverse = 0;
+        c.cruise = 0;
+        c.pull = 0;
+        c.offroad = false;
         c.clear_path();
         c.want_route = true;
         c.wait = 0;
@@ -1731,9 +1798,10 @@ impl Traffic {
         if best == 0 {
             return false;
         }
-        let c = &mut self.cars[idx];
-        Self::escape_place(c, bx + dx * best, by + dy * best, ang);
-        c.speed = c.top;
+        let (nx, ny) = (bx + dx * best, by + dy * best);
+        Self::escape_place(&mut self.cars[idx], nx, ny, ang);
+        self.line_from_block(map, idx, nx, ny, ang);
+        self.cars[idx].speed = self.cars[idx].top;
         true
     }
 
@@ -1741,6 +1809,7 @@ impl Traffic {
     /// up to 8 blocks away.
     fn escape_hop(&mut self, map: &SimMap, cars: &[CarInfo], idx: usize, bx: i32, by: i32) -> bool {
         let layer = self.cars[idx].layer;
+        let len = world_len(&cars[self.cars[idx].model]);
         for r in 1..=8 {
             for dy in -r..=r {
                 for dx in -r..=r {
@@ -1748,11 +1817,17 @@ impl Traffic {
                         continue;
                     }
                     let (nx, ny) = (bx + dx, by + dy);
-                    if !roads::drivable(map, nx, ny, layer) || self.in_view(nx, ny) {
+                    if !roads::drivable(map, nx, ny, layer)
+                        || self.is_junction(nx, ny, layer)
+                        || self.in_view(nx, ny)
+                    {
                         continue;
                     }
                     for a in [0, 64, 128, 192] {
-                        if !roads::dir_allowed(map, nx, ny, layer, a) {
+                        let axis = if a & 127 == 64 { 64 } else { 0 };
+                        if !roads::dir_allowed(map, nx, ny, layer, a)
+                            || !roads::fits(map, nx, ny, layer, axis, len)
+                        {
                             continue;
                         }
                         let (sx, sy) = heading_step(a);
@@ -1764,9 +1839,9 @@ impl Traffic {
                         if !self.car_free_at(cars, idx, px, py, a) {
                             continue;
                         }
-                        let c = &mut self.cars[idx];
-                        Self::escape_place(c, nx, ny, a);
-                        c.speed = 0;
+                        Self::escape_place(&mut self.cars[idx], nx, ny, a);
+                        self.line_from_block(map, idx, nx, ny, a);
+                        self.cars[idx].speed = 0;
                         return true;
                     }
                 }
@@ -1778,7 +1853,7 @@ impl Traffic {
     /// Stuck behind a car out of sight: swap places with it.
     fn escape_swap(&mut self, cars: &[CarInfo], idx: usize) -> bool {
         let li = self.cars[idx].lead_idx;
-        if li < 0 || li as usize >= self.n {
+        if li < 0 || li as usize >= self.n || li as usize == idx {
             return false;
         }
         let li = li as usize;
@@ -1790,6 +1865,13 @@ impl Traffic {
                 || o.cop != 0
                 || o.mission
                 || o.abandoned
+                || c.turn != 0
+                || c.crossing
+                || c.swap != 0
+                || o.turn != 0
+                || o.crossing
+                || o.swap != 0
+                || c.angle != o.angle
                 || self.in_view(obx, oby)
             {
                 return false;
@@ -1824,6 +1906,17 @@ impl Traffic {
         for k in [idx, li] {
             let c = &mut self.cars[k];
             c.wait = 0;
+            c.turn = 0;
+            c.turn_accum = 0;
+            c.arc_s = 0;
+            c.arc_len = 0;
+            c.crossing = false;
+            c.swap = 0;
+            c.swap_wait = 0;
+            c.swap_ticks = 0;
+            c.cruise = 0;
+            c.reverse = 0;
+            c.pull = 0;
             c.clear_path();
             c.want_route = true;
             let (bx, by) = c.block();
@@ -1853,18 +1946,9 @@ impl Traffic {
                     let Some(dir) = self.road_heading(map, nx, ny, layer) else {
                         continue;
                     };
-                    let c = &mut self.cars[idx];
-                    c.x = i64::from(nx * 32 + LANE_TARGET) << FP;
-                    c.y = i64::from(ny * 32 + LANE_TARGET) << FP;
-                    c.angle = dir;
-                    c.face = dir;
-                    c.turn = 0;
-                    c.turn_lock = 0;
-                    c.speed = 0;
-                    c.clear_path();
-                    c.want_route = true;
-                    c.wait = 0;
-                    c.offroad = false;
+                    Self::escape_place(&mut self.cars[idx], nx, ny, dir);
+                    self.cars[idx].speed = 0;
+                    self.line_from_block(map, idx, nx, ny, dir);
                     return true;
                 }
             }
@@ -2215,7 +2299,11 @@ impl Traffic {
             // Far cars drive every other tick, the farthest every fourth.
             if !c.done && c.cop == 0 && !c.mission && (self.tick ^ c.serial) & 3 != 0 {
                 let rx = self.view_blocks + HALFRATE_MARGIN;
-                let ry = (self.view_blocks * 5) / 8 + HALFRATE_MARGIN;
+                let ry = if self.view_blocks_y > 0 {
+                    self.view_blocks_y + HALFRATE_MARGIN
+                } else {
+                    (self.view_blocks * 5) / 8 + HALFRATE_MARGIN
+                };
                 let dx = (px >> BS) as i32 - self.cam_bx;
                 let dy = (py >> BS) as i32 - self.cam_by;
                 let far2 = dx > 2 * rx || dx < -2 * rx || dy > 2 * ry || dy < -2 * ry;
@@ -2276,21 +2364,22 @@ impl Traffic {
         self.fleet_collisions(cars);
 
         // Drop cars far from the camera; wrecks stay a while longer.
-        let r = self.view_blocks + 9;
+        let rx = self.view_blocks + DESPAWN_MARGIN;
+        let ry = self.view_y() + DESPAWN_MARGIN;
         let (cbx, cby) = (camx, camy);
         let mut keep = 0;
         for i in 0..self.n {
             let c = &self.cars[i];
             let (bx, by) = c.block();
-            let rr = if c.wrecked {
-                WRECK_KEEP_BLOCKS
+            let (rrx, rry) = if c.wrecked {
+                (rx.max(WRECK_KEEP_BLOCKS), ry.max(WRECK_KEEP_BLOCKS))
             } else if c.cop == 2 {
-                r + 24
+                (rx + 24, ry + 24)
             } else {
-                r
+                (rx, ry)
             };
             let kept = ((c.mission || c.resident) && !c.done)
-                || !((bx - cbx).abs() > rr || (by - cby).abs() > rr || c.done);
+                || !((bx - cbx).abs() > rrx || (by - cby).abs() > rry || c.done);
             if kept {
                 if keep != i {
                     self.cars[keep] = self.cars[i].clone();
@@ -2304,9 +2393,11 @@ impl Traffic {
             self.spawn_wait -= 1;
         } else if self.n < MAX_CARS {
             self.spawn_wait = SPAWN_TICKS;
-            let (lo, hi) = (self.view_blocks + 2, self.view_blocks + 6);
+            let (lo_x, hi_x) = (self.view_blocks + 2, self.view_blocks + 6);
+            let vy = self.view_y();
+            let (lo_y, hi_y) = (vy + 2, vy + 6);
             let cap = self.fleet_cap;
-            self.park_band(map, cars, camx, camy, lo, hi, cap);
+            self.park_band(map, cars, camx, camy, lo_x, hi_x, lo_y, hi_y, cap, true);
         }
     }
 
@@ -2838,9 +2929,10 @@ impl Traffic {
     /// Is block `(bx, by)` on the player's screen (AmiGTA1's roadblock
     /// test, view + 2 blocks either side of him)?
     fn on_screen(&self, bx: i32, by: i32) -> bool {
-        let r = self.view_blocks + 2;
+        let rx = self.view_blocks + 2;
+        let ry = self.view_y() + 2;
         let (px, py) = ((self.pl_x >> BS) as i32, (self.pl_y >> BS) as i32);
-        (bx - px).abs() <= r && (by - py).abs() <= r
+        (bx - px).abs() <= rx && (by - py).abs() <= ry
     }
 
     pub fn roadblock_clear(&mut self, offscreen_only: bool) {
@@ -2935,7 +3027,7 @@ impl Traffic {
             // Off the player's screen (AmiGTA1: not in front of him), but
             // inside the square the fleet keeps: a car beyond it would be
             // dropped before he ever got there, its cops left posted alone.
-            if self.on_screen(bx, by) || !self.in_view(bx, by) {
+            if self.on_screen(bx, by) || !self.in_keep_zone(bx, by) {
                 continue;
             }
             let Some(z) = roads::road_layer(map, bx, by) else {
@@ -3090,6 +3182,7 @@ impl Traffic {
         c.lane_dir = ang;
         c.lane_set = true;
         c.lane_target = LANE_TARGET;
+        c.lead_idx = -1;
         c.clear_path();
         c.want_route = true;
         c.route_cool = 0;

@@ -72,6 +72,14 @@ use crate::view::SimView;
 
 /// AmiGTA1's pool, at its view ([`SimView::AMIGTA1`]).
 pub const AMIGTA1_PEDS: usize = 12;
+/// The game's crowd cap at rest ([`SimView::GAME`]).
+pub const GAME_PEDS_REST: usize = 64;
+/// Maximum crowd cap when the camera zooms out at speed.
+pub const GAME_PEDS_MAX: usize = 160;
+/// Candidate edge attempts per tick while refilling the larger game crowd.
+const SPAWN_TRIES: usize = 4;
+/// Extra block margin past the view before an off-screen Krishna line retires.
+const KRISHNA_RETIRE_MARGIN: i32 = 16;
 /// The traffic and drowning seed (AmiGTA1's `gta_peds_init` call).
 pub const SEED: u64 = 777;
 
@@ -823,11 +831,28 @@ impl Peds {
         std::mem::take(&mut self.owed)
     }
 
-    /// The pool for a view: AmiGTA1's twelve at its view, and as many more
-    /// as keep the same number of people to a block of view.
+    /// The pool for a view: AmiGTA1's twelve at its fixed view, or `GAME_PEDS_REST`
+    /// at [`SimView::GAME`] scaled by view area up to `GAME_PEDS_MAX` when zoomed.
     pub fn cap_for(view: SimView) -> usize {
         let area = |v: SimView| (2 * v.half_w + 1) as usize * (2 * v.half_h + 1) as usize;
-        (AMIGTA1_PEDS * area(view) / area(SimView::AMIGTA1)).max(AMIGTA1_PEDS)
+        if !view.follows {
+            return (AMIGTA1_PEDS * area(view) / area(SimView::AMIGTA1)).max(AMIGTA1_PEDS);
+        }
+        (GAME_PEDS_REST * area(view) / area(SimView::GAME)).clamp(AMIGTA1_PEDS, GAME_PEDS_MAX)
+    }
+
+    /// Current ambient crowd cap.
+    pub fn cap(&self) -> usize {
+        self.cap
+    }
+
+    /// Update the ambient crowd cap, growing the pool backing store if needed
+    /// without shrinking past any existing slots.
+    pub fn set_cap(&mut self, cap: usize) {
+        self.cap = cap;
+        if self.p.len() < cap {
+            self.p.resize(cap, Ped::default());
+        }
     }
 
     fn rand(&mut self) -> u64 {
@@ -1052,13 +1077,16 @@ impl Peds {
         if !(1..=254).contains(&bx) || !(1..=254).contains(&by) {
             return false;
         }
-        let x = (i64::from(bx) * 32 + 4 + (self.rand() % 24) as i64) << 16;
-        let y = (i64::from(by) * 32 + 4 + (self.rand() % 24) as i64) << 16;
-        if !pavement_at(map, x, y, 2) {
+        let Some(layer) = map.stand_layer(bx, by) else {
+            return false;
+        };
+        if map.nav_ground(bx, by, layer) != ground::PAVEMENT {
             return false;
         }
+        let x = (i64::from(bx) * 32 + 4 + (self.rand() % 24) as i64) << 16;
+        let y = (i64::from(by) * 32 + 4 + (self.rand() % 24) as i64) << 16;
         let taken = self.p.iter().enumerate().any(|(j, o)| {
-            o.alive && j != i && {
+            o.alive && j != i && o.layer == layer && {
                 let (dx, dy) = ((o.x - x) >> 16, (o.y - y) >> 16);
                 dx > -4 && dx < 4 && dy > -4 && dy < 4
             }
@@ -1066,7 +1094,7 @@ impl Peds {
         if taken {
             return false;
         }
-        self.reset(i, x, y, 2, heading, -1);
+        self.reset(i, x, y, layer, heading, -1);
         self.stats.spawned += 1;
         self.spawned_since_retire = true;
         // Every passer-by made counts, line or no line; the 100th starts
@@ -1700,15 +1728,17 @@ impl Peds {
     pub fn tick(&mut self, ctx: &TickCtx, say: &mut dyn FnMut(String)) {
         let (cbx, cby) = ((ctx.cam.0 >> 21) as i32, (ctx.cam.1 >> 21) as i32);
         self.line_tick(say);
-        let mut alive = 0;
+        self.retire_far_line(cbx, cby);
+        let mut living_crowd = 0;
+        let (hw, hh) = (self.view_hw, self.view_hh);
+        let far_x = (hw + 12).max(24);
+        let far_y = (hh + 12).max(24);
         for i in 0..self.p.len() {
             if !self.p[i].alive {
                 continue;
             }
-            alive += 1;
             let mut p = self.p[i];
             let (bx, by) = ((p.x >> 21) as i32, (p.y >> 21) as i32);
-            let (hw, hh) = (self.view_hw, self.view_hh);
             let in_view = bx >= cbx - hw - 2
                 && bx <= cbx + hw + 2
                 && by >= cby - hh - 2
@@ -1717,8 +1747,9 @@ impl Peds {
                 p.offscreen = 0;
             } else {
                 p.offscreen += 1;
-                let far = bx < cbx - 24 || bx > cbx + 24 || by < cby - 24 || by > cby + 24;
-                // The line is never let go while its leader lives.
+                let far =
+                    bx < cbx - far_x || bx > cbx + far_x || by < cby - far_y || by > cby + far_y;
+                // A living line member stays while near the player; retire_far_line handles far lines.
                 if !p.mission
                     && !p.in_line()
                     && ((p.corpse && p.offscreen > CORPSE_TICKS)
@@ -1731,14 +1762,28 @@ impl Peds {
                     continue;
                 }
             }
+            if !p.corpse && !p.mission {
+                living_crowd += 1;
+            }
             self.gait_wheel = self.gait_wheel % 20 + 1;
             let p = self.think(i, p, ctx, say);
             self.p[i] = p;
         }
         self.line_tick(say);
         let had_line = self.leader.is_some();
-        if alive < self.cap && !self.spawn_one(ctx.map, cbx, cby) && !self.spawned_since_retire {
-            self.spawn_one(ctx.map, cbx, cby);
+        if living_crowd < self.cap {
+            let tries = if self.cap > AMIGTA1_PEDS {
+                SPAWN_TRIES
+            } else if !self.spawned_since_retire {
+                2
+            } else {
+                1
+            };
+            for _ in 0..tries {
+                if self.spawn_one(ctx.map, cbx, cby) {
+                    break;
+                }
+            }
         }
         if let Some(l) = self.leader.filter(|_| !had_line) {
             let p = &self.p[l];
@@ -1750,6 +1795,47 @@ impl Peds {
             ));
         }
         self.relax(ctx.map);
+    }
+
+    /// Retire the whole Hare Krishna line cleanly once its leader is far beyond
+    /// the view and every member is off-screen, freeing its slots and allowing a
+    /// new line later without triggering leader-death scatter.
+    fn retire_far_line(&mut self, cbx: i32, cby: i32) {
+        let Some(l) = self.leader else {
+            return;
+        };
+        let lp = self.p[l];
+        if !lp.in_line() || lp.line != line::LEADER {
+            return;
+        }
+        let (lbx, lby) = ((lp.x >> 21) as i32, (lp.y >> 21) as i32);
+        let (rx, ry) = (
+            self.view_hw + KRISHNA_RETIRE_MARGIN,
+            self.view_hh + KRISHNA_RETIRE_MARGIN,
+        );
+        if (lbx - cbx).abs() <= rx && (lby - cby).abs() <= ry {
+            return;
+        }
+        let all_offscreen = self.p.iter().all(|p| {
+            if !p.in_line() {
+                return true;
+            }
+            let (bx, by) = ((p.x >> 21) as i32, (p.y >> 21) as i32);
+            (bx - cbx).abs() > self.view_hw + 2 || (by - cby).abs() > self.view_hh + 2
+        });
+        if !all_offscreen {
+            return;
+        }
+        for p in &mut self.p {
+            if p.in_line() {
+                p.alive = false;
+                p.line = line::NONE;
+                p.ahead = -1;
+            }
+        }
+        self.leader = None;
+        self.made = 0;
+        self.spawned_since_retire = false;
     }
 
     /// The line after its deaths. With the leader dead, the rest scatter
@@ -3546,7 +3632,8 @@ mod tests {
     #[test]
     fn the_pool_keeps_amigta1_density() {
         assert_eq!(Peds::cap_for(SimView::AMIGTA1), 12);
-        assert_eq!(Peds::cap_for(SimView::GAME), 45);
+        assert_eq!(Peds::cap_for(SimView::GAME), 64);
+        assert_eq!(Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_MAX)), 160);
     }
 
     #[test]

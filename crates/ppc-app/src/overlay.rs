@@ -573,6 +573,7 @@ fn panel(
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut atmosphere.shadows, "shadows");
                     ui.checkbox(&mut atmosphere.canyon_ao, "canyon AO");
+                    ui.checkbox(&mut atmosphere.reflections, "reflections");
                 });
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut atmosphere.dynamic_lights, "lights");

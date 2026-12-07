@@ -608,6 +608,7 @@ macro_rules! checkpoint_fields {
                     || self.arms.weapon >= self.arms.ammo.len() {
                     return Err(bincode::ErrorKind::Custom("invalid checkpoint".into()).into());
                 }
+                self.traffic.set_view(self.view_now());
                 if let Some(mut vm) = self.mission.take() {
                     vm.restore_gate_records(self);
                     vm.place_parked(self);
@@ -688,7 +689,8 @@ impl World {
         }
         let trains = Trains::new(&map);
         let mut traffic = Traffic::new(&map, u64::from(ppc_fixed::rng::TRAFFIC_SEED));
-        traffic.set_view_blocks(view.half_w);
+        traffic.set_view(view);
+        traffic.fleet_cap = traffic::Traffic::cap_for(view);
         // The map's parked cars stand in the fleet for the whole level,
         // placed first so the traffic starts round them.
         if map_cars {
@@ -1523,7 +1525,11 @@ impl World {
         self.peds.set_player(x, y, layer, car, door, slow);
         self.traffic.set_player(true, x, y, speed, layer, hl);
         self.traffic.set_walkers(self.peds.walkers());
-        self.traffic.set_view_blocks(self.view_now().half_w);
+        let view_now = self.view_now();
+        self.traffic.set_view(view_now);
+        if self.view.follows {
+            self.traffic.fleet_cap = traffic::Traffic::cap_for(view_now);
+        }
         let centre = self.view_centre();
         self.traffic.step(&self.map, &self.cars, centre.0, centre.1);
         for i in 0..self.traffic.n {
@@ -1616,6 +1622,9 @@ impl World {
         };
         let view = self.view_now();
         self.peds.set_view(view.half_w, view.half_h, angle, moving);
+        if self.view.follows {
+            self.peds.set_cap(peds::Peds::cap_for(view));
+        }
     }
 
     /// The peds' tick, with the view where the fleet's was.

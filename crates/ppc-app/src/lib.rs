@@ -634,6 +634,7 @@ impl App {
         self.audio.set_music_volume(options.music_volume);
         if let Some(overlay) = &mut self.overlay {
             overlay.hud_filter = options.hud_filter;
+            overlay.atmosphere.reflections = options.water_reflections;
         }
     }
 
@@ -1406,13 +1407,21 @@ impl App {
                 return;
             }
         }
-        if let (Some(overlay), Some(save)) = (&self.overlay, &mut self.playing_career)
-            && overlay.hud_filter != save.career.options.hud_filter
-        {
-            save.career.options.hud_filter = overlay.hud_filter;
-            save.commit();
-            if !save.error.is_empty() {
-                self.status.clone_from(&save.error);
+        if let (Some(overlay), Some(save)) = (&self.overlay, &mut self.playing_career) {
+            let mut changed = false;
+            if overlay.hud_filter != save.career.options.hud_filter {
+                save.career.options.hud_filter = overlay.hud_filter;
+                changed = true;
+            }
+            if overlay.atmosphere.reflections != save.career.options.water_reflections {
+                save.career.options.water_reflections = overlay.atmosphere.reflections;
+                changed = true;
+            }
+            if changed {
+                save.commit();
+                if !save.error.is_empty() {
+                    self.status.clone_from(&save.error);
+                }
             }
         }
         if let Some(menu) = self.menu.as_mut() {
@@ -1621,6 +1630,7 @@ impl ApplicationHandler<UserEvent> for App {
                             .or(self.playing_career.as_ref())
                         {
                             overlay.hud_filter = save.career.options.hud_filter;
+                            overlay.atmosphere.reflections = save.career.options.water_reflections;
                         }
                         self.overlay = Some(overlay);
                         w.request_redraw();

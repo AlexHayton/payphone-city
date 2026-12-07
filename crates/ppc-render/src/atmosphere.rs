@@ -438,6 +438,8 @@ pub struct AtmosphereSettings {
     pub micro_normals: bool,
     /// Offscreen selective bloom glow on bright headlights, streetlights, sirens & fires.
     pub bloom: bool,
+    /// Screen-space reflections on rainy/stormy street puddles.
+    pub reflections: bool,
     /// Session seed driving unpredictable `Weather::Dynamic` transitions and lightning.
     pub weather_seed: u64,
     /// Optional continuous time-of-day override in 24-hour clock hours (`0.0..=24.0`).
@@ -464,6 +466,7 @@ impl AtmosphereSettings {
             dynamic_lights: false,
             micro_normals: false,
             bloom: false,
+            reflections: false,
             weather_seed: 0x5EED_CAFE_1997_0001,
             time_override: None,
             weather_override: None,
@@ -481,6 +484,7 @@ impl AtmosphereSettings {
             dynamic_lights: true,
             micro_normals: true,
             bloom: true,
+            reflections: true,
             weather_seed: 0x5EED_CAFE_1997_0001,
             time_override: None,
             weather_override: None,
@@ -561,6 +565,10 @@ impl AtmosphereSettings {
 
     pub fn lights_active(&self) -> bool {
         self.is_enhanced() && self.dynamic_lights
+    }
+
+    pub fn reflections_active(&self) -> bool {
+        self.is_enhanced() && self.reflections
     }
 }
 
@@ -1303,5 +1311,23 @@ mod tests {
             diffs > 20,
             "expected different seeds to produce distinct timelines"
         );
+    }
+
+    #[test]
+    fn reflections_active_respects_mode_and_toggle() {
+        let classic = AtmosphereSettings::classic();
+        assert!(!classic.reflections);
+        assert!(!classic.reflections_active());
+
+        let mut enhanced = AtmosphereSettings::enhanced();
+        assert!(enhanced.reflections);
+        assert!(enhanced.reflections_active());
+
+        enhanced.reflections = false;
+        assert!(!enhanced.reflections_active());
+
+        enhanced.reflections = true;
+        enhanced.mode = VisualMode::Classic;
+        assert!(!enhanced.reflections_active());
     }
 }

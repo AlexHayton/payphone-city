@@ -22,5 +22,8 @@ wgpu.workspace = true
 [dev-dependencies]
 ppc-assets.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+pollster.workspace = true
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wgpu = { workspace = true, features = ["webgl"] }

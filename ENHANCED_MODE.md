@@ -21,11 +21,13 @@ When `VisualMode::Enhanced` is active, `Scene::render` (`crates/ppc-app/src/scen
 
 1. **Sun Shadow Pass** (`city_shadow.wgsl`)
    - Renders nearby city chunks into a `2048×2048` `Depth32Float` shadow map from a texel-snapped orthographic sun camera.
-2. **Main Scene Pass** (targets an offscreen `Rgba8Unorm` buffer when bloom is enabled, or the swapchain directly otherwise)
+2. **Main Scene Pass** (targets an offscreen `Rgba8Unorm` buffer when bloom or SSR is enabled, or the swapchain directly otherwise)
    - **City geometry** (`city.wgsl`): directional sun/moon lighting, 4-tap PCF building shadows, baked street-canyon AO, runtime micro-normals, wet-road puddles & raindrop ripples, up to 24 dynamic shader lights with heightmap building shadows and analytic headlight occluder shadows, drifting mist, and ACES filmic tonemapping.
    - **Sprites & entity shadows** (`sprites.wgsl`): pedestrians, vehicles, props, and ground shadows with dynamic lighting, car clearcoat & pseudo-reflections, and unlit emitters (fires, blasts, arrows, shots).
    - **Additive light splats** (`lights.wgsl`): heightmap-occluded headlamp bulb glints, gentle streetlight pools, traffic-light halos, siren strobes, fires, and explosions.
-   - **Weather effects** (`splash.wgsl`, `rain.wgsl`): depth-tested dynamic puddle splashes kicked up by moving cars, followed by 3D parallax rain streaks.
+   - When **Screen-Space Reflections** are active (`reflections` enabled and `wetness > 0.14` during Rain/Storm), city, sprites, and lights render with MRT into an additional `Rgba8Unorm` G-buffer (16-bit encoded linear depth, puddle mask, fog visibility) with the depth buffer preserved.
+   - **Screen-Space Reflections Pass** (`ssr.wgsl`, when SSR is active): raymarches reflected world rays from wet puddles against the G-buffer depth to reflect surrounding buildings, streetlights, cars, fires, and neon onto rippled water pools, followed by a depth-tested **Weather Pass** (`splash.wgsl`, `rain.wgsl`).
+   - **Weather effects** (`splash.wgsl`, `rain.wgsl`): depth-tested dynamic puddle splashes kicked up by moving cars, followed by 3D parallax rain streaks (drawn inline in the main pass when SSR is inactive, or in the follow-up weather pass after SSR).
 3. **Post-Processing Pass** (`post.wgsl`, when `bloom` is enabled)
    - Quarter-resolution bright-pass extraction → horizontal & vertical 9-tap separable Gaussian blur → dark-preserving `soft_clip` composite onto the swapchain.
 4. **HUD & Debug Overlay**
@@ -131,11 +133,12 @@ Storm lightning uses a seeded slot hash (`storm_lightning`) so flashes occur at 
 - Drawn with zero vertex buffers (`pass.draw(0..6, 0..drop_count)`, up to 900 streaks) in a looping 3D camera-relative volume.
 - Depth-tested against city geometry (`LessEqual`, depth write disabled) and tinted by time-of-day lighting and lightning flashes.
 
-### Procedural Puddles & Raindrop Ripples (`city_mesh.rs`, `city.wgsl`)
+### Procedural Puddles, Raindrop Ripples & Screen-Space Reflections (`city_mesh.rs`, `city.wgsl`, `ssr.wgsl`)
 
 - **Paved streets only**: `city_mesh.rs` sets `flags::PUDDLE` (`1 << 2` in `attr[3]`) only on flat (`slope == 0`), non-flat-block lids whose surface above is `GroundType::Road` or `GroundType::Pavement` — excluding grassy `Field` areas, trees, water, ramps, and rooftops. `city.wgsl` also applies a green-chroma guard so grassy verges painted onto pavement tiles stay dry.
 - **Rain-gated growth**: puddles are gated by `smoothstep(0.14, 0.42, wetness)`, so `Clear` and `Misty` remain puddle-free and pools form smoothly as weather transitions from `Misty -> Rain`, expanding toward `Storm` and shrinking as streets dry.
 - **Sky reflections & ripples**: puddles reflect the overhead sky colour (with drifting cloud variation, shadow/AO modulation, and lightning flashes) and animate two overlapping layers of expanding concentric raindrop rings (`rain_ripples`) whenever `rain_intensity > 0`.
+- **Screen-space reflections (`ssr.wgsl`)**: whenever `wetness > 0.14` and `reflections` is enabled, an MRT G-buffer captures 16-bit linear depth (with virtual 3D height for cars, pedestrians, fires, and explosions), the puddle mask, and fog visibility. A WebGL2-safe fullscreen pass (`textureLoad` + `textureSampleLevel`) perturbs water normals by the live raindrop ripples, raymarches reflected rays with binary-search refinement, and blends 5-tap filtered reflections of nearby buildings, lights, and vehicles over the puddle sky fallback.
 
 ### Speed-Scaled Tyre Splashes (`weather.rs`, `splash.wgsl`, `scene.rs`, `game.rs`)
 
@@ -162,7 +165,7 @@ Press `` ` `` (backtick) in-game to open the debug overlay and expand the **atmo
 - **Mode**: switch instantaneously between `Classic` and `Enhanced`.
 - **Time**: pick a preset (`Sunrise`, `Day`, `Golden Hour`, `Dusk`, `Night`, `Cycle`) or scrub continuously with the `00:00`–`24:00` **time of day** slider.
 - **Weather**: pick a preset (`Clear`, `Misty`, `Rain`, `Storm`, `Dynamic`) or scrub continuously with the `Clear`–`Storm` **weather blend** slider.
-- **Feature toggles**: independently toggle `shadows`, `canyon AO`, `lights`, `micro normals`, and `bloom`.
+- **Feature toggles**: independently toggle `shadows`, `canyon AO`, `reflections`, `lights`, `micro normals`, and `bloom`.
 
 ---
 
@@ -178,7 +181,7 @@ Press `` ` `` (backtick) in-game to open the debug overlay and expand the **atmo
 | `crates/ppc-render/src/sprites.rs` & `shaders/sprites.wgsl` | Sprite lighting, `FLAG_SHADOW` / `FLAG_UNLIT` / `FLAG_CAR`, curved car normals, pseudo-reflections, and clearcoat. |
 | `crates/ppc-render/src/lights.rs` & `shaders/lights.wgsl` | `256×256` city heightmap builder and instanced heightmap-occluded additive light splats. |
 | `crates/ppc-render/src/weather.rs`, `shaders/rain.wgsl`, `shaders/splash.wgsl` | Procedural 3D parallax rain, CPU `puddle_at` query, and speed-scaled instanced tyre splash particle system. |
-| `crates/ppc-render/src/post.rs` & `shaders/post.wgsl` | Offscreen scene target, quarter-res selective bloom, separable Gaussian blur, and dark-preserving composite. |
+| `crates/ppc-render/src/post.rs`, `shaders/post.wgsl` & `shaders/ssr.wgsl` | Offscreen scene & G-buffer targets, puddle screen-space reflections, quarter-res selective bloom, separable Gaussian blur, and dark-preserving composite. |
 | `crates/ppc-app/src/scene.rs` | Kerb streetlight scanner, light/occluder/splash-car gathering, dynamic entity shadow projection, and frame pass orchestration. |
 | `crates/ppc-app/src/game.rs` | Render-only vehicle driver status (`has_driver`) and horizontal velocities (`vel_xy`, `player_car_vel_xy`). |
 | `crates/ppc-app/src/overlay.rs` | Backtick debug UI controls and session-seeded `weather_seed` initialisation. |

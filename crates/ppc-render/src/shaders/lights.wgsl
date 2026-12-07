@@ -80,8 +80,7 @@ fn heightmap_visibility(origin: vec3<f32>, dst: vec3<f32>) -> f32 {
     return vis;
 }
 
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+fn shade_light(in: VsOut) -> vec4<f32> {
     let dist = length(in.local);
     if (dist >= 1.0) {
         discard;
@@ -123,4 +122,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     let rgb = in.color * falloff;
     return vec4<f32>(rgb, 1.0);
+}
+
+struct FsSsrOut {
+    @location(0) color: vec4<f32>,
+    @location(1) gbuf: vec4<f32>,
+};
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    return shade_light(in);
+}
+
+@fragment
+fn fs_main_ssr(in: VsOut) -> FsSsrOut {
+    var out: FsSsrOut;
+    out.color = shade_light(in);
+    out.gbuf = vec4<f32>(0.0);
+    return out;
 }
