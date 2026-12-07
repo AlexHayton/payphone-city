@@ -1,7 +1,7 @@
 //! Interactive top-down City Map screen: satellite tile rendering from the
 //! level's `.CMP` and `.G24`/`.GRY` style, pinch-to-zoom & mousewheel zoom,
-//! panning, district labels, and GTA world markers (player, respray, bomb
-//! shops, mission objective, cranes, and city services).
+//! panning, district labels, and GTA world markers (player, payphones, respray,
+//! bomb shops, mission objective, cranes, and city services).
 
 use egui::{
     Align2, Color32, ColorImage, CornerRadius, FontId, Key, Pos2, Rect, Sense, Stroke, StrokeKind,
@@ -44,6 +44,8 @@ pub enum MarkerKind {
     Player { heading_rad: f32, in_car: bool },
     /// Active mission arrow objective.
     MissionObjective,
+    /// Available mission payphone bank (shown when no mission arrow is active).
+    Payphone,
     /// Pay 'n' Spray / respray garage.
     SprayShop,
     /// Car bomb shop.
@@ -630,6 +632,14 @@ impl MapScreen {
                         .count(),
                 ),
                 (
+                    MarkerKind::Payphone,
+                    "Payphone",
+                    markers
+                        .iter()
+                        .filter(|m| matches!(m.kind, MarkerKind::Payphone))
+                        .count(),
+                ),
+                (
                     MarkerKind::SprayShop,
                     "Respray Shop",
                     markers
@@ -892,21 +902,48 @@ pub fn collect_markers(world: &World, include_services: bool) -> Vec<MapMarker> 
         });
     }
 
-    // 6. Active mission objective arrow.
-    if let Some(vm) = &world.mission
-        && let Some(arrow) = &vm.arrow
-    {
-        // Arrow target is in original 16.16 pixels (64 pixels per block = 1 << 22).
-        const ORIG_BLOCK: f32 = (1u32 << 22) as f32;
-        let bx = (arrow.target[0] as f32 / ORIG_BLOCK).clamp(0.0, MAP_DIM as f32);
-        let by = (arrow.target[1] as f32 / ORIG_BLOCK).clamp(0.0, MAP_DIM as f32);
-        out.push(MapMarker {
-            bx,
-            by,
-            kind: MarkerKind::MissionObjective,
-            label: "Mission Objective".into(),
-            detail: district_at(cmp, bx as usize, by as usize).map(|s| s.to_uppercase()),
-        });
+    // 6. Active mission objective arrow, or available payphone banks when idle.
+    if let Some(vm) = &world.mission {
+        if let Some(arrow) = &vm.arrow {
+            // Arrow target is in original 16.16 pixels (64 pixels per block = 1 << 22).
+            const ORIG_BLOCK: f32 = (1u32 << 22) as f32;
+            let bx = (arrow.target[0] as f32 / ORIG_BLOCK).clamp(0.0, MAP_DIM as f32);
+            let by = (arrow.target[1] as f32 / ORIG_BLOCK).clamp(0.0, MAP_DIM as f32);
+            out.push(MapMarker {
+                bx,
+                by,
+                kind: MarkerKind::MissionObjective,
+                label: "Mission Objective".into(),
+                detail: district_at(cmp, bx as usize, by as usize).map(|s| s.to_uppercase()),
+            });
+        } else if vm.red_arrow.is_none() && !vm.mission_active() {
+            for bank in vm.available_phone_banks() {
+                let bx = (bank.block[0] as f32 + 0.5).clamp(0.0, MAP_DIM as f32);
+                let by = (bank.block[1] as f32 + 0.5).clamp(0.0, MAP_DIM as f32);
+                let district = district_at(
+                    cmp,
+                    bank.block[0].max(0) as usize,
+                    bank.block[1].max(0) as usize,
+                )
+                .map(|s| s.to_uppercase());
+                let count_note = if bank.remaining == 1 {
+                    "1 mission".to_string()
+                } else {
+                    format!("{} missions", bank.remaining)
+                };
+                let detail = Some(match district {
+                    Some(d) => format!("{d}  •  {count_note}"),
+                    None => count_note,
+                });
+                out.push(MapMarker {
+                    bx,
+                    by,
+                    kind: MarkerKind::Payphone,
+                    label: "Payphone".into(),
+                    detail,
+                });
+            }
+        }
     }
 
     // 7. Player (always drawn last / on top).
@@ -982,6 +1019,41 @@ fn draw_marker_icon(
             painter.circle_stroke(center, r, Stroke::new(2.2 * scale, GTA_GOLD));
             painter.circle_filled(center, 4.5 * scale, Color32::from_rgb(235, 58, 48));
             painter.circle_stroke(center, 4.5 * scale, Stroke::new(1.5 * scale, black));
+        }
+        MarkerKind::Payphone => {
+            let pulse = 0.5 + 0.5 * (time * 4.5).sin();
+            let ring_r = (9.2 + pulse * 2.8) * scale;
+            painter.circle_stroke(
+                center,
+                ring_r,
+                Stroke::new(
+                    1.8 * scale,
+                    Color32::from_rgba_unmultiplied(
+                        56,
+                        214,
+                        118,
+                        (185.0 * (1.0 - pulse * 0.45)) as u8,
+                    ),
+                ),
+            );
+            let r = 7.5 * scale;
+            painter.circle_filled(center, r, Color32::from_rgb(44, 192, 104));
+            painter.circle_stroke(center, r, Stroke::new(2.0 * scale, black));
+            // Classic telephone handset silhouette.
+            let left_cap = center + vec2(-3.2 * scale, 1.2 * scale);
+            let right_cap = center + vec2(3.2 * scale, 1.2 * scale);
+            painter.circle_filled(left_cap, 1.6 * scale, Color32::WHITE);
+            painter.circle_filled(right_cap, 1.6 * scale, Color32::WHITE);
+            let arch = [
+                center + vec2(-3.2 * scale, 0.4 * scale),
+                center + vec2(-1.5 * scale, -2.0 * scale),
+                center + vec2(1.5 * scale, -2.0 * scale),
+                center + vec2(3.2 * scale, 0.4 * scale),
+            ];
+            let arch_stroke = Stroke::new(1.9 * scale, Color32::WHITE);
+            for pair in arch.windows(2) {
+                painter.line_segment([pair[0], pair[1]], arch_stroke);
+            }
         }
         MarkerKind::SprayShop => {
             let r = 8.0 * scale;
@@ -1357,6 +1429,99 @@ mod tests {
             markers
                 .iter()
                 .any(|m| matches!(m.kind, MarkerKind::BombShop) && m.by == 45.5)
+        );
+    }
+
+    #[test]
+    fn collect_markers_shows_payphones_only_when_no_mission_arrow_is_active() {
+        use ppc_sim::mission::vm::{Arrow, Follows};
+
+        let mut b = CmpBuilder::new(1);
+        b.set(
+            10,
+            10,
+            1,
+            Block {
+                faces: [0, 0, 0, 0, 1],
+                ..Block::default()
+            },
+        );
+        let cmp = Cmp::parse(&b.build()).unwrap();
+        let section = ppc_formats::mission::parse(
+            b"[202]\nTest, 22, miami.cmp, 0,\n100 1 1 1 1 0\n\
+              4 1 (144,116,4) TELEPHONE 0 256\n\
+              5 1 (145,116,4) TELEPHONE 0 256\n\
+              174 1 (144,117,4) MPHONES 110 2\n\
+              -1\n\
+              0 DONOWT 0 0 0 0 0\n\
+              110 MPHONE 4 120 2 30 0\n\
+              -1\n",
+        )
+        .unwrap();
+        let start = Start {
+            bx: 10,
+            by: 10,
+            angle: Some(0),
+        };
+        let mut world = World::with_map_cars(
+            SimMap::new(cmp, WallTiles::gta(1)),
+            Vec::new(),
+            SimView::GAME,
+            start,
+            false,
+        );
+        world.load_section(&section[0]);
+        world.start_mission();
+
+        let markers = collect_markers(&world, false);
+        let payphone = markers
+            .iter()
+            .find(|m| matches!(m.kind, MarkerKind::Payphone))
+            .expect("payphone marker should appear when no mission arrow is active");
+        assert_eq!((payphone.bx, payphone.by), (144.5, 117.5));
+        assert!(
+            payphone
+                .detail
+                .as_deref()
+                .is_some_and(|d| d.contains("2 missions")),
+            "unexpected detail: {:?}",
+            payphone.detail
+        );
+
+        let vm = world.mission.as_mut().unwrap();
+        vm.arrow = Some(Arrow {
+            follows: Follows::Point,
+            target: [50 << 22, 60 << 22, 0],
+            ease: 0,
+            at: None,
+            from: (0, 0),
+        });
+        let with_arrow = collect_markers(&world, false);
+        assert!(
+            with_arrow
+                .iter()
+                .any(|m| matches!(m.kind, MarkerKind::MissionObjective))
+        );
+        assert!(
+            !with_arrow
+                .iter()
+                .any(|m| matches!(m.kind, MarkerKind::Payphone))
+        );
+
+        let vm = world.mission.as_mut().unwrap();
+        vm.arrow = None;
+        vm.red_arrow = Some(Arrow {
+            follows: Follows::Point,
+            target: [50 << 22, 60 << 22, 0],
+            ease: 0,
+            at: None,
+            from: (0, 0),
+        });
+        let with_red_arrow = collect_markers(&world, false);
+        assert!(
+            !with_red_arrow
+                .iter()
+                .any(|m| matches!(m.kind, MarkerKind::Payphone))
         );
     }
 }

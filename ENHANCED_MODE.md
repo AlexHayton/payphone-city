@@ -97,7 +97,7 @@ Implemented across `crates/ppc-render/src/lights.rs`, `crates/ppc-render/src/sha
 
 ### Light Sources
 
-- **Vehicle Headlights**: active on driven vehicles (`(!c.abandoned || c.driver) && !c.wrecked`) when dusk/night/rain raises `lamp_gain`. Uses a true directional `ShaderLight::spot` so asphalt, lane lines, pedestrians, and walls genuinely light up ahead of the car, paired with crisp twin headlamp bulb glints and faint fog-scaled scatter. Parked, abandoned, and wrecked cars keep headlights off.
+- **Vehicle Headlights**: active on driven vehicles (`(!c.abandoned || c.driver) && !c.wrecked`) when dusk/night/rain raises `lamp_gain`. Uses a true directional `ShaderLight::spot` (with per-car self-illumination exclusion in `sprites.wgsl`) paired with a procedural `128×128` `R8Unorm` twin-beam automotive headlight gobo texture in `lights.wgsl` (focused twin halogen cores, wider low-beam spill, lens flare, and subtle fluted glass ribbing). Opaque car pixels write `1` to the `Depth24PlusStencil8` stencil buffer and headlight cones test `stencil == 0`, so beams stay tucked at the car's front bumper and are pixel-perfectly obscured by the car's own sprite with zero bleed onto the bonnet. Parked, abandoned, and wrecked cars keep headlights off.
 - **Kerb Streetlights**: `scan_streetlights` inspects `SimMap::stand_layer` and `SimMap::ground_type` to automatically place lights along pavement/road kerb edges (e.g. 1,629 kerb streetlights in Windy City).
 - **Emergency Sirens, Traffic Lights, Fires & Weapons**: alternating red/blue police and ambulance strobes, live traffic-light halos (`game.lamps()`), flickering vehicle/ground fires, explosion flashes, and low-intensity weapon projectile flashes (bullets, rockets, flames).
 

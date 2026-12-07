@@ -171,6 +171,11 @@ them.
     each one reads and what a kill of each pays were measured in DOSBox-X for
     every type the scripts use (`MISSION_VM.md`). A pedestrian not made is
     left as he is.
+  - `GET_CAR_INFO` binds p4 to the vehicle associated with p1. For the
+    player this starts with the car named by the PLAYER declaration and
+    becomes the last car boarded, even after getting out. A seated NPC
+    supplies their vehicle. Success pays p5 and takes p2. An NPC on foot
+    takes p3 and leaves p4 alone.
   - `GET_DRIVER_INFO` binds declaration p4 to the NPC driving car p1, pays
     p5, and takes p2. An absent car, driver, or destination takes p3 and
     preserves the previous binding. While seated, the driver can be located
@@ -203,6 +208,7 @@ them.
   - cars: `PARKED_ON`, which makes a `FUTURECAR`'s car, the mission's.
     `PARKED_PIXELS_ON` makes an empty mission car at a target’s pixel
     coordinates with its declared model and heading and paint from p4.
+    `PIXEL_CAR_ON` places the same car with a driver seated inside.
     `CAR_ON` makes it with a driver sitting in it, who stays put until
     `DUMMYON` and whom `GET_DRIVER_INFO` finds at once (DOSBox-X).
     `PARK` accepts a delivery at a garage door or barrier, places the player
@@ -214,6 +220,9 @@ them.
     drops a `SENDTO` destination, leaves a wreck or the player's car
     alone, pays p5 and takes p2. That driver is what `GET_DRIVER_INFO`
     waits for.
+    `DUMMY_DRIVE_ON` waits for a pedestrian ordered into the named car by
+    type 2, sends the car off as traffic, pays p5 and takes p2.
+    A driver supplied by `CAR_ON` alone leaves it waiting.
     `SENDTO` sends car p1 by road to the block of place p4, where it stops
     and stays, its driver in it. It pays p5 and takes p2. [103]'s ten uses
     name the trigger first; there the car is not sent, as in the original.
@@ -286,9 +295,10 @@ them.
     or seated pedestrian dies, or the player dies. Then it pays p5 and takes
     p2. A positive p4 sets the timeout in frames, and expiry takes p3 without
     pay. With no timeout, an unspawned target keeps it waiting.
-  - `RESET` and an answered `MPHONE` release temporary mission cars to traffic.
-    They also remove temporary telephone objects. Flagged cars and phones survive
-    cleanup. Answering clears the previous job’s messages.
+  - `RESET`, `RESET_WITH_BRIEFS` and an answered `MPHONE` release temporary
+    mission cars to traffic and remove temporary telephone objects. Flagged
+    cars and phones survive cleanup. Answering and `RESET_WITH_BRIEFS`
+    clear the previous job’s messages.
     `MPHONE` skips missing and non-phone labels, keeps each phone’s handler
     offset, and ends the process if the group contains no phones.
 - **Any other command:** a process that reaches it waits there and logs
@@ -337,7 +347,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 116 of them, 19618 of the 20130 lines (97.4%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 120 of them, 19649 of the 20130 lines (97.6%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -430,7 +440,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  81 | `BANK_ALARM_OFF`           |    16 |   9 |   1 |     1 |     0 |     5 |     0 | yes     |
 |  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 |         |
 | 113 | `SET_NO_COLLIDE`           |    15 |   0 |   0 |     0 |     5 |     5 |     5 |         |
-|  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 |         |
+|  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 | yes     |
 | 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 | yes     |
 |  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 |         |
 |  94 | `UNFREEZE_ENTER`           |    14 |   5 |   4 |     0 |     5 |     0 |     0 | yes     |
@@ -439,7 +449,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  87 | `EXPL_PED`                 |    12 |   0 |   0 |     6 |     3 |     1 |     2 |         |
 |  16 | `MPHONE`                   |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
 |  47 | `START_MODEL`              |    12 |   0 |   1 |     2 |     3 |     3 |     3 | yes     |
-| 107 | `GET_CAR_INFO`             |     9 |   0 |   0 |     3 |     4 |     1 |     1 |         |
+| 107 | `GET_CAR_INFO`             |     9 |   0 |   0 |     3 |     4 |     1 |     1 | yes     |
 | 121 | `HELL_ON`                  |     9 |   3 |   2 |     0 |     0 |     4 |     0 | yes     |
 |  96 | `KILL_PROCESS`             |     9 |   0 |   0 |     9 |     0 |     0 |     0 | yes     |
 |  97 | `NEXT_KICK`                |     8 |   0 |   0 |     7 |     0 |     1 |     0 | yes     |
@@ -450,7 +460,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  92 | `FREEZE_TIMED`             |     7 |   1 |   0 |     0 |     3 |     2 |     1 | yes     |
 |  58 | `MODEL_HUNT`               |     7 |   0 |   0 |     0 |     0 |     4 |     3 |         |
 |  50 | `KILL_CAR`                 |     6 |   1 |   3 |     1 |     0 |     0 |     1 | yes     |
-| 112 | `PIXEL_CAR_ON`             |     6 |   0 |   0 |     0 |     5 |     0 |     1 |         |
+| 112 | `PIXEL_CAR_ON`             |     6 |   0 |   0 |     0 |     5 |     0 |     1 | yes     |
 |  60 | `STARTUP`                  |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  80 | `BANK_ALARM_ON`            |     5 |   2 |   1 |     1 |     0 |     1 |     0 | yes     |
 | 146 | `RED_ARROW_OFF`            |     5 |   2 |   1 |     0 |     0 |     2 |     0 | yes     |
@@ -468,7 +478,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  13 | `OBTAIN`                   |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 117 | `PARKED_PIXELS_ON`         |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  84 | `PLAYER_ARE_BOTH_ONSCREEN` |     2 |   1 |   0 |     0 |     0 |     0 |     1 | yes     |
-| 145 | `RESET_WITH_BRIEFS`        |     2 |   0 |   0 |     2 |     0 |     0 |     0 |         |
+| 145 | `RESET_WITH_BRIEFS`        |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
 |  41 | `SETUP_REPO`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 |  14 | `THROW`                    |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 126 | `WRECK_A_TRAIN`            |     2 |   1 |   1 |     0 |     0 |     0 |     0 | yes     |

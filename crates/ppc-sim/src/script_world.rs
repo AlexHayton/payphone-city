@@ -202,6 +202,11 @@ pub trait ScriptWorld {
     /// pedestrian with this serial takes the script's type `ty`, after
     /// `goal` ([`crate::peds::Peds::change_type`]).
     fn ped_type(&mut self, serial: u64, ty: i32, goal: PedGoal);
+    /// Seat type-2 pedestrians who reached their assigned cars. Each result
+    /// identifies the vacated pool slot, the pedestrian and the vehicle.
+    fn board_mission_drivers(&mut self) -> Vec<(usize, u64, u64)> {
+        Vec::new()
+    }
     /// `PED_BACK`'s walk: the mission pedestrian with this serial walks to
     /// `at`, in the original's whole pixels, keeping his type and his gun;
     /// at `pace` ([`crate::peds::Peds::set_speed`]), or his own with 0.
@@ -354,6 +359,10 @@ pub trait ScriptWorld {
     /// (+0x17) is 0, which in the probe it was from when the door shut.
     /// `None` on foot, while he gets in or out, and while the door swings.
     fn player_car(&self) -> Option<u64>;
+    /// The seated player's vehicle, including while the door swings.
+    fn occupied_car(&self) -> Option<u64> {
+        self.player_car()
+    }
     fn export_bombed(&self, serial: u64) -> bool;
     fn export_mission_car(&self, serial: u64) -> bool;
     fn lift_export(&mut self, serial: u64, dock: usize) -> Option<crate::mission::crane::Cargo>;
@@ -637,6 +646,40 @@ impl ScriptWorld for World {
         self.peds.take_mission(serial);
     }
 
+    fn board_mission_drivers(&mut self) -> Vec<(usize, u64, u64)> {
+        use crate::peds::{Aim, mode};
+        let mut boarded = Vec::new();
+        for (&ped, aim) in &self.peds.aims {
+            let Aim::Car(car) = *aim else { continue };
+            if self.peds.script_types.get(&ped) != Some(&2) {
+                continue;
+            }
+            let Some(c) = self.traffic.car_mut(car) else {
+                continue;
+            };
+            if c.wrecked || c.driver || !c.abandoned {
+                continue;
+            }
+            let Some(slot) = self.peds.by_serial(ped) else {
+                continue;
+            };
+            let p = &self.peds.p[slot];
+            // The DOS probe sees him seated 21 original pixels from the
+            // centre. Allow 24 original pixels (12 simulation pixels).
+            if p.layer == c.layer
+                && matches!(p.mode, mode::SENDTO | mode::MISSION)
+                && self.peds.at(ped, c.x, c.y, 12)
+            {
+                c.driver = true;
+                boarded.push((slot, ped, car));
+            }
+        }
+        for &(_, ped, _) in &boarded {
+            self.peds.take_mission(ped);
+        }
+        boarded
+    }
+
     fn ped_sendto(&mut self, serial: u64, [x, y, _]: [i32; 3], pace: i32) {
         if pace > 0 {
             self.peds.set_speed(serial, pace);
@@ -785,6 +828,10 @@ impl ScriptWorld for World {
 
     fn player_car(&self) -> Option<u64> {
         self.at_wheel().map(|d| d.serial).filter(|&s| s != 0)
+    }
+
+    fn occupied_car(&self) -> Option<u64> {
+        self.in_car().map(|car| car.serial).filter(|&s| s != 0)
     }
 
     fn export_bombed(&self, serial: u64) -> bool {

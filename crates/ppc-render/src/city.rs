@@ -10,7 +10,8 @@ use crate::camera::{Camera, Frustum};
 use crate::city_mesh::{CityMesh, CityVertex, MeshStats};
 use crate::style_tables::{ATLAS_WIDTH, StyleTables, TABLE_WIDTH, TileAnimator};
 
-pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
+pub const SHADOW_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 /// Debug views of the city, chosen in the overlay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -378,7 +379,7 @@ impl CityRenderer {
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
+                format: SHADOW_DEPTH_FORMAT,
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::Less),
                 stencil: Default::default(),
@@ -682,7 +683,10 @@ pub fn begin_scene<'e>(
                 load: wgpu::LoadOp::Clear(1.0),
                 store: wgpu::StoreOp::Discard,
             }),
-            stencil_ops: None,
+            stencil_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0),
+                store: wgpu::StoreOp::Discard,
+            }),
         }),
         ..Default::default()
     })

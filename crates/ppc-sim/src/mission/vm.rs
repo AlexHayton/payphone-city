@@ -242,6 +242,15 @@ pub struct Phone {
     pub frame: u8,
 }
 
+/// An active mission payphone bank (`MPHONES` trigger) with unanswered phones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhoneBank {
+    /// Block coordinates `(x, y)` of the `MPHONES` trigger.
+    pub block: [i32; 2],
+    /// Number of unanswered `TELEPHONE` declarations remaining in this bank.
+    pub remaining: usize,
+}
+
 /// An event on the game's timed queue (it runs
 /// the ones due once a frame, before the script). Only the ones the ported
 /// commands schedule are kept.
@@ -414,7 +423,7 @@ pub enum Brief {
     Big { key: i32 },
     /// `CANCEL_BRIEFING`: the pager is taken down, as AmiGTA1 does it.
     PagerOff,
-    /// Clear the previous job's messages on answering a mission phone.
+    /// Clear active mission messages.
     Clear,
 }
 
@@ -474,10 +483,17 @@ pub struct Vm {
     /// here (the original's is its object's), -1 when none was made or once it
     /// is answered; the phone itself stays.
     pub phones: Vec<Phone>,
-    /// The cars the script made (`PARKED` and `PARKED_ON`), in the order it made them:
+    /// Cars the script has made or captured, in the order first bound:
     /// the world's handle for each. Such a declaration has become a `CAR`
     /// whose handle is its index here (the original's is the car's own index).
     pub cars: Vec<u64>,
+    /// The PLAYER's starting car, then the most recent car occupied, even on foot.
+    #[serde(skip)]
+    pub(crate) last_player_car: Option<u64>,
+    /// Declarations borrowing a car through GET_CAR_INFO. RESET drops the
+    /// binding without unlocking or releasing the actual owner's vehicle.
+    #[serde(skip)]
+    pub(crate) car_aliases: BTreeSet<usize>,
     /// Serials of temporary people created since the last mission cleanup.
     // Stored after the v2 checkpoint fields so older VM records still decode.
     #[serde(skip)]
@@ -488,6 +504,10 @@ pub struct Vm {
     /// GET_DRIVER_INFO aliases an occupied vehicle without spawning a pedestrian.
     #[serde(skip)]
     pub(crate) seated_drivers: BTreeMap<i32, u64>,
+    /// Cars whose driver boarded under a type-2 order. CAR_ON drivers do
+    /// not satisfy DUMMY_DRIVE_ON, even when named by GET_DRIVER_INFO.
+    #[serde(skip)]
+    pub(crate) boarded_cars: BTreeSet<u64>,
     /// `PED_BACK`'s orders not carried out yet: a pedestrian's label, and
     /// the label and serial of the car he walks to.
     #[serde(skip)]
@@ -562,11 +582,14 @@ impl Vm {
             phone_lock: false,
             phones: Vec::new(),
             cars: Vec::new(),
+            last_player_car: None,
+            car_aliases: BTreeSet::new(),
             bank_alarms: [None; 5],
             freeze_timer: 0,
             temporary_peds: Vec::new(),
             ped_serials: BTreeMap::new(),
             seated_drivers: BTreeMap::new(),
+            boarded_cars: BTreeSet::new(),
             boarding: BTreeMap::new(),
             passengers: BTreeMap::new(),
             park_car: None,
@@ -821,6 +844,16 @@ impl Vm {
                 self.cars.push(car);
             }
         }
+        if self.last_player_car.is_none() {
+            self.last_player_car = self
+                .decls
+                .iter()
+                .find(|d| d.kind == Some(DeclKind::Player))
+                .and_then(|d| d.nums.first())
+                .and_then(|label| self.decl_labels.get(label))
+                .and_then(|&index| self.bound_car(index))
+                .map(|handle| self.cars[handle]);
+        }
     }
 
     /// Make the section's `PED` declarations, as the original does when the
@@ -972,15 +1005,32 @@ impl Vm {
             .push(format!("mission: door {} closes", self.decls[d.decl].label));
     }
 
-    /// Once a game frame before the script: each running door
-    /// animation counts its frame; every [`DOOR_FRAME_DELAY`] it steps, and
-    /// on its last frame the door is open or shut, with
-    /// the garage door's sound (sample 0x26).
+    /// Seat arriving type-2 drivers and transfer their script bindings.
     /// `PED_BACK`'s walkers, each frame: one whose car has gone or been
     /// written off stops where he is; one within [`BOARD_REACH`] of his car
     /// gets in and leaves the pool, as a seated driver has; the rest go on
     /// towards where it is now.
     fn step_boarding(&mut self, w: &mut dyn ScriptWorld) {
+        self.boarded_cars
+            .retain(|&car| w.driver_model(car).is_some() && w.car_health(car) > 0);
+        for (slot, ped, car) in w.board_mission_drivers() {
+            self.boarded_cars.insert(car);
+            self.temporary_peds.retain(|&s| s != ped);
+            self.ped_serials.retain(|label, serial| {
+                if *serial != ped {
+                    return true;
+                }
+                self.decls[self.decl_labels[label]].handle = -1;
+                self.boarding.remove(label);
+                self.seated_drivers.insert(*label, car);
+                false
+            });
+            if let Some(arrow) = &mut self.arrow
+                && arrow.follows == Follows::Ped(slot)
+            {
+                arrow.follows = Follows::Driver(car);
+            }
+        }
         let orders: Vec<_> = self.boarding.iter().map(|(&l, &o)| (l, o)).collect();
         for (label, (car_label, car)) in orders {
             let index = self.decl_index(label);
@@ -1031,6 +1081,10 @@ impl Vm {
             .copied()
     }
 
+    /// Once a game frame before the script: each running door
+    /// animation counts its frame; every [`DOOR_FRAME_DELAY`] it steps, and
+    /// on its last frame the door is open or shut, with
+    /// the garage door's sound (sample 0x26).
     fn step_doors(&mut self, w: &mut dyn ScriptWorld) {
         for k in 0..self.doors.len() {
             let d = &mut self.doors[k];
@@ -1287,6 +1341,38 @@ impl Vm {
             .collect()
     }
 
+    /// Enabled `MPHONES` payphone banks that still have unanswered phones.
+    pub fn available_phone_banks(&self) -> Vec<PhoneBank> {
+        self.triggers
+            .iter()
+            .filter(|trig| trig.kind == TYPE_MPHONES && trig.state != TriggerState::Disabled)
+            .filter_map(|trig| {
+                let &ci = self.cmd_labels.get(&trig.line)?;
+                let cmd = self.cmds.get(ci)?;
+                if cmd.op != Some(Op::Mphone) {
+                    return None;
+                }
+                let first = cmd.p[0];
+                let count = cmd.p[2];
+                if count <= 0 {
+                    return None;
+                }
+                let last = first.saturating_add(count.saturating_sub(1));
+                let remaining = self
+                    .decl_labels
+                    .range(first..=last.max(first))
+                    .filter(|&(_, &d)| {
+                        self.decls[d].kind == Some(DeclKind::Telephone) && self.decls[d].handle >= 0
+                    })
+                    .count();
+                (remaining > 0).then_some(PhoneBank {
+                    block: [trig.block[0], trig.block[1]],
+                    remaining,
+                })
+            })
+            .collect()
+    }
+
     /// One simulation tick: a game frame of the script when `dos_frame` is true.
     pub fn tick(&mut self, w: &mut dyn ScriptWorld, dos_frame: bool) {
         if dos_frame {
@@ -1297,6 +1383,9 @@ impl Vm {
     /// One game frame: the events due, the trigger scan, then every process
     /// once.
     pub fn run_frame(&mut self, w: &mut dyn ScriptWorld) {
+        if let Some(car) = w.occupied_car() {
+            self.last_player_car = Some(car);
+        }
         self.run_events(w);
         self.step_doors(w);
         self.step_boarding(w);
@@ -1668,7 +1757,9 @@ impl Vm {
             };
             match c.op {
                 Some(Op::KfProcess) => return true,
-                None | Some(Op::End | Op::Reset | Op::ResetKf) => return false,
+                None | Some(Op::End | Op::Reset | Op::ResetWithBriefs | Op::ResetKf) => {
+                    return false;
+                }
                 Some(_) => {}
             }
             i = match c.p[1] {
@@ -1787,9 +1878,11 @@ impl Vm {
         for serial in self.temporary_peds.drain(..) {
             w.ped_remove(serial);
         }
-        for d in &mut self.decls {
+        for (index, d) in self.decls.iter_mut().enumerate() {
             if d.flag == 0 && d.kind == Some(DeclKind::Car) && d.handle >= 0 {
-                if let Some(&car) = self.cars.get(d.handle as usize) {
+                if !self.car_aliases.remove(&index)
+                    && let Some(&car) = self.cars.get(d.handle as usize)
+                {
                     w.car_unmark(car);
                 }
                 d.handle = -1;
@@ -2322,25 +2415,28 @@ impl Vm {
                 self.log.push(format!("mission: brief {key} (phone)"));
                 self.success(slot)
             }
-            Op::ParkedPixelsOn => {
+            Op::PixelCarOn | Op::ParkedPixelsOn => {
                 let index = self.decl_index(p1);
                 let Some(d) = self.decls.get(index) else {
-                    return Step::Wait("PARKED_PIXELS_ON has no target");
+                    return Step::Wait("pixel car spawn has no target");
                 };
                 if d.kind != Some(DeclKind::Target) && !d.pixel_car {
-                    return Step::Wait("PARKED_PIXELS_ON needs a pixel target");
+                    return Step::Wait("pixel car spawn needs a pixel target");
                 }
                 let model = d.nums.first().copied().unwrap_or(0);
                 let turn = d.nums.get(1).copied().unwrap_or(0);
                 let Some(car) = w.car_on_pixels_with_paint(model, d.pos, turn, p4) else {
                     self.log.push(format!(
-                        "mission: PARKED_PIXELS_ON {p1} made no car of model {model}: the original stops here (78.83)"
+                        "mission: {} {p1} made no car of model {model}",
+                        op.name()
                     ));
                     return self.failure(slot);
                 };
                 // A second visit binds a new car. Release the previous one
                 // while its serial is still available through the declaration.
-                if let Some(previous) = self.bound_car(index) {
+                if !self.car_aliases.remove(&index)
+                    && let Some(previous) = self.bound_car(index)
+                {
                     let previous = self.cars[previous];
                     if w.car_pos(previous) == Some((d.pos[0] << 16, d.pos[1] << 16))
                         && w.player_car() != Some(previous)
@@ -2349,6 +2445,9 @@ impl Vm {
                     } else {
                         w.car_unmark(previous);
                     }
+                }
+                if op == Op::PixelCarOn {
+                    w.car_driver_in(car);
                 }
                 self.decls[index].pixel_car = true;
                 self.decls[index].kind = Some(DeclKind::Car);
@@ -2556,6 +2655,18 @@ impl Vm {
                 }
                 self.paid(slot, w)
             }
+            Op::DummyDriveOn => {
+                let car = self
+                    .decl_labels
+                    .get(&p1)
+                    .and_then(|&index| self.bound_car(index))
+                    .map(|i| self.cars[i]);
+                let Some(car) = car.filter(|c| self.boarded_cars.contains(c)) else {
+                    return Step::Stay;
+                };
+                w.car_dummy_on(car);
+                self.paid(slot, w)
+            }
             // SENDTO car _ _ place: p1's car drives itself by road to the
             // block of p4's place (a DUM_MISSION_TRIG's, in nearly every
             // stock use), stops there and stays, its driver in it
@@ -2692,6 +2803,56 @@ impl Vm {
                 self.log.push(format!("mission: pedestrian {p1} spawned"));
                 self.success(slot)
             }
+            Op::GetCarInfo => {
+                let Some(&dest) = self.decl_labels.get(&p4) else {
+                    return self.failure(slot);
+                };
+                let kind = self.decl_labels.get(&p1).and_then(|&i| self.decls[i].kind);
+                let car = match kind {
+                    Some(DeclKind::Player) => self.last_player_car,
+                    Some(DeclKind::Ped) => self
+                        .passengers
+                        .get(&p1)
+                        .copied()
+                        .filter(|&car| w.car_model(car).is_some())
+                        .or_else(|| {
+                            self.seated_drivers
+                                .get(&p1)
+                                .copied()
+                                .filter(|&car| w.driver_model(car).is_some())
+                        }),
+                    _ => None,
+                };
+                let Some(car) = car else {
+                    return self.failure(slot);
+                };
+                let handle = self
+                    .cars
+                    .iter()
+                    .position(|&serial| serial == car)
+                    .unwrap_or_else(|| {
+                        self.cars.push(car);
+                        self.cars.len() - 1
+                    });
+                let previous = self.bound_car(dest);
+                if previous != Some(handle) {
+                    // Release a temporary car we owned before its only owner
+                    // label is overwritten. Borrowed vehicles keep their owner.
+                    if self.car_aliases.insert(dest)
+                        && self.decls[dest].flag == 0
+                        && let Some(previous) = previous
+                    {
+                        w.car_unmark(self.cars[previous]);
+                    }
+                }
+                self.decls[dest].kind = Some(DeclKind::Car);
+                self.decls[dest].handle = handle as i32;
+                self.ped_serials.remove(&p4);
+                self.seated_drivers.remove(&p4);
+                self.passengers.remove(&p4);
+                self.boarding.remove(&p4);
+                self.paid(slot, w)
+            }
             Op::GetDriverInfo => {
                 let Some(car) = self
                     .decl_labels
@@ -2736,6 +2897,7 @@ impl Vm {
                     DriverExit::NoDriver if seated.is_some() => self.paid(slot, w),
                     DriverExit::NoDriver => self.failure(slot),
                     DriverExit::OnFoot { slot: ped, serial } => {
+                        self.boarded_cars.remove(&car);
                         let mut permanent = false;
                         self.seated_drivers.retain(|label, vehicle| {
                             if *vehicle != car {
@@ -3317,10 +3479,13 @@ impl Vm {
             Op::Answer => self.answer_call(p, slot, ci, w),
             Op::Mphone => self.mphone(p, slot, ci, w),
             // The loop and clean-ups above, then pay and move on.
-            Op::Reset => {
+            Op::Reset | Op::ResetWithBriefs => {
                 self.end_others(slot);
                 self.clean_up(w);
-                self.log.push("mission: RESET".into());
+                if op == Op::ResetWithBriefs {
+                    self.briefs.push(Brief::Clear);
+                }
+                self.log.push(format!("mission: {}", op.name()));
                 self.paid(slot, w)
             }
             // A kill frenzy's process: keep class 2, which `RESET` spares
@@ -4052,6 +4217,12 @@ impl Vm {
                 h.bytes(&serial.to_le_bytes());
             }
         }
+        if !self.boarded_cars.is_empty() {
+            h.bytes(b"DDO1");
+            for car in &self.boarded_cars {
+                h.bytes(&car.to_le_bytes());
+            }
+        }
         if !self.boarding.is_empty() {
             h.bytes(b"BRD1");
             for (&label, &(car, serial)) in &self.boarding {
@@ -4076,6 +4247,14 @@ impl Vm {
         }
         for &serial in &self.temporary_peds {
             h.bytes(&serial.to_le_bytes());
+        }
+        if let Some(car) = self.last_player_car {
+            h.bytes(b"LCAR");
+            h.bytes(&car.to_le_bytes());
+        }
+        for &index in &self.car_aliases {
+            h.bytes(b"CREF");
+            h.u32(index as u32);
         }
         for &c in &self.cars {
             h.bytes(&c.to_le_bytes());
@@ -5360,6 +5539,48 @@ mod tests {
     }
 
     #[test]
+    fn reset_with_briefs_clears_the_previous_messages_before_the_failure_card() {
+        // Both section 102 failure handlers fall through to MESSAGE_BRIEF 2501.
+        for label in [17774, 17792] {
+            let mut v = vm(&format!(
+                "-1\n0 P_BRIEF 0 {label} 0 0 1002\n{label} RESET_WITH_BRIEFS 0 0 -1 0 0\n\
+                 {} MESSAGE_BRIEF 0 0 -1 0 2501\n{} SURVIVE 0 0 0 100 0\n-1\n",
+                label + 1,
+                label + 2
+            ));
+            let mut w = Fake::default();
+            frames(&mut v, &mut w, 3);
+            assert_eq!(
+                v.drain_briefs(),
+                [
+                    Brief::Pager {
+                        key: 1002,
+                        secs: None
+                    },
+                    Brief::Clear,
+                    Brief::Big { key: 2501 }
+                ]
+            );
+            assert_eq!(on(&v), (label + 2, "SURVIVE"));
+            assert!(w.paid.is_empty());
+        }
+    }
+
+    #[test]
+    fn reset_with_briefs_stops_the_alarm_pays_once_and_takes_p2() {
+        let mut v = vm("241 (128,141,3) DUMMY 0 0\n-1\n\
+            0 BANK_ALARM_ON 0 0 0 241 0\n1 RESET_WITH_BRIEFS 0 3 -1 0 37\n\
+            2 DONOWT 0 -1 0 0 500\n3 SURVIVE 0 -1 0 30 100\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert!(v.bank_alarms[0].is_some());
+        frames(&mut v, &mut w, 1);
+        assert!(v.bank_alarms.iter().all(Option::is_none));
+        assert_eq!(w.paid, [37]);
+        assert_eq!(on(&v), (3, "SURVIVE"));
+    }
+
+    #[test]
     fn reset_removes_temporary_phone_objects_and_preserves_permanent_handles() {
         let mut v = vm(
             "10 (50,50,4) TELEPHONE 0 0\n11 1 (51,50,4) TELEPHONE 0 0\n-1\n\
@@ -5384,6 +5605,54 @@ mod tests {
         assert!(v.running().is_empty());
         assert!(!v.ringing && !v.phone_lock);
         assert!(w.paid.is_empty());
+    }
+
+    #[test]
+    fn available_phone_banks_tracks_enabled_and_unanswered_phones() {
+        let mut v = vm("10 1 (50,50,4) TELEPHONE 0 0\n\
+             11 1 (51,50,4) TELEPHONE 0 256\n\
+             12 1 (80,90,4) TELEPHONE 0 0\n\
+             20 1 (50,50,4) MPHONES 100 3\n\
+             21 1 (80,90,4) MPHONES 110 3\n\
+             -1\n\
+             0 DONOWT 0 0 0 0 0\n\
+             100 MPHONE 10 0 2 30 0\n\
+             110 MPHONE 12 0 1 30 0\n\
+             -1\n");
+        assert_eq!(
+            v.available_phone_banks(),
+            vec![
+                PhoneBank {
+                    block: [50, 50],
+                    remaining: 2,
+                },
+                PhoneBank {
+                    block: [80, 90],
+                    remaining: 1,
+                },
+            ]
+        );
+
+        v.triggers[1].state = TriggerState::Disabled;
+        assert_eq!(
+            v.available_phone_banks(),
+            vec![PhoneBank {
+                block: [50, 50],
+                remaining: 2,
+            }]
+        );
+
+        v.decls[0].handle = -1;
+        assert_eq!(
+            v.available_phone_banks(),
+            vec![PhoneBank {
+                block: [50, 50],
+                remaining: 1,
+            }]
+        );
+
+        v.decls[1].handle = -1;
+        assert!(v.available_phone_banks().is_empty());
     }
 
     #[test]
@@ -5856,26 +6125,35 @@ mod tests {
     const CAR_189: &str = "189 (167,97,4) FUTURECAR 18 256\n-1\n";
 
     #[test]
-    fn parked_pixels_on_rebinds_on_success_and_preserves_the_binding_on_failure() {
-        let mut v = vm("20 (8240,8224,256) TARGET 18 256\n-1\n\
-            0 PARKED_PIXELS_ON 20 2 9 3 100\n2 PARKED_PIXELS_ON 20 8 9 0 200\n\
-            8 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n");
-        let mut w = Fake::default();
-        frames(&mut v, &mut w, 1);
-        assert_eq!(v.bound_car(0), Some(0));
-        let mut full = v.clone();
-        w.no_room = true;
-        frames(&mut full, &mut w, 1);
-        assert_eq!(on(&full), (9, "DONOWT"));
-        assert_eq!(full.bound_car(0), Some(0));
-        assert_eq!(full.cars, [7000]);
-        assert_eq!(w.paid, [100]);
-        w.no_room = false;
-        frames(&mut v, &mut w, 1);
-        assert_eq!(v.bound_car(0), Some(1));
-        assert_eq!(v.cars, [7000, 7001]);
-        assert_eq!(w.paid, [100, 200]);
-        assert_eq!(on(&v), (8, "DONOWT"));
+    fn pixel_car_spawning_rebinds_on_success_and_preserves_the_binding_on_failure() {
+        for (name, drivers) in [
+            ("PIXEL_CAR_ON", &[7000, 7001][..]),
+            ("PARKED_PIXELS_ON", &[]),
+        ] {
+            let mut v = vm(&format!(
+                "20 (8240,8224,256) TARGET 18 256\n-1\n\
+            0 {name} 20 2 9 3 100\n2 {name} 20 8 9 0 200\n\
+            8 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n"
+            ));
+            let mut w = Fake::default();
+            frames(&mut v, &mut w, 1);
+            assert_eq!(v.bound_car(0), Some(0));
+            let mut full = v.clone();
+            w.no_room = true;
+            frames(&mut full, &mut w, 1);
+            assert_eq!(on(&full), (9, "DONOWT"));
+            assert_eq!(full.bound_car(0), Some(0));
+            assert_eq!(full.cars, [7000]);
+            assert_eq!(w.paid, [100]);
+            assert!(w.drivers_in.iter().eq(drivers.iter().take(1)));
+            w.no_room = false;
+            frames(&mut v, &mut w, 1);
+            assert_eq!(v.bound_car(0), Some(1));
+            assert_eq!(v.cars, [7000, 7001]);
+            assert_eq!(w.paid, [100, 200]);
+            assert_eq!(on(&v), (8, "DONOWT"));
+            assert_eq!(w.drivers_in, drivers);
+        }
     }
 
     #[test]
@@ -6904,6 +7182,59 @@ mod tests {
 
     /// NYC's player: `294 PLAYER`, beside car 293.
     const PLAYER_294: &str = "294 1 (105,119,4) PLAYER 293 256\n";
+
+    #[test]
+    fn get_car_info_captures_the_starting_car_then_the_last_occupied_car() {
+        let mut v = vm("1 1 (6,9,4) PARKED 31 0\n2 1 (7,9,4) PARKED 22 0\n\
+            209 1 (6,9,4) PLAYER 2 0\n14050 (0,0,0) DUMMY 0 0\n\
+            14040 (8352,8224,256) FUTUREPED 0 0\n-1\n\
+            0 GET_CAR_INFO 209 1 90 14050 10\n1 PED_ON 14040 0 90 147 0\n\
+            24081 GET_CAR_INFO 209 0 90 14050 20\n24082 PED_BACK 14050 0 90 14040 0\n\
+            24083 GET_CAR_INFO 14040 90 24084 14050 80\n\
+            24084 RESET 0 -1 0 0 0\n90 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            spawns_peds: true,
+            ..Fake::default()
+        };
+        v.place_parked(&mut w);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.bound_car(v.decl_index(14050)), Some(1));
+        // Board a taxi from traffic and leave it before the next capture.
+        let taxi = w.car_on(22, [8, 9, 4], 0).unwrap();
+        w.driving = Some(taxi);
+        frames(&mut v, &mut w, 1);
+        w.driving = None;
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.cars, [7000, 7001, taxi]);
+        // [203] uses the captured car even if the player changes vehicles.
+        w.driving = Some(7000);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.boarding.get(&14040), Some(&(14050, taxi)));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(on(&v), (24084, "RESET"), "pedestrian still on foot");
+        assert_eq!(v.bound_car(v.decl_index(14050)), Some(2));
+        assert_eq!(w.paid, [10, 20]);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.bound_car(v.decl_index(14050)), None);
+        assert!(w.parked.is_empty());
+    }
+
+    #[test]
+    fn get_car_info_requires_both_labels_and_reuses_existing_car_handles() {
+        let mut v = vm("2 1 (6,9,4) PLAYER 1 0\n20 (0,0,0) FUTURECAR 0 0\n-1\n\
+            0 GET_CAR_INFO 2 1 9 20 3\n1 GET_CAR_INFO 2 2 9 20 4\n\
+            2 GET_CAR_INFO 999 9 3 20 8\n3 GET_CAR_INFO 2 9 4 999 16\n\
+            4 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            driving: Some(72),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (4, "DONOWT"));
+        assert_eq!(v.cars, [72]);
+        assert_eq!(v.bound_car(1), Some(0));
+        assert_eq!(w.paid, [3, 4]);
+    }
 
     #[test]
     fn is_ped_in_car_asks_after_his_ped_and_its_cars_model() {

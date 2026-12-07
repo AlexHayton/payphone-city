@@ -123,7 +123,7 @@ impl Scene {
             city.palette_view(),
             city.atmosphere_layout(),
         );
-        let lights = LightRenderer::new(&gpu.device, format);
+        let lights = LightRenderer::new(&gpu.device, &gpu.queue, format);
         let heightmap = build_heightmap(world.map.cmp());
         lights.update_heightmap(&gpu.queue, &heightmap);
         city.update_heightmap(&gpu.queue, &heightmap);
@@ -977,7 +977,7 @@ impl Scene {
             candidates.push((dist - boost, light));
         };
 
-        // Helper for a vehicle's twin headlights, taillights, and siren strobes.
+        // Helper for a vehicle's twin headlights and siren strobes.
         let mut emit_car =
             |pos: [f32; 3], draw_angle: f32, deltas: u32, headlights: bool, priority: f32| {
                 if !in_range(pos[0], pos[1]) {
@@ -985,48 +985,34 @@ impl Scene {
                 }
                 let heading = draw_angle - std::f32::consts::PI;
                 let fwd = [heading.sin(), -heading.cos()];
-                let right = [heading.cos(), heading.sin()];
 
                 if headlights && lamp_gain > 0.12 {
-                    self.active_headlights
-                        .push(([pos[0] + fwd[0] * 17.0, pos[1] + fwd[1] * 17.0], fwd));
-                    // Crisp twin headlamp bulb glints + faint mist scatter (no milky glare).
-                    let beam_haze = (0.04 + atmo.fog_density * 0.14) * lamp_gain;
-                    for side in [-7.5_f32, 7.5] {
-                        let origin = [
-                            pos[0] + fwd[0] * 17.0 + right[0] * side,
-                            pos[1] + fwd[1] * 17.0 + right[1] * side,
-                            pos[2] + 3.0,
-                        ];
-                        self.light_splats.push(LightInstance::point(
-                            origin,
-                            15.0,
-                            [1.0, 0.96, 0.84],
-                            0.28 * lamp_gain,
-                        ));
-                        if beam_haze > 0.01 {
-                            self.light_splats.push(LightInstance::cone(
-                                origin,
-                                115.0,
-                                [1.0, 0.94, 0.78],
-                                beam_haze,
-                                fwd,
-                                0.76,
-                                0.16,
-                            ));
-                        }
-                    }
+                    // Keep the original emitter position tucked just behind the painted
+                    // front bumper; the car's opaque sprite silhouette masks the beam
+                    // via the hardware stencil buffer (and self-light exclusion in
+                    // sprites.wgsl) so twin beams emerge directly from the headlamps.
+                    let origin_xy = [pos[0] + fwd[0] * 14.0, pos[1] + fwd[1] * 14.0];
+                    self.active_headlights.push((origin_xy, fwd));
+
+                    // Procedural twin-beam automotive headlight gobo projection.
+                    let gobo_intensity = (0.34 + atmo.fog_density * 0.22) * lamp_gain;
+                    self.light_splats.push(LightInstance::cone(
+                        [origin_xy[0], origin_xy[1], pos[2] + 3.0],
+                        148.0,
+                        [1.0, 0.95, 0.80],
+                        gobo_intensity,
+                        fwd,
+                        0.72,
+                        0.16,
+                    ));
+
                     // True spotlight illuminating the asphalt, lane markings, peds & walls.
                     add_shader(
                         ShaderLight::spot(
-                            [
-                                pos[0] + fwd[0] * 14.0,
-                                pos[1] + fwd[1] * 14.0,
-                                pos[2] + 16.0,
-                            ],
+                            [origin_xy[0], origin_xy[1], pos[2] + 16.0],
                             195.0,
                             [1.0, 0.94, 0.78],
-                            2.25 * lamp_gain,
+                            2.10 * lamp_gain,
                             fwd,
                             0.72,
                             0.16,

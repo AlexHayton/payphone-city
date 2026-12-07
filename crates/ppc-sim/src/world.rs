@@ -409,6 +409,10 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"DRV1");
                         bincode::options().serialize_into(&mut bytes, &vm.seated_drivers)?;
                     }
+                    if !vm.boarded_cars.is_empty() {
+                        bytes.extend_from_slice(b"DDO1");
+                        bincode::options().serialize_into(&mut bytes, &vm.boarded_cars)?;
+                    }
                     if !vm.boarding.is_empty() {
                         bytes.extend_from_slice(b"BRD1");
                         bincode::options().serialize_into(&mut bytes, &vm.boarding)?;
@@ -439,6 +443,10 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"PXC1");
                         bincode::options().serialize_into(&mut bytes, &pixel_cars)?;
                     }
+                    if vm.last_player_car.is_some() || !vm.car_aliases.is_empty() {
+                        bytes.extend_from_slice(b"CAR1");
+                        bincode::options().serialize_into(&mut bytes, &(vm.last_player_car, &vm.car_aliases))?;
+                    }
                 }
                 // Who killed the named dead, after the mission's tails.
                 if !self.peds.killers.is_empty() {
@@ -450,7 +458,7 @@ macro_rules! checkpoint_fields {
                     bytes.extend_from_slice(b"TYP1");
                     bincode::options().serialize_into(&mut bytes, &self.peds.script_types)?;
                 }
-                // What the gunmen aim at, a ped or a car.
+                // Moving targets of gunmen and pedestrians walking to cars.
                 if !self.peds.aims.is_empty() {
                     bytes.extend_from_slice(b"AIM1");
                     bincode::options().serialize_into(&mut bytes, &self.peds.aims)?;
@@ -509,6 +517,10 @@ macro_rules! checkpoint_fields {
                             vm.seated_drivers = codec.deserialize_from(&mut drivers)?;
                             input = drivers;
                         }
+                        if let Some(mut cars) = input.strip_prefix(b"DDO1") {
+                            vm.boarded_cars = codec.deserialize_from(&mut cars)?;
+                            input = cars;
+                        }
                         if let Some(mut boarding) = input.strip_prefix(b"BRD1") {
                             vm.boarding = codec.deserialize_from(&mut boarding)?;
                             input = boarding;
@@ -539,6 +551,10 @@ macro_rules! checkpoint_fields {
                                     d.pixel_car = true;
                                 }
                             }
+                            input = cars;
+                        }
+                        if let Some(mut cars) = input.strip_prefix(b"CAR1") {
+                            (vm.last_player_car, vm.car_aliases) = codec.deserialize_from(&mut cars)?;
                             input = cars;
                         }
                     } else if input.is_empty() {
@@ -1605,7 +1621,7 @@ impl World {
     /// The peds' tick, with the view where the fleet's was.
     fn run_peds(&mut self, centre: (i64, i64)) {
         if !self.peds.aims.is_empty() {
-            // The gunmen's goals where they are now: his car while he
+            // Live mission goals include the player's car while he
             // drives it or gets in, else the fleet's, until it is wrecked.
             let mut his: Option<(u64, i64, i64)> =
                 self.driven.as_ref().map(|d| (d.serial, d.veh.ox, d.veh.oy));

@@ -25,7 +25,7 @@
 pub mod crane;
 pub mod vm;
 
-pub use vm::Vm;
+pub use vm::{PhoneBank, Vm};
 
 /// Names in the original's order: `enum`, its `ALL` table, `name` and the
 /// lookup by name, which takes the first match as the original's search does.
@@ -358,12 +358,14 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::Crane,
     Op::DoGta,
     Op::ParkedOn,
+    Op::PixelCarOn,
     Op::ParkedPixelsOn,
     Op::BankAlarmOn,
     Op::BankAlarmOff,
     Op::BankRobbery,
     Op::LockDoor,
     Op::Dummyon,
+    Op::DummyDriveOn,
     Op::Sendto,
     Op::CarOn,
     Op::ExplodeCar,
@@ -385,6 +387,7 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::Steal,
     Op::Mphone,
     Op::Reset,
+    Op::ResetWithBriefs,
     Op::DeadArrested,
     Op::IsPedArrested,
     Op::IsPedStunned,
@@ -404,6 +407,7 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::SetPedSpeed,
     Op::PedWeapon,
     Op::GetDriverInfo,
+    Op::GetCarInfo,
     Op::PedOutOfCar,
     Op::ArrowOff,
     Op::PowerupOn,

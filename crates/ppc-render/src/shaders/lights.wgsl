@@ -10,6 +10,9 @@ struct Globals {
 @group(0) @binding(0) var<uniform> g: Globals;
 // 256x256 city column heightmap in layers (0..6, 64 px per layer).
 @group(0) @binding(1) var heightmap: texture_2d<u32>;
+// Procedural 128x128 twin-beam automotive headlight stencil/gobo texture.
+@group(0) @binding(2) var headlight_gobo: texture_2d<f32>;
+@group(0) @binding(3) var gobo_sampler: sampler;
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
@@ -87,15 +90,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let radial = (1.0 - dist) * (1.0 - dist);
     var falloff = radial;
 
-    // Spotlight cone (when cone.z > -0.99).
+    // Spotlight cone (when cone.z > -0.99): sample the procedural twin-beam
+    // automotive headlight gobo texture, masked by the car sprite stencil so
+    // the beams emerge cleanly from behind the painted front bumper.
     if (in.cone.z > -0.99) {
-        let dir = in.local / max(dist, 0.0001);
-        let align = dot(dir, in.cone.xy);
-        let soft = max(in.cone.w, 0.08);
-        let cone_mask = smoothstep(in.cone.z - soft, in.cone.z + soft, align);
-        // Keep a tiny hot spot right at the lamp origin so the bulb itself glows.
-        let origin_glow = smoothstep(0.18, 0.0, dist) * 0.55;
-        falloff = radial * max(cone_mask, origin_glow);
+        let fwd = in.cone.xy;
+        let right = vec2<f32>(-fwd.y, fwd.x);
+        let fwd_d = dot(in.local, fwd);
+        if (fwd_d <= 0.0 || fwd_d >= 1.0) {
+            discard;
+        }
+        let side_d = dot(in.local, right);
+        let u = side_d / 0.56 + 0.5;
+        if (u <= 0.0 || u >= 1.0) {
+            discard;
+        }
+        falloff = textureSampleLevel(headlight_gobo, gobo_sampler, vec2<f32>(u, fwd_d), 0.0).r;
     }
 
     if (falloff <= 0.002) {

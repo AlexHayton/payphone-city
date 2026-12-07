@@ -264,9 +264,14 @@ missions.
     - clears the mission arrow;
     - stops active mission sounds/alarms.
   - Pays `p5` and moves on by `p2`.
-- **`RESET_WITH_BRIEFS`**: distinct from `RESET`. Runs the same process loop
-  and clean-ups plus clearing active briefs, while leaving certain sound
-  channels alone. AmiGTA1 treats the two as one.
+- **`RESET_WITH_BRIEFS`** runs the `RESET` process loop and mission cleanup,
+  then clears active briefs, pays `p5` and follows `p2`. In paired GTA8.EXE
+  runs, a timed pager and a mobile brief stayed visible after `RESET` and
+  disappeared after `RESET_WITH_BRIEFS`. Both cleared the bank alarm's
+  active byte. Each paid 37 (score 3 to 40), then the command at the explicit
+  success label paid 100. Other sound channels were not measured.
+  In section 102, labels 17774 and 17792 fall through to the failure card
+  (`MESSAGE_BRIEF 2501`) after clearing the previous messages.
 - **`KEEP_THIS_PROC`**: sets the process's keep class to 1, then pays and
   moves on by `p2`.
 - **`KILL_PROCESS`** pays `p5` and ends the processes in the named
@@ -352,6 +357,14 @@ missions.
     `3921 UNLOCK_DOOR 1020`), whose second number is the car. What the
     original reads from a trigger's record there is unknown; the VM
     unlocks nothing.
+- **`DUMMY_DRIVE_ON`** waits for a type-2 pedestrian to board car p1.
+  Boarding happens independently of this process: [202] lines 259–262 poll
+  `IS_PED_IN_CAR` before issuing the command. Once the driver has boarded,
+  the car sets off as traffic, the process pays p5 and takes p2. Both the
+  pedestrian's own label and a subsequent `GET_DRIVER_INFO` name the driver.
+  The DOSBox-X measurements are in `M6B_PROBES.md`. The simulation uses
+  a 24-original-pixel reach on each axis on the car's layer and seats the
+  driver in one step; the door animation and its timing are approximate.
 - **`DUMMYON`** gives the car `p1` names a driver, and it drives off as
   ordinary traffic. It then pays `p5` and takes `p2`. This follows AmiGTA1
   (`gta_traffic_wake`) and was not probed.
@@ -371,8 +384,7 @@ missions.
     takes `p2`.
   - Of the 55 stock uses, 32 name a car made by `PARKED_ON`, 21 one made by
     `CAR_ON`, whose driver already sits in it, and one a `PIXEL_CAR_ON` car
-    (not run yet). All have `p5` 0, and all
-    but two have `p2` 0.
+    in [203]. All have `p5` 0, and all but two have `p2` 0.
 - **`SENDTO`** sends the car `p1` names to the block of `p4`'s place, then
   pays `p5` and takes `p2`. DOSBox-X measured it (`docs/M6B_PROBES.md`,
   SENDTO).
@@ -627,7 +639,7 @@ missions.
   | ---: | ---: | --- | --- | --- |
   | 0 | 25 | stands (3) | stands | waiting for a `PED_SENDTO`, or after a failure |
   | 1, 21 | 24 | stands and fires (3) | gunman, bursts | police-style attackers of the player |
-  | 2 | 53 | walks to the car (4), then boards it (7) | walks to the car | before a `DUMMY_DRIVE_ON` |
+  | 2 | 53 | walks to the car (4), then boards it (7) | walks to the car and boards as its driver | before a `DUMMY_DRIVE_ON` |
   | 4 | 25 | walks (3) | walks about as a passer-by | after `WAIT_FOR_PED` arrives; a line's leader |
   | 5 | 25 | follows (4) | keeps behind the ped (or the player) | escorts, guards; a line's followers |
   | 6 | 36 | walks about (2) | walks about | the D.A. "out jogging" |
@@ -750,6 +762,23 @@ missions.
   - A probe spawning model 18 at successive targets exhausted car creation.
     GTA8 exited with error 78.83. The simulator logs the allocation failure
     and takes `p3` without payment, following its `PARKED_ON` convention.
+- **`PIXEL_CAR_ON`** spawns an occupied mission car at the pixel coordinates
+  of target `p1`, using its declared model and turn. The driver sits in the
+  parked car. The command binds the car to the target label, pays `p5` and
+  takes `p2`. Section [103] places five coaches this way at labels 290–330.
+  Section [203] uses it once at 16003.
+  - In DOSBox-X, a model-18 target at (8240,8224,256), turned 256, gave
+    palette 0 with `p4 = 0` and palette 16 with `p4 = 3`. The success
+    branch paid a 1,000-point marker. One spawn paying 11 produced 1,011
+    points and handle 225. A second spawn on the same label paying 17
+    produced 1,028 points and rebound it to handle 226.
+  - On that repeat, the original used 225 (the previous handle) in the
+    new car’s model field. As for `PARKED_PIXELS_ON`, the simulator uses
+    the declared model on repeat. All six stock commands use distinct targets.
+  - A stress probe issuing successive spawns exited GTA8 with error 182.228
+    (invalid command at physical line 0). It did not establish the original’s
+    allocation-failure branch. The simulator follows its pixel-car convention:
+    preserve the previous binding, skip payment and take `p3`.
 - **`CAR_ON`** (see _Cars_): as `PARKED_ON`, with a driver sitting in the car
   (DOSBox-X, `docs/M6B_PROBES.md`, CAR_ON).
   - **The car stays where it was made** until `DUMMYON` drives it off: on a
@@ -774,6 +803,21 @@ missions.
   A driver bound by `GET_DRIVER_INFO` or a `PED_BACK` passenger is in his
   car, and `p4` is that car's model (`2482 IS_PED_IN_CAR 281 0 2482 78`
   names a `FUTURECAR 78`).
+- **`GET_CAR_INFO`** copies the car associated with p1 into declaration p4,
+  which becomes a `CAR`. Success pays p5 and takes p2. All nine stock calls
+  name the player. In [203], command 24081 captures the car and 24082 sends
+  a pedestrian to board it with `PED_BACK`.
+  - A DOSBox-X probe on the `getin` map put the starting car, a bike, in
+    slot 2 and a Bulldog by the player in slot 1. With the player on foot,
+    a capture wrote slot 2. After he boarded the Bulldog, a second capture
+    wrote slot 1. After he got out, a capture into a fresh dummy still wrote
+    slot 1. The three captures paid 400, 200 and 800 respectively.
+  - An unmade or on-foot NPC took p3 without pay and left the destination
+    untouched. A seated passenger in the `ped_back` scenario took p2 and
+    paid 400. A driver bound by `GET_DRIVER_INFO` also took p2, paid 400,
+    and wrote the slot of the car created by `CAR_ON`.
+  - The VM reuses the fleet serial. A temporary alias is cleared at
+    mission cleanup without releasing the underlying vehicle.
 - **`CHECK_CAR`**: if the root player is driving `p1`'s car and, with `p4`
   above -1, the car's paint colour matches `p4`, it pays and takes `p2`;
   otherwise `p3`. NYC command 4084 asks for colour 3 after directing
