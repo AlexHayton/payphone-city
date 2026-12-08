@@ -1226,6 +1226,15 @@ fn add_tile_bank(
     Ok(())
 }
 
+/// Per-vehicle specifications packed into `STYLE001.G24`.
+///
+/// In `ppc_sim::vehicle::Veh`, `tyre_adhesion_x`, `tyre_adhesion_y`,
+/// `handbrake_friction`, and `thrust` are divided by `mass`, while `moment`
+/// resists rotational torque (`mass * length²`). As a result, `adh_x`, `adh_y`,
+/// `handbrake`, and `thrust_tenths` must scale with `mass_kg`, and `moment`
+/// must scale with `mass_kg * length²` so heavier vehicles handle heavier and
+/// slower rather than faster and slipperier. `thrust_tenths` encodes Q16 thrust
+/// in tenths (`(thrust_tenths << 16) / 10`).
 struct VehicleSpec {
     model: u8,
     vtype: u8,
@@ -1234,7 +1243,7 @@ struct VehicleSpec {
     min_speed: i16,
     mass_kg: i32,
     moment: i32,
-    thrust: i32,
+    thrust_tenths: i32,
     adh_x: i32,
     adh_y: i32,
     handbrake: i32,
@@ -1256,16 +1265,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 31,
             vtype: 4,
             vert: 11,
-            max_speed: 36,
+            max_speed: 38,
             min_speed: -12,
-            mass_kg: 11,
-            moment: 1400,
-            thrust: 22,
-            adh_x: 9500,
-            adh_y: 62000,
-            handbrake: 28000,
-            turn_ratio: 13,
-            cy: -4,
+            mass_kg: 12,
+            moment: 2100,
+            thrust_tenths: 156,
+            adh_x: 10800,
+            adh_y: 56000,
+            handbrake: 36000,
+            turn_ratio: 11,
+            cy: -5,
             value: 3500,
             engine: 0,
             horn: 0,
@@ -1276,16 +1285,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 22,
             vtype: 4,
             vert: 10,
-            max_speed: 30,
-            min_speed: -10,
-            mass_kg: 10,
-            moment: 1360,
-            thrust: 16,
-            adh_x: 9175,
-            adh_y: 60000,
-            handbrake: 30000,
-            turn_ratio: 12,
-            cy: -4,
+            max_speed: 25,
+            min_speed: -9,
+            mass_kg: 11,
+            moment: 1850,
+            thrust_tenths: 94,
+            adh_x: 9800,
+            adh_y: 64000,
+            handbrake: 34000,
+            turn_ratio: 9,
+            cy: -1,
             value: 1500,
             engine: 1,
             horn: 1,
@@ -1296,16 +1305,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 18,
             vtype: 4,
             vert: 11,
-            max_speed: 32,
+            max_speed: 30,
             min_speed: -10,
-            mass_kg: 12,
-            moment: 1600,
-            thrust: 18,
-            adh_x: 9000,
+            mass_kg: 14,
+            moment: 3100,
+            thrust_tenths: 112,
+            adh_x: 9600,
             adh_y: 58000,
-            handbrake: 29000,
-            turn_ratio: 11,
-            cy: -5,
+            handbrake: 32000,
+            turn_ratio: 8,
+            cy: -3,
             value: 2500,
             engine: 2,
             horn: 2,
@@ -1316,16 +1325,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 4,
             vtype: 4,
             vert: 11,
-            max_speed: 35,
-            min_speed: -12,
-            mass_kg: 11,
-            moment: 1380,
-            thrust: 21,
-            adh_x: 9600,
-            adh_y: 65000,
-            handbrake: 32000,
-            turn_ratio: 13,
-            cy: -4,
+            max_speed: 34,
+            min_speed: -11,
+            mass_kg: 12,
+            moment: 1900,
+            thrust_tenths: 144,
+            adh_x: 11000,
+            adh_y: 86000,
+            handbrake: 48000,
+            turn_ratio: 11,
+            cy: -2,
             value: 2000,
             engine: 1,
             horn: 0,
@@ -1336,16 +1345,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 70,
             vtype: 4,
             vert: 10,
-            max_speed: 30,
+            max_speed: 28,
             min_speed: -10,
             mass_kg: 10,
-            moment: 1360,
-            thrust: 16,
-            adh_x: 9175,
-            adh_y: 60000,
-            handbrake: 30000,
-            turn_ratio: 12,
-            cy: -4,
+            moment: 1450,
+            thrust_tenths: 102,
+            adh_x: 9700,
+            adh_y: 70000,
+            handbrake: 40000,
+            turn_ratio: 11,
+            cy: -3,
             value: 1400,
             engine: 1,
             horn: 3,
@@ -1356,16 +1365,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 29,
             vtype: 4,
             vert: 16,
-            max_speed: 28,
-            min_speed: -9,
-            mass_kg: 16,
-            moment: 2400,
-            thrust: 21,
-            adh_x: 9000,
-            adh_y: 58000,
-            handbrake: 28000,
-            turn_ratio: 10,
-            cy: -5,
+            max_speed: 23,
+            min_speed: -8,
+            mass_kg: 18,
+            moment: 4800,
+            thrust_tenths: 124,
+            adh_x: 14000,
+            adh_y: 88000,
+            handbrake: 48000,
+            turn_ratio: 7,
+            cy: 0,
             value: 2400,
             engine: 2,
             horn: 2,
@@ -1376,16 +1385,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 1,
             vtype: 4,
             vert: 24,
-            max_speed: 22,
-            min_speed: -7,
+            max_speed: 18,
+            min_speed: -6,
             mass_kg: 26,
-            moment: 4200,
-            thrust: 26,
-            adh_x: 8400,
-            adh_y: 54000,
-            handbrake: 25000,
-            turn_ratio: 8,
-            cy: -6,
+            moment: 22000,
+            thrust_tenths: 116,
+            adh_x: 17600,
+            adh_y: 140000,
+            handbrake: 72000,
+            turn_ratio: 5,
+            cy: 2,
             value: 2600,
             engine: 3,
             horn: 4,
@@ -1396,16 +1405,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 5,
             vtype: 4,
             vert: 16,
-            max_speed: 33,
-            min_speed: -10,
-            mass_kg: 15,
-            moment: 2100,
-            thrust: 23,
-            adh_x: 9400,
-            adh_y: 62000,
-            handbrake: 30000,
-            turn_ratio: 11,
-            cy: -5,
+            max_speed: 29,
+            min_speed: -9,
+            mass_kg: 16,
+            moment: 4200,
+            thrust_tenths: 144,
+            adh_x: 13000,
+            adh_y: 88000,
+            handbrake: 46000,
+            turn_ratio: 8,
+            cy: -1,
             value: 2500,
             engine: 1,
             horn: 0,
@@ -1416,42 +1425,43 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 42,
             vtype: 4,
             vert: 22,
-            max_speed: 27,
+            max_speed: 24,
             min_speed: -8,
             mass_kg: 24,
-            moment: 3900,
-            thrust: 27,
-            adh_x: 8600,
-            adh_y: 56000,
-            handbrake: 26000,
-            turn_ratio: 9,
-            cy: -6,
+            moment: 18000,
+            thrust_tenths: 160,
+            adh_x: 17500,
+            adh_y: 122000,
+            handbrake: 66000,
+            turn_ratio: 6,
+            cy: 1,
             value: 3000,
             engine: 3,
             horn: 4,
             radio: 4,
             sound_fn: 1,
         },
-        _ => VehicleSpec {
+        "boxtruck" => VehicleSpec {
             model: 3,
             vtype: 4,
             vert: 22,
-            max_speed: 24,
-            min_speed: -8,
+            max_speed: 21,
+            min_speed: -7,
             mass_kg: 22,
-            moment: 3600,
-            thrust: 24,
-            adh_x: 8500,
-            adh_y: 55000,
-            handbrake: 26000,
-            turn_ratio: 9,
-            cy: -6,
+            moment: 14500,
+            thrust_tenths: 124,
+            adh_x: 15800,
+            adh_y: 108000,
+            handbrake: 58000,
+            turn_ratio: 6,
+            cy: 2,
             value: 2200,
             engine: 3,
             horn: 4,
             radio: 1,
             sound_fn: 1,
         },
+        _ => vehicle_spec("boxtruck"),
     }
 }
 
@@ -1610,7 +1620,7 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
             cy: spec.cy,
             moment: spec.moment,
             mass: spec.mass_kg << 16,
-            thrust: spec.thrust << 16,
+            thrust: (spec.thrust_tenths << 16) / 10,
             tyre_adhesion_x: spec.adh_x,
             tyre_adhesion_y: spec.adh_y,
             handbrake_friction: spec.handbrake,
@@ -3803,6 +3813,191 @@ mod tests {
             first.failures
         );
         assert_eq!(first.hashes, second.hashes);
+    }
+
+    #[test]
+    fn packed_windy_city_cars_have_distinct_balanced_handling() {
+        use ppc_sim::vehicle::{Pedals, Veh};
+
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
+        assert_eq!(style.cars.len(), 10);
+
+        struct Stats {
+            model: u8,
+            max_speed_meta: i16,
+            vmax_bps: f64,
+            v1s_bps: f64,
+            circle_blocks: f64,
+        }
+
+        let to_bps = |spd_q16: i64| (spd_q16 as f64 / 65536.0) * (70.0 / 3.0) / 32.0;
+        let mut by_model: HashMap<u8, (CarInfo, Stats)> = HashMap::new();
+
+        for (idx, ci) in style.cars.iter().enumerate() {
+            // 1. Straight-line acceleration and terminal speed.
+            let mut v = Veh::new(ci, idx, 0, 0, 0);
+            let throttle = Pedals {
+                throttle: true,
+                brake: false,
+                steer: 0,
+                handbrake: false,
+            };
+            let mut v1s_bps = 0.0;
+            for step in 1..=400 {
+                v.step(throttle, false, true);
+                assert!(v.omega.abs() < (40 << 16) && v.speed() < (40 << 16));
+                if step == 23 {
+                    v1s_bps = to_bps(v.speed());
+                }
+            }
+            let vmax_bps = to_bps(v.speed());
+
+            // 2. Full-throttle full-lock turning circle.
+            let mut vc = Veh::new(ci, idx, 0, 0, 0);
+            let turn = Pedals {
+                throttle: true,
+                brake: false,
+                steer: 1,
+                handbrake: false,
+            };
+            let (mut min_x, mut max_x) = (i64::MAX, i64::MIN);
+            let (mut min_y, mut max_y) = (i64::MAX, i64::MIN);
+            for step in 1..=250 {
+                vc.step(turn, false, true);
+                assert!(
+                    vc.omega.abs() < (40 << 16) && vc.speed() < (40 << 16),
+                    "model {} unstable during full-lock turn at step {step}",
+                    ci.model
+                );
+                if step > 80 {
+                    min_x = min_x.min(vc.x);
+                    max_x = max_x.max(vc.x);
+                    min_y = min_y.min(vc.y);
+                    max_y = max_y.max(vc.y);
+                }
+            }
+            let circle_blocks = ((max_x - min_x + max_y - min_y) as f64 / 2.0) / (32.0 * 65536.0);
+
+            // 3. High-speed cornering and handbrake turn stability.
+            let mut vh = Veh::new(ci, idx, 0, 0, 0);
+            for _ in 0..47 {
+                vh.step(throttle, false, true);
+            }
+            let hb_turn = Pedals {
+                throttle: true,
+                brake: false,
+                steer: 1,
+                handbrake: true,
+            };
+            for step in 1..=120 {
+                vh.step(hb_turn, false, true);
+                assert!(
+                    vh.omega.abs() < (40 << 16) && vh.speed() < (40 << 16),
+                    "model {} unstable during handbrake turn at step {step}",
+                    ci.model
+                );
+            }
+
+            let stats = Stats {
+                model: ci.model,
+                max_speed_meta: ci.max_speed,
+                vmax_bps,
+                v1s_bps,
+                circle_blocks,
+            };
+            by_model.insert(ci.model, (ci.clone(), stats));
+        }
+
+        // Strict top-speed hierarchy:
+        // bus (1) < boxtruck (3) < fedvan (29) < fireengine (42) < sedan (22)
+        // < taxi (70) < ambulance (5) < towncar (18) < cpd (4) < muscle (31).
+        let order = [1u8, 3, 29, 42, 22, 70, 5, 18, 4, 31];
+        for win in order.windows(2) {
+            let lo = &by_model[&win[0]].1;
+            let hi = &by_model[&win[1]].1;
+            assert!(
+                lo.vmax_bps < hi.vmax_bps,
+                "expected model {} ({:.2} b/s) < model {} ({:.2} b/s)",
+                lo.model,
+                lo.vmax_bps,
+                hi.model,
+                hi.vmax_bps
+            );
+            assert!(
+                lo.max_speed_meta < hi.max_speed_meta,
+                "expected max_speed {} ({}) < {} ({})",
+                lo.model,
+                lo.max_speed_meta,
+                hi.model,
+                hi.max_speed_meta
+            );
+        }
+
+        let bus = &by_model[&1].1;
+        let boxtruck = &by_model[&3].1;
+        let sedan = &by_model[&22].1;
+        let taxi = &by_model[&70].1;
+        let towncar = &by_model[&18].1;
+        let cpd = &by_model[&4].1;
+        let muscle = &by_model[&31].1;
+
+        assert!(bus.vmax_bps <= 7.0, "bus too fast: {:.2} b/s", bus.vmax_bps);
+        assert!(
+            (8.0..=10.5).contains(&sedan.vmax_bps),
+            "sedan out of range: {:.2} b/s",
+            sedan.vmax_bps
+        );
+        assert!(
+            (12.5..=15.0).contains(&muscle.vmax_bps),
+            "muscle out of range: {:.2} b/s",
+            muscle.vmax_bps
+        );
+        assert!(
+            muscle.vmax_bps >= 2.0 * bus.vmax_bps,
+            "expected >=2x speed spread between muscle ({:.2}) and bus ({:.2})",
+            muscle.vmax_bps,
+            bus.vmax_bps
+        );
+        assert!(
+            muscle.v1s_bps > sedan.v1s_bps && sedan.v1s_bps > bus.v1s_bps,
+            "expected distinct 1s launch speeds: muscle={:.2}, sedan={:.2}, bus={:.2}",
+            muscle.v1s_bps,
+            sedan.v1s_bps,
+            bus.v1s_bps
+        );
+
+        // Distinct cornering feel.
+        assert!(
+            taxi.circle_blocks < sedan.circle_blocks,
+            "taxi ({:.2}) should turn tighter than sedan ({:.2})",
+            taxi.circle_blocks,
+            sedan.circle_blocks
+        );
+        assert!(
+            sedan.circle_blocks < towncar.circle_blocks
+                && sedan.circle_blocks < boxtruck.circle_blocks,
+            "sedan ({:.2}) should turn tighter than towncar ({:.2}) and boxtruck ({:.2})",
+            sedan.circle_blocks,
+            towncar.circle_blocks,
+            boxtruck.circle_blocks
+        );
+        assert!(
+            cpd.circle_blocks < muscle.circle_blocks,
+            "cpd ({:.2}) should turn tighter than muscle ({:.2})",
+            cpd.circle_blocks,
+            muscle.circle_blocks
+        );
+
+        // Sedan and taxi must not share identical handling parameters.
+        let sedan_ci = &by_model[&22].0;
+        let taxi_ci = &by_model[&70].0;
+        assert_ne!(sedan_ci.thrust, taxi_ci.thrust);
+        assert_ne!(sedan_ci.turn_ratio, taxi_ci.turn_ratio);
+        assert_ne!(sedan_ci.tyre_adhesion_y, taxi_ci.tyre_adhesion_y);
     }
 
     struct TempTestDir(PathBuf);
