@@ -589,6 +589,64 @@ def generate_cars(cars_dir: Path, *, overwrite: bool = False) -> list[str]:
     return written
 
 
+def _rot2d(lx: float, ly: float, angle: float) -> tuple[float, float]:
+    """Rotate local `(lx, ly)` clockwise in screen/top-down XY (`+x` right, `+y` south)."""
+    ca, sa = math.cos(angle), math.sin(angle)
+    return (lx * ca - ly * sa, lx * sa + ly * ca)
+
+
+def _dist_seg(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> tuple[float, float]:
+    """Return `(distance, t)` from point `(px, py)` to segment `(a -> b)`."""
+    vx, vy = bx - ax, by - ay
+    denom = vx * vx + vy * vy
+    if denom <= 1e-9:
+        return math.hypot(px - ax, py - ay), 0.0
+    t = max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / denom))
+    qx, qy = ax + vx * t, ay + vy * t
+    return math.hypot(px - qx, py - qy), t
+
+
+def _draw_capsule(
+    img: Image,
+    ax: float,
+    ay: float,
+    bx: float,
+    by: float,
+    radius: float,
+    col_hi: Color,
+    col_mid: Color,
+    col_sh: Color,
+    *,
+    light_bias: float = 0.0,
+) -> None:
+    """Rasterize a crisp top-left directional-shaded capsule onto `img`."""
+    pad = int(math.ceil(radius + 1.5))
+    x0 = max(0, int(math.floor(min(ax, bx))) - pad)
+    x1 = min(img.width - 1, int(math.ceil(max(ax, bx))) + pad)
+    y0 = max(0, int(math.floor(min(ay, by))) - pad)
+    y1 = min(img.height - 1, int(math.ceil(max(ay, by))) + pad)
+    vx, vy = bx - ax, by - ay
+    denom = vx * vx + vy * vy
+    for py in range(y0, y1 + 1):
+        for px in range(x0, x1 + 1):
+            if denom <= 1e-9:
+                dx, dy = px - ax, py - ay
+                d = math.hypot(dx, dy)
+            else:
+                t = max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / denom))
+                qx, qy = ax + vx * t, ay + vy * t
+                dx, dy = px - qx, py - qy
+                d = math.hypot(dx, dy)
+            if d <= radius:
+                shade = (dx + dy) / max(0.5, radius) + light_bias
+                if shade < -0.55:
+                    img.put(px, py, col_hi)
+                elif shade > 0.45:
+                    img.put(px, py, col_sh)
+                else:
+                    img.put(px, py, col_mid)
+
+
 def _draw_ped_pose(
     l_leg: float = 0.0,
     r_leg: float = 0.0,
@@ -597,91 +655,218 @@ def _draw_ped_pose(
     arm_spread: float = 0.0,
     yaw: float = 0.0,
     crouch: float = 0.0,
+    body_dx: float = 0.0,
+    body_dy: float = 0.0,
     lying: bool = False,
     face_up: bool = False,
     armed: bool = False,
     punch: float = 0.0,
     bike: bool = False,
+    sit: bool = False,
+    vault_t: float | None = None,
 ) -> Image:
-    """Render a 20x20 top-down ped facing SOUTH (+y) with canonical colour bands."""
+    """Render a crisp 20x20 top-down ped facing SOUTH (+y) with locked anatomy."""
     img = Image(20, 20)
     skin_l, skin_s = PED_BANDS["skin"]
     hair_l, hair_s = PED_BANDS["hair"]
     jac_h, jac_m, jac_s = PED_BANDS["jacket"]
     trs_l, trs_s = PED_BANDS["trousers"]
-    shoe = (26, 28, 32, 255)
-    gun = (160, 168, 178, 255)
-    outline = (12, 12, 16, 255)
+    shoe_d = (22, 24, 28, 255)
+    shoe_l = (46, 50, 58, 255)
+    seam = (24, 30, 42, 255)
+    gun_d = (44, 50, 60, 255)
+    gun_l = (148, 158, 170, 255)
+    outline = (14, 14, 18, 255)
 
-    cx, cy = 10.0, 10.0
+    cx, cy = 9.5 + body_dx, 9.5 + body_dy
 
     if lying:
-        # Horizontal stretched supine/prone figure along Y axis
-        img.fill_ellipse(cx, cy - 5, 2.6, 2.6, hair_s if not face_up else skin_s)
-        if face_up:
-            img.fill_ellipse(cx, cy - 4.2, 2.0, 1.8, skin_l)
-        img.fill_rect(7, 7, 6, 6, jac_m)
-        img.fill_rect(8, 8, 4, 4, jac_h)
-        img.fill_rect(7, 13, 2, 5, trs_l)
-        img.fill_rect(11, 13, 2, 5, trs_s)
-        img.fill_rect(7, 18, 2, 2, shoe)
-        img.fill_rect(11, 18, 2, 2, shoe)
-        img.fill_rect(5, 8, 2, 4, jac_s)
-        img.fill_rect(13, 8, 2, 4, jac_s)
+        # Supine or prone figure lying along Y (y=1..18), locked shoulder & head width.
+        # 1. Legs & boots (y=11..17)
+        for side, sx_off in ((-1.0, -1.8), (1.0, 1.8)):
+            lx = cx + sx_off
+            _draw_capsule(img, lx, 11.5, lx, 15.5, 1.15, trs_l, trs_l, trs_s)
+            _draw_capsule(img, lx, 16.0, lx, 17.2, 1.05, shoe_l, shoe_d, shoe_d)
+
+        # 2. Arms resting beside torso (staying inside 12px outer / 10px inner jacket width)
+        for side in (-1.0, 1.0):
+            ax = cx + side * 4.5
+            _draw_capsule(img, cx + side * 3.8, 7.0, ax, 10.6, 1.05, jac_h, jac_m, jac_s)
+            img.fill_circle(ax, 11.4, 0.85, skin_l if face_up else skin_s)
+
+        # 3. Torso / jacket (x=5..14, y=6..11 -> 10px wide)
+        for py in range(5, 13):
+            for px in range(4, 16):
+                dx = (px - cx) / 4.4
+                dy = (py - 8.5) / 2.7
+                if abs(dx) ** 2.6 + abs(dy) ** 2.6 <= 1.0:
+                    if face_up and abs(px - cx) <= 0.6 and 6 <= py <= 9:
+                        img.put(px, py, seam)
+                    elif (px - cx) + (py - 8.5) < -1.5:
+                        img.put(px, py, jac_h)
+                    elif (px - cx) + (py - 8.5) > 1.8:
+                        img.put(px, py, jac_s)
+                    else:
+                        img.put(px, py, jac_m)
+
+        # 4. Head (y=2..5, centered at cx)
+        for py in range(1, 7):
+            for px in range(6, 14):
+                dx = (px - cx) / 2.4
+                dy = (py - 3.6) / 2.1
+                if dx * dx + dy * dy <= 1.0:
+                    if face_up:
+                        if py <= 2:
+                            img.put(px, py, hair_l if px <= cx else hair_s)
+                        elif (px - cx) + (py - 3.6) > 1.1:
+                            img.put(px, py, skin_s)
+                        else:
+                            img.put(px, py, skin_l)
+                    else:
+                        img.put(px, py, hair_l if (px - cx) + (py - 3.6) <= 0.2 else hair_s)
+
         img.add_outline(outline)
         return img
 
-    # Rotate local (lx, ly) by `yaw` (radians) around centre; 0 = facing SOUTH (+y)
-    ca, sa = math.cos(yaw), math.sin(yaw)
-
     def xform(lx: float, ly: float) -> tuple[float, float]:
-        return (cx + lx * ca - ly * sa, cy + lx * sa + ly * ca)
+        rx, ry = _rot2d(lx, ly, yaw)
+        return (cx + rx, cy + ry)
 
-    # 1. Legs & shoes (in +y stride offset)
-    leg_scale = 1.0 - 0.35 * crouch
-    for side, off in ((1.0, l_leg), (-1.0, r_leg)):
-        lx = side * 2.2
-        ly = 1.5 + off * leg_scale
-        sx, sy = xform(lx, ly + 1.8 * (1.0 if off >= 0 else -0.5))
-        img.fill_circle(sx, sy, 1.5, shoe)
-        tx, ty = xform(lx, ly)
-        img.fill_ellipse(tx, ty, 1.8, 2.4 * leg_scale, trs_l if side > 0 else trs_s)
+    # 1. Legs & shoes (drawn underneath torso; forward leg extends south, back leg stays lateral behind hip)
+    if vault_t is not None:
+        stride_arc = math.sin(vault_t * math.pi)
+        l_leg = -1.2 + 4.2 * vault_t
+        r_leg = -1.6 + 3.8 * vault_t + 0.5 * stride_arc
 
-    # 2. Arms & hands (+x is ped's left arm, -x is ped's right arm)
-    l_ax, l_ay = xform(4.2 + arm_spread, 0.5 + l_arm)
-    r_ax, r_ay = xform(-4.2 - arm_spread, 0.5 + r_arm - punch * 1.0 + (3.2 if punch > 0 else 0.0))
+    for side, off in ((-1.0, r_leg), (1.0, l_leg)):
+        hip_x = side * 2.1
+        if sit or bike:
+            hip_y = 1.2
+            foot_y = 4.0
+            shoe_y = 4.6
+        else:
+            # Asymmetric top-down foreshortening: forward leg reaches south, trailing leg bends under hip
+            hip_y = 0.8 + (off * 0.15 if off >= 0 else off * 0.10)
+            stride = off * 0.95 if off >= 0 else off * 0.50
+            foot_y = 2.6 + stride * (1.0 - 0.15 * crouch)
+            shoe_y = foot_y + (1.2 if off >= -0.4 else -0.8)
+
+        hx, hy = xform(hip_x, hip_y)
+        fx, fy = xform(hip_x, foot_y)
+        sx, sy = xform(hip_x, shoe_y)
+
+        # Back leg shaded slightly darker for crisp leg separation
+        leg_bias = 0.25 if off < -0.5 else -0.15
+        _draw_capsule(img, hx, hy, fx, fy, 1.15, trs_l, trs_l, trs_s, light_bias=leg_bias)
+        _draw_capsule(
+            img,
+            fx,
+            fy,
+            sx,
+            sy,
+            1.15,
+            shoe_l if off >= 0 else shoe_d,
+            shoe_d,
+            shoe_d,
+            light_bias=leg_bias,
+        )
+
+    # 2. Arms, sleeves & hands (anchored cleanly inside shoulder corners)
+    l_sh = xform(3.9, 0.0)
+    r_sh = xform(-3.9, 0.0)
+
     if armed:
-        l_ax, l_ay = xform(2.4, 3.2 + l_arm * 0.4)
-        r_ax, r_ay = xform(-2.2, 4.2 + r_arm * 0.4)
-    if bike:
-        l_ax, l_ay = xform(3.4, 3.2)
-        r_ax, r_ay = xform(-3.4, 3.2)
+        # Two-handed pistol aim: defined shoulders + bent forearms meeting at grip
+        l_el = xform(3.5, 2.2)
+        r_el = xform(-3.5, 2.2)
+        l_ha = xform(0.8, 3.9)
+        r_ha = xform(-0.8, 4.0)
+    elif bike or sit:
+        spread = arm_spread * 0.6
+        l_el = xform(4.0 + spread * 0.4, 1.8)
+        r_el = xform(-4.0 - spread * 0.4, 1.8)
+        l_ha = xform(2.5 + spread * 0.3, 3.8)
+        r_ha = xform(-2.5 - spread * 0.3, 3.8)
+    elif vault_t is not None:
+        reach = 3.0 * math.sin(max(0.15, min(0.95, vault_t)) * math.pi) + 1.0
+        l_el = xform(4.0, 1.4 + reach * 0.35)
+        r_el = xform(-4.0, 1.4 + reach * 0.35)
+        l_ha = xform(2.8, 2.0 + reach)
+        r_ha = xform(-2.8, 2.0 + reach)
+    else:
+        # Arms hang cleanly along torso sides in stand (l_arm=r_arm=0) and swing smoothly
+        l_el_y = 1.3 + l_arm * 0.50
+        r_el_y = 1.3 + r_arm * 0.50 - max(0.0, punch) * 0.3
+        l_ha_x = 4.4 + arm_spread - max(0.0, l_arm) * 0.25
+        r_ha_x = -4.4 - arm_spread + max(0.0, r_arm) * 0.25 + (1.7 * max(0.0, punch))
+        l_ha_y = 2.6 + l_arm * 0.80
+        r_ha_y = 2.6 + r_arm * 0.80 + (2.9 * punch if punch >= 0 else 1.5 * punch)
+        l_el = xform(4.3 + arm_spread * 0.5, l_el_y)
+        r_el = xform(-4.3 - arm_spread * 0.5 + (0.6 * max(0.0, punch)), r_el_y)
+        l_ha = xform(l_ha_x, l_ha_y)
+        r_ha = xform(r_ha_x, r_ha_y)
 
-    ls_x, ls_y = xform(3.8, -0.2)
-    rs_x, rs_y = xform(-3.8, -0.2)
-    img.draw_line(int(round(ls_x)), int(round(ls_y)), int(round(l_ax)), int(round(l_ay)), jac_s, thickness=2)
-    img.draw_line(int(round(rs_x)), int(round(rs_y)), int(round(r_ax)), int(round(r_ay)), jac_s, thickness=2)
-    img.fill_circle(l_ax, l_ay, 1.2, skin_l)
-    img.fill_circle(r_ax, r_ay, 1.2, skin_l)
+    forearm_r = 0.85 if punch > 0.2 else 1.00
+    _draw_capsule(img, l_sh[0], l_sh[1], l_el[0], l_el[1], 1.05, jac_h, jac_m, jac_s)
+    _draw_capsule(img, l_el[0], l_el[1], l_ha[0], l_ha[1], forearm_r, jac_h, jac_m, jac_s)
+    _draw_capsule(img, r_sh[0], r_sh[1], r_el[0], r_el[1], 1.05, jac_h, jac_m, jac_s)
+    _draw_capsule(img, r_el[0], r_el[1], r_ha[0], r_ha[1], forearm_r, jac_h, jac_m, jac_s)
+
+    hand_r = 0.78
+    _draw_capsule(img, l_ha[0], l_ha[1], l_ha[0], l_ha[1], hand_r, skin_l, skin_l, skin_s)
+    r_hand_r = 1.05 if punch > 0.6 else hand_r
+    _draw_capsule(img, r_ha[0], r_ha[1], r_ha[0], r_ha[1], r_hand_r, skin_l, skin_l, skin_s)
 
     if armed:
-        gx, gy = xform(-1.0, 6.2)
-        img.draw_line(int(round(r_ax)), int(round(r_ay)), int(round(gx)), int(round(gy)), gun, thickness=2)
+        # Crisp 1px-wide handgun extending south from clasped hands (2px with highlight)
+        g0 = xform(0.0, 4.3)
+        g1 = xform(0.0, 6.9)
+        img.draw_line(int(round(g0[0])), int(round(g0[1])), int(round(g1[0])), int(round(g1[1])), gun_d, thickness=1)
+        s0 = xform(-0.6, 4.5)
+        s1 = xform(-0.6, 6.4)
+        img.draw_line(int(round(s0[0])), int(round(s0[1])), int(round(s1[0])), int(round(s1[1])), gun_l, thickness=1)
 
-    # 3. Torso / jacket shoulders
-    t_rx = 4.2
-    t_ry = 2.6 * (1.0 - 0.2 * crouch)
-    tx, ty = xform(0.0, -0.4)
-    img.fill_ellipse(tx, ty, t_rx, t_ry, jac_m)
-    hx, hy = xform(-0.5, -0.6)
-    img.fill_ellipse(hx, hy, t_rx * 0.7, t_ry * 0.65, jac_h)
+    # 3. Torso / Shoulders (locked superellipse ~10px wide x 6.5px deep in local space)
+    t_rx = 4.65
+    t_ry = 3.25 * (1.0 - 0.08 * crouch)
+    torso_cy_local = -0.05 + crouch * 0.20
+    ca, sa = math.cos(-yaw), math.sin(-yaw)
+    for py in range(4, 16):
+        for px in range(3, 17):
+            wx, wy = px - cx, py - cy
+            lx = wx * ca - wy * sa
+            ly = wx * sa + wy * ca - torso_cy_local
+            nx = abs(lx) / t_rx
+            ny = abs(ly) / t_ry
+            if (nx ** 2.6 + ny ** 2.6) <= 1.0:
+                if abs(lx) <= 0.55 and ly > 1.5:
+                    img.put(px, py, seam)
+                elif (wx + wy) < -1.8:
+                    img.put(px, py, jac_h)
+                elif (wx + wy) > 2.0 or ly < -1.5:
+                    img.put(px, py, jac_s)
+                else:
+                    img.put(px, py, jac_m)
 
-    # 4. Head (hair crown at -y north, face/brow peeking toward +y south)
-    head_y = -0.6 + crouch * 0.8
-    hdx, hdy = xform(0.0, head_y)
-    img.fill_circle(hdx, hdy + 0.9, 2.3, skin_l)
-    img.fill_circle(hdx, hdy - 0.3, 2.5, hair_l)
-    img.fill_circle(hdx - 0.5, hdy - 0.7, 1.6, hair_s)
+    # 4. Head (locked 6x5 overhead silhouette seated slightly back from chest center)
+    head_cy_local = -1.65 + crouch * 0.25 + (0.20 if armed else 0.0)
+    hcx, hcy = xform(0.0, head_cy_local)
+    for py in range(3, 13):
+        for px in range(5, 15):
+            wx, wy = px - hcx, py - hcy
+            lx = wx * ca - wy * sa
+            ly = wx * sa + wy * ca
+            # Face/brow peek on south edge
+            if abs(lx) <= 1.75 and 1.2 <= ly <= 2.35:
+                img.put(px, py, skin_s if wx > 0.4 else skin_l)
+            # Rounded hair crown
+            if (lx / 2.65) ** 2 + ((ly + 0.25) / 2.25) ** 2 <= 1.0:
+                if ly > 1.35 and abs(lx) <= 1.35:
+                    continue
+                if (wx + wy) <= 0.2:
+                    img.put(px, py, hair_l)
+                else:
+                    img.put(px, py, hair_s)
 
     img.add_outline(outline)
     return img
@@ -695,32 +880,85 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
     frames_meta = []
     for idx in range(189):
         if 0 <= idx <= 7:
-            # Walk cycle
-            ph = idx * math.pi / 4.0
+            # Smooth 8-frame walk cycle (half-step offset so no frame collapses to flat stand)
+            ph = (idx + 0.5) * math.pi / 4.0
             s = math.sin(ph)
-            img = _draw_ped_pose(l_leg=2.3 * s, r_leg=-2.3 * s, l_arm=-1.6 * s, r_arm=1.6 * s)
+            img = _draw_ped_pose(
+                l_leg=2.6 * s,
+                r_leg=-2.6 * s,
+                l_arm=-1.6 * s,
+                r_arm=1.6 * s,
+                yaw=0.10 * s,
+            )
             tag = "walk"
         elif 8 <= idx <= 15:
-            # Run cycle
-            ph = (idx - 8) * math.pi / 4.0
+            # Smooth 8-frame run cycle (wider stride, vigorous arm pump, locked torso & head)
+            ph = (idx - 8 + 0.5) * math.pi / 4.0
             s = math.sin(ph)
-            img = _draw_ped_pose(l_leg=3.4 * s, r_leg=-3.4 * s, l_arm=-2.8 * s, r_arm=2.8 * s, crouch=0.25)
+            img = _draw_ped_pose(
+                l_leg=3.4 * s,
+                r_leg=-3.4 * s,
+                l_arm=-2.3 * s,
+                r_arm=2.3 * s,
+                yaw=0.16 * s,
+                crouch=0.16,
+            )
             tag = "run"
         elif 16 <= idx <= 23:
-            # EXIT_FIRST (16..=23): stepping out of car
+            # EXIT_FIRST (16..=23): twisting out of car seat into stand
             t = (idx - 16) / 7.0
-            img = _draw_ped_pose(l_leg=1.5 * math.sin(t * math.pi), r_leg=-1.2 * t, yaw=-0.6 * (1.0 - t), crouch=0.3 * (1.0 - t))
+            img = _draw_ped_pose(
+                l_leg=1.2 * math.sin(t * math.pi),
+                r_leg=-0.8 * (1.0 - t),
+                yaw=-0.55 * (1.0 - t),
+                crouch=0.25 * (1.0 - t),
+                sit=(idx <= 17),
+            )
             tag = "exit_car"
         elif 24 <= idx <= 37:
-            # ENTER_SEQ (25..=33) + intermediates
-            t = (idx - 24) / 13.0
-            img = _draw_ped_pose(l_leg=1.4 * (1.0 - t), yaw=0.7 * t, crouch=0.5 * t, arm_spread=0.4 * (1.0 - t))
+            # ENTER_SEQ = [26, 26, 27, 27, 25, 29, 30, 31, 32, 33]
+            if idx == 24:
+                img = _draw_ped_pose()
+            elif idx in (25, 26, 27):
+                # Reaching for car door handle & stepping up
+                reach = 0.55 if idx == 26 else 0.75
+                img = _draw_ped_pose(
+                    l_leg=1.4 if idx == 25 else 0.6,
+                    r_leg=-0.5 if idx == 25 else 0.0,
+                    l_arm=reach * 2.0,
+                    arm_spread=0.5,
+                    yaw=0.35,
+                    crouch=0.12,
+                )
+            elif idx in (28, 29, 30):
+                # Twisting sideways into seat
+                u = (idx - 27) / 3.0
+                img = _draw_ped_pose(
+                    l_leg=0.8 * (1.0 - u),
+                    yaw=0.65 * (1.0 - u * 0.5),
+                    crouch=0.35,
+                )
+            else:
+                # 31..=37 settling into seat
+                img = _draw_ped_pose(crouch=0.35, sit=True)
             tag = "enter_car"
-        elif 38 <= idx <= 41:
-            # FALL_FIRST (38..=41) / SLIDE_UNDER (41)
-            t = (idx - 38) / 3.0
-            img = _draw_ped_pose(crouch=0.6 * t, arm_spread=1.8 * t, lying=(idx == 41), face_up=(idx == 41))
+        elif 38 <= idx <= 40:
+            # FALL_FIRST (38..=40): reeling backward
+            t = (idx - 38) / 2.0
+            img = _draw_ped_pose(
+                l_leg=-0.8 * t,
+                r_leg=0.8 * t,
+                l_arm=-1.2 * t,
+                r_arm=-1.0 * t,
+                arm_spread=1.3 * (0.5 + 0.5 * t),
+                yaw=-0.25 * t,
+                crouch=0.45 * t,
+            )
             tag = "fall"
+        elif idx == 41:
+            # SLIDE_UNDER (41): flat supine sliding pose
+            img = _draw_ped_pose(lying=True, face_up=True)
+            tag = "slide_under"
         elif idx == 42:
             img = _draw_ped_pose(lying=True, face_up=True)
             tag = "lies"
@@ -731,31 +969,46 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
             img = _draw_ped_pose(lying=True, face_up=True)
             tag = "body_back"
         elif 45 <= idx <= 49:
+            # Pulled out of car / stumbling
             t = (idx - 45) / 4.0
-            img = _draw_ped_pose(crouch=0.5, arm_spread=1.5 * (1.0 - t), yaw=0.4 * (1.0 - t))
+            img = _draw_ped_pose(
+                l_leg=-1.2 * (1.0 - t),
+                r_leg=1.2 * (1.0 - t),
+                arm_spread=1.2 * (1.0 - t),
+                yaw=0.40 * (1.0 - t),
+                crouch=0.35 * (1.0 - t),
+            )
             tag = "pulled"
         elif 50 <= idx <= 55:
-            # PUNCH_FIRST (50..=55)
-            p = math.sin((idx - 50) / 5.0 * math.pi)
-            img = _draw_ped_pose(l_leg=-1.0 * p, r_leg=1.2 * p, punch=p, yaw=0.25 * p)
+            # PUNCH_FIRST (50..=55): windup -> full right jab -> follow -> recovery
+            punch_curve = (-0.55, 1.0, 0.92, 0.55, 0.22, 0.0)[idx - 50]
+            yaw_curve = (-0.24, 0.28, 0.24, 0.14, 0.05, 0.0)[idx - 50]
+            img = _draw_ped_pose(
+                l_leg=-0.7 * punch_curve,
+                r_leg=0.9 * punch_curve,
+                l_arm=-0.9 * max(0.0, punch_curve),
+                punch=punch_curve,
+                yaw=yaw_curve,
+            )
             tag = "punch"
         elif idx == 80:
-            img = _draw_ped_pose(crouch=0.4, arm_spread=1.4, yaw=0.5)
+            img = _draw_ped_pose(arm_spread=1.1, yaw=0.45, crouch=0.3)
             tag = "pull_grab"
         elif 81 <= idx <= 88:
-            # Bike mount / sit (84) / dismount
-            img = _draw_ped_pose(crouch=0.35, bike=True, arm_spread=0.3 if idx != 84 else 0.0)
+            # Bike mount (81..83), seated riding (84), dismount (85..88)
+            spread = 0.0 if idx == 84 else 0.35
+            img = _draw_ped_pose(crouch=0.25, bike=True, arm_spread=spread)
             tag = "bike"
         elif 89 <= idx <= 90:
             img = _draw_ped_pose(armed=True)
             tag = "armed_stand"
         elif 91 <= idx <= 96:
-            # VAULT_FIRST (91..=96)
+            # VAULT_FIRST (91..=96): smooth leap across car roof
             t = (idx - 91) / 5.0
-            img = _draw_ped_pose(l_leg=2.0 * math.sin(t * math.pi), r_leg=2.0 * math.sin(t * math.pi), crouch=0.75, arm_spread=1.5)
+            img = _draw_ped_pose(crouch=0.45, vault_t=t)
             tag = "vault"
         elif idx == 97:
-            img = _draw_ped_pose(crouch=0.45, bike=True)
+            img = _draw_ped_pose(crouch=0.35, sit=True)
             tag = "sit_in_car"
         elif idx == 98:
             img = _draw_ped_pose()
@@ -763,24 +1016,42 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
         elif 99 <= idx <= 114:
             # ARMED_OFFSET (99) + walk (0..=7) / run (8..=15)
             base = idx - 99
-            ph = (base % 8) * math.pi / 4.0
-            amp = 2.2 if base < 8 else 3.3
+            ph = ((base % 8) + 0.5) * math.pi / 4.0
+            amp = 2.6 if base < 8 else 3.4
             s = math.sin(ph)
-            img = _draw_ped_pose(l_leg=amp * s, r_leg=-amp * s, armed=True, crouch=0.2 if base >= 8 else 0.0)
+            img = _draw_ped_pose(
+                l_leg=amp * s,
+                r_leg=-amp * s,
+                armed=True,
+                crouch=0.12 if base >= 8 else 0.0,
+            )
             tag = "armed_move"
         elif 173 <= idx <= 188:
             # RUN_PUNCH_OFFSET (173) + walk/run (0..=15)
             base = idx - 173
-            ph = (base % 8) * math.pi / 4.0
+            ph = ((base % 8) + 0.5) * math.pi / 4.0
+            amp = 2.6 if base < 8 else 3.4
             s = math.sin(ph)
-            p = 0.85 if (base % 4) in (1, 2) else 0.4
-            img = _draw_ped_pose(l_leg=3.0 * s, r_leg=-3.0 * s, punch=p, crouch=0.25)
+            p = (0.35, 0.95, 0.85, 0.30, 0.55, 0.95, 0.75, 0.25)[base % 8]
+            img = _draw_ped_pose(
+                l_leg=amp * s,
+                r_leg=-amp * s,
+                l_arm=-1.5 * s,
+                punch=p,
+                yaw=0.18 * p,
+                crouch=0.14 if base >= 8 else 0.05,
+            )
             tag = "run_punch"
         else:
-            # Intermediate action / stumble / guard poses (56..79, 115..172)
-            ph = (idx % 8) * math.pi / 4.0
+            ph = ((idx % 8) + 0.5) * math.pi / 4.0
             s = math.sin(ph)
-            img = _draw_ped_pose(l_leg=1.6 * s, r_leg=-1.6 * s, l_arm=-1.2 * s, r_arm=1.2 * s, crouch=0.15)
+            img = _draw_ped_pose(
+                l_leg=2.6 * s,
+                r_leg=-2.6 * s,
+                l_arm=-1.6 * s,
+                r_arm=1.6 * s,
+                yaw=0.10 * s,
+            )
             tag = "action"
 
         fname = f"ped_{idx:03d}.png"
@@ -1860,3 +2131,26 @@ def generate_objects(obj_dir: Path, *, overwrite: bool = False) -> list[str]:
     }
     write_text_file(obj_dir / "manifest.json", json.dumps(manifest, indent=2) + "\n", overwrite=overwrite)
     return written
+
+
+def _cli() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Generate Windy City procedural sprite sheets.")
+    parser.add_argument("--peds", action="store_true", help="Regenerate Windy City ped frames (0..=188).")
+    parser.add_argument("--force", action="store_true", help="Overwrite existing PNG and manifest files.")
+    args = parser.parse_args()
+
+    if not args.peds:
+        parser.print_help()
+        return 1
+
+    root = Path(__file__).resolve().parents[2]
+    peds_dir = root / "campaigns" / "windy_city" / "src" / "sprites" / "peds"
+    written = generate_peds(peds_dir, overwrite=args.force)
+    print(f"Generated {len(written)} ped frames under {peds_dir}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())

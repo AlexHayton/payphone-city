@@ -4000,6 +4000,218 @@ mod tests {
         assert_ne!(sedan_ci.tyre_adhesion_y, taxi_ci.tyre_adhesion_y);
     }
 
+    #[test]
+    fn packed_windy_city_ped_sprites_have_consistent_size() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
+        assert_eq!(style.sprite_count(SpriteCategory::Ped), 189);
+
+        #[derive(Clone, Copy)]
+        struct PedMetrics {
+            opaque_px: usize,
+            bbox_w: usize,
+            bbox_h: usize,
+            cx: f64,
+            cy: f64,
+            jacket_w: usize,
+            jacket_px: usize,
+            hair_px: usize,
+            hair_cx: f64,
+            hair_cy: f64,
+            trouser_px: usize,
+        }
+
+        let measure = |frame: usize| -> PedMetrics {
+            let sp_idx = style
+                .sprite_index(SpriteCategory::Ped, frame)
+                .unwrap_or_else(|| panic!("missing ped frame {frame}"));
+            let sp = &style.sprites[sp_idx];
+            assert_eq!(
+                (sp.width, sp.height),
+                (20, 20),
+                "ped frame {frame} dimensions must be 20x20"
+            );
+            let pixels = style.sprite(sp_idx).unwrap().to_vec();
+            assert_eq!(pixels.len(), 400);
+
+            let (mut min_x, mut max_x, mut min_y, mut max_y) = (20, 0, 20, 0);
+            let (mut sum_x, mut sum_y, mut opaque_px) = (0usize, 0usize, 0usize);
+            let (mut j_min_x, mut j_max_x, mut jacket_px) = (20, 0, 0usize);
+            let (mut h_sum_x, mut h_sum_y, mut hair_px) = (0usize, 0usize, 0usize);
+            let mut trouser_px = 0usize;
+
+            for y in 0..20usize {
+                for x in 0..20usize {
+                    let idx = pixels[y * 20 + x];
+                    if idx == 0 {
+                        continue;
+                    }
+                    opaque_px += 1;
+                    sum_x += x;
+                    sum_y += y;
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                    min_y = min_y.min(y);
+                    max_y = max_y.max(y);
+                    match idx {
+                        3..=4 => {
+                            hair_px += 1;
+                            h_sum_x += x;
+                            h_sum_y += y;
+                        }
+                        5..=7 => {
+                            jacket_px += 1;
+                            j_min_x = j_min_x.min(x);
+                            j_max_x = j_max_x.max(x);
+                        }
+                        8..=9 => trouser_px += 1,
+                        _ => {}
+                    }
+                }
+            }
+            assert!(opaque_px > 0, "ped frame {frame} is empty");
+            PedMetrics {
+                opaque_px,
+                bbox_w: max_x - min_x + 1,
+                bbox_h: max_y - min_y + 1,
+                cx: sum_x as f64 / opaque_px as f64,
+                cy: sum_y as f64 / opaque_px as f64,
+                jacket_w: if jacket_px > 0 {
+                    j_max_x - j_min_x + 1
+                } else {
+                    0
+                },
+                jacket_px,
+                hair_px,
+                hair_cx: if hair_px > 0 {
+                    h_sum_x as f64 / hair_px as f64
+                } else {
+                    0.0
+                },
+                hair_cy: if hair_px > 0 {
+                    h_sum_y as f64 / hair_px as f64
+                } else {
+                    0.0
+                },
+                trouser_px,
+            }
+        };
+
+        for frame in 0..189usize {
+            let m = measure(frame);
+            assert!(
+                m.hair_px > 0 && m.jacket_px > 0,
+                "ped frame {frame} must contain both hair and jacket remap indices"
+            );
+        }
+
+        let stand = measure(98);
+        let check_upright_group = |name: &str, frames: &[usize], cyclic: bool| {
+            let ms: Vec<PedMetrics> = frames.iter().map(|&f| measure(f)).collect();
+            for (&f, m) in frames.iter().zip(&ms) {
+                assert!(
+                    (11..=15).contains(&m.bbox_w),
+                    "{name} frame {f} opaque width {} outside 11..=15",
+                    m.bbox_w
+                );
+                assert!(
+                    (10..=14).contains(&m.jacket_w),
+                    "{name} frame {f} jacket width {} outside 10..=14",
+                    m.jacket_w
+                );
+                let j_rel = m.jacket_px as f64 / stand.jacket_px as f64;
+                assert!(
+                    (0.70..=1.30).contains(&j_rel),
+                    "{name} frame {f} jacket px {} ({j_rel:.2}x stand {}) out of +-30% bounds",
+                    m.jacket_px,
+                    stand.jacket_px
+                );
+                let h_rel = m.hair_px as f64 / stand.hair_px as f64;
+                assert!(
+                    (0.70..=1.30).contains(&h_rel),
+                    "{name} frame {f} hair px {} ({h_rel:.2}x stand {}) out of +-30% bounds",
+                    m.hair_px,
+                    stand.hair_px
+                );
+                assert!(
+                    (m.hair_cx - stand.hair_cx).abs() <= 1.8
+                        && (m.hair_cy - stand.hair_cy).abs() <= 1.8,
+                    "{name} frame {f} hair centroid ({:.2}, {:.2}) drifted from stand ({:.2}, {:.2})",
+                    m.hair_cx,
+                    m.hair_cy,
+                    stand.hair_cx,
+                    stand.hair_cy
+                );
+                assert!(
+                    (m.cx - 9.5).abs() <= 1.5 && (m.cy - 9.5).abs() <= 2.0,
+                    "{name} frame {f} opaque centroid ({:.2}, {:.2}) off-center",
+                    m.cx,
+                    m.cy
+                );
+            }
+            let pairs = if cyclic {
+                ms.len()
+            } else {
+                ms.len().saturating_sub(1)
+            };
+            for i in 0..pairs {
+                let a = ms[i];
+                let b = ms[(i + 1) % ms.len()];
+                let px_diff = a.opaque_px.abs_diff(b.opaque_px) as f64
+                    / (a.opaque_px.max(b.opaque_px) as f64);
+                assert!(
+                    px_diff <= 0.25,
+                    "{name} frames {}->{} pixel delta {:.2} > 0.25",
+                    frames[i],
+                    frames[(i + 1) % frames.len()],
+                    px_diff
+                );
+                assert!(
+                    a.bbox_w.abs_diff(b.bbox_w) <= 2 && a.bbox_h.abs_diff(b.bbox_h) <= 3,
+                    "{name} frames {}->{} bbox jump {}x{} -> {}x{}",
+                    frames[i],
+                    frames[(i + 1) % frames.len()],
+                    a.bbox_w,
+                    a.bbox_h,
+                    b.bbox_w,
+                    b.bbox_h
+                );
+            }
+        };
+
+        let walk: Vec<usize> = (0..8).collect();
+        let run: Vec<usize> = (8..16).collect();
+        let armed_walk: Vec<usize> = (99..107).collect();
+        let armed_run: Vec<usize> = (107..115).collect();
+        let punch: Vec<usize> = (50..56).collect();
+        let run_punch: Vec<usize> = (181..189).collect();
+
+        check_upright_group("stand", &[98], false);
+        check_upright_group("walk", &walk, true);
+        check_upright_group("run", &run, true);
+        check_upright_group("armed_stand", &[89], false);
+        check_upright_group("armed_walk", &armed_walk, true);
+        check_upright_group("armed_run", &armed_run, true);
+        check_upright_group("punch", &punch, false);
+        check_upright_group("run_punch", &run_punch, true);
+
+        for frame in 41..=44 {
+            let m = measure(frame);
+            assert!(
+                m.hair_px > 0 && m.jacket_px > 0 && m.trouser_px > 0,
+                "lying frame {frame} must contain hair, jacket, and trousers"
+            );
+            assert!(
+                (10..=14).contains(&m.bbox_w),
+                "lying frame {frame} width {} outside 10..=14",
+                m.bbox_w
+            );
+        }
+    }
+
     struct TempTestDir(PathBuf);
 
     impl TempTestDir {
