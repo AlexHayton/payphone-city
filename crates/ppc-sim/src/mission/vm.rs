@@ -508,6 +508,10 @@ pub struct Vm {
     /// `PED_OUT_OF_CAR` spawns his on-foot pedestrian.
     #[serde(skip)]
     pub(crate) seated_police: BTreeSet<u64>,
+    /// Cars whose occupants were targeted by EXPL_PED. The original's
+    /// car death checks succeed while the vehicle and driver remain active.
+    #[serde(skip)]
+    pub(crate) expl_ped_cars: BTreeSet<u64>,
     /// Cars whose driver boarded under a type-2 order. CAR_ON drivers do
     /// not satisfy DUMMY_DRIVE_ON, even when named by GET_DRIVER_INFO.
     #[serde(skip)]
@@ -594,6 +598,7 @@ impl Vm {
             ped_serials: BTreeMap::new(),
             seated_drivers: BTreeMap::new(),
             seated_police: BTreeSet::new(),
+            expl_ped_cars: BTreeSet::new(),
             boarded_cars: BTreeSet::new(),
             boarding: BTreeMap::new(),
             passengers: BTreeMap::new(),
@@ -1086,6 +1091,14 @@ impl Vm {
             .copied()
     }
 
+    /// A seated pedestrian's vehicle, while a named driver is still at the wheel.
+    fn occupied_seat(&self, label: i32, w: &dyn ScriptWorld) -> Option<u64> {
+        self.passengers.get(&label).copied().or_else(|| {
+            let car = *self.seated_drivers.get(&label)?;
+            w.driver_model(car).map(|_| car)
+        })
+    }
+
     /// Once a game frame before the script: each running door
     /// animation counts its frame; every [`DOOR_FRAME_DELAY`] it steps, and
     /// on its last frame the door is open or shut, with
@@ -1246,13 +1259,9 @@ impl Vm {
         let [x, y, z] = original_pixels(d);
         let live = match d.kind {
             Some(DeclKind::Player) => Some(w.player_view().at),
-            Some(DeclKind::Ped) => match self.passengers.get(&d.label) {
-                Some(&car) => w.car_pos(car),
-                None => self.seated_drivers.get(&d.label).and_then(|&car| {
-                    w.driver_model(car)?;
-                    w.car_pos(car)
-                }),
-            },
+            Some(DeclKind::Ped) => self
+                .occupied_seat(d.label, w)
+                .and_then(|car| w.car_pos(car)),
             Some(DeclKind::Car) => self.bound_car(index).and_then(|i| w.car_pos(self.cars[i])),
             _ => None,
         };
@@ -1391,6 +1400,7 @@ impl Vm {
         if let Some(car) = w.occupied_car() {
             self.last_player_car = Some(car);
         }
+        self.expl_ped_cars.retain(|&car| w.car_pos(car).is_some());
         self.run_events(w);
         self.step_doors(w);
         self.step_boarding(w);
@@ -2102,9 +2112,9 @@ impl Vm {
                         .is_some_and(|&serial| w.ped_dead(serial))
                 }
             }
-            _ => self
-                .bound_car(index)
-                .is_some_and(|i| w.car_health(self.cars[i]) == 0),
+            _ => self.bound_car(index).is_some_and(|i| {
+                self.expl_ped_cars.contains(&self.cars[i]) || w.car_health(self.cars[i]) == 0
+            }),
         }
     }
 
@@ -2739,6 +2749,30 @@ impl Vm {
                     w.car_explode(self.cars[i]);
                 }
                 self.log.push(format!("mission: car {p1} exploded"));
+                self.paid(slot, w)
+            }
+            // EXPL_PED can target a body until its pool record is reclaimed.
+            Op::ExplPed => {
+                if let Some(&index) = self.decl_labels.get(&p1) {
+                    let d = &self.decls[index];
+                    match d.kind {
+                        Some(DeclKind::Player) => {
+                            if let Some(car) = w.occupied_car() {
+                                self.expl_ped_cars.insert(car);
+                            } else if w.player_on_foot() && w.player_health() > 0 {
+                                w.ped_explode(None);
+                            }
+                        }
+                        Some(DeclKind::Ped) => {
+                            if let Some(car) = self.occupied_seat(d.label, w) {
+                                self.expl_ped_cars.insert(car);
+                            } else if let Some(&serial) = self.ped_serials.get(&d.label) {
+                                w.ped_explode(Some(serial));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 self.paid(slot, w)
             }
             // SETBOMB car _ _ kind: a bomb of kind p4 in p1's car, or none
@@ -4405,6 +4439,12 @@ impl Vm {
                 h.bool(o.gone);
             }
         }
+        if !self.expl_ped_cars.is_empty() {
+            h.bytes(b"EXP1");
+            for car in &self.expl_ped_cars {
+                h.bytes(&car.to_le_bytes());
+            }
+        }
         if !self.seated_police.is_empty() {
             h.bytes(b"POL1");
             for &car in &self.seated_police {
@@ -4892,6 +4932,7 @@ mod tests {
         fn car_lock(&mut self, car: u64, locked: bool) {
             self.locks.push((car, locked));
         }
+        fn ped_explode(&mut self, _serial: Option<u64>) {}
         fn car_explode(&mut self, car: u64) {
             self.exploded.push(car);
         }

@@ -429,6 +429,24 @@ missions.
     car the player drives. The command still pays and takes `p2`.
     `DUMMYON` drops a destination. `CAR_ON` and `PARKED_ON` cars are sent
     alike.
+- **`EXPL_PED`** targets the pedestrian named by `p1`, pays `p5` and
+  follows `p2`. Section [102] uses it on the player (label 85) and on
+  a mission pedestrian (3810).
+  - On foot, the explosion occurs at the pedestrian's current position
+    and layer. In a DOSBox-X run with two adjacent civilians, the blast
+    killed both. Their deaths earned 900 points at ×1, and
+    `IS_GOAL_DEAD` identified the player as the killer of each. A second
+    `EXPL_PED` on a body still in the pool killed a newly spawned bystander.
+  - In the Bulldog from the `explode_car` probe overlay, both a player
+    at the wheel and an NPC bound by `GET_DRIVER_INFO` stayed seated.
+    After `EXPL_PED` on either driver, `IS_GOAL_DEAD` and `DESTROY`
+    succeeded on the car. The Bulldog remained visibly intact and
+    `GET_DRIVER_INFO` still found a driver. In the NPC run,
+    `IS_GOAL_DEAD` on the pedestrian remained false. A control replacing
+    `EXPL_PED` with `ARROW_OFF` kept the same vehicle alive in both checks.
+    Targeting a passenger who boarded with `PED_BACK` also made the car
+    satisfy `IS_GOAL_DEAD` while the player remained at the wheel. The VM
+    stores this result by vehicle serial across checkpoints.
 - **`EXPLODE_CAR`** blows up the car `p1` names, then pays `p5` and takes
   `p2`. Every stock use names a `FUTURECAR`, nearly always one the player
   has stolen: [2]'s bomb cars (`2948 EXPLODE_CAR 265`), [102]'s row of

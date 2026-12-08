@@ -447,6 +447,10 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"CAR1");
                         bincode::options().serialize_into(&mut bytes, &(vm.last_player_car, &vm.car_aliases))?;
                     }
+                    if !vm.expl_ped_cars.is_empty() {
+                        bytes.extend_from_slice(b"EXP1");
+                        bincode::options().serialize_into(&mut bytes, &vm.expl_ped_cars)?;
+                    }
                     if !vm.seated_police.is_empty() {
                         bytes.extend_from_slice(b"POL1");
                         bincode::options().serialize_into(&mut bytes, &vm.seated_police)?;
@@ -559,6 +563,10 @@ macro_rules! checkpoint_fields {
                         }
                         if let Some(mut cars) = input.strip_prefix(b"CAR1") {
                             (vm.last_player_car, vm.car_aliases) = codec.deserialize_from(&mut cars)?;
+                            input = cars;
+                        }
+                        if let Some(mut cars) = input.strip_prefix(b"EXP1") {
+                            vm.expl_ped_cars = codec.deserialize_from(&mut cars)?;
                             input = cars;
                         }
                         if let Some(mut police) = input.strip_prefix(b"POL1") {
@@ -1428,9 +1436,7 @@ impl World {
         r
     }
 
-    /// Where the weapons will find him next tick: his car's box while he
-    /// is in it, else his body; and any shots the police or gunmen fired.
-    fn aim_at_player(&mut self) {
+    fn refresh_weapon_target(&mut self) {
         let layer = self.player.layer;
         let target = match self.in_car() {
             Some(d) => Target {
@@ -1447,6 +1453,11 @@ impl World {
             },
         };
         self.weapons.set_target(target);
+    }
+
+    /// Where the weapons will find him next tick and any shots the police or gunmen fired.
+    fn aim_at_player(&mut self) {
+        self.refresh_weapon_target();
         let shoot_mode = if self.score.level >= 4 {
             2
         } else if self.arms.armed() || self.score.level >= 3 {
@@ -4225,6 +4236,12 @@ impl World {
             ));
         }
         self.explode_proc = Some((idx + 1, 1));
+    }
+
+    pub(crate) fn script_ped_blast(&mut self, x: i64, y: i64, layer: i32) {
+        // The mission can run before weapons have seen the player this frame.
+        self.refresh_weapon_target();
+        self.street(|weapons, street| weapons.explode(street, x, y, layer, true));
     }
 
     /// The script's blast on face `face` (0 W, 1 E, 2 N, 3 S) of block

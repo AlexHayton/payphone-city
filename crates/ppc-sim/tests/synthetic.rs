@@ -1459,6 +1459,113 @@ fn explode_car_blows_up_the_car_he_drives_and_the_blast_wastes_him() {
 }
 
 #[test]
+fn expl_ped_uses_the_current_position_and_can_target_a_body_twice() {
+    use ppc_sim::mission::Vm;
+    use ppc_sim::peds::Killer;
+
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        85 1 (15,15,4) PLAYER 1 256\n20 (1088,1088,256) FUTUREPED 0 0\n\
+        21 (1216,1216,256) FUTUREPED 0 0\n-1\n\
+        10 PED_ON 20 0 19 147 0\n11 PED_ON 21 0 19 148 0\n\
+        12 EXPL_PED 20 14 19 0 10\n14 EXPL_PED 20 15 19 0 20\n\
+        15 EXPL_PED 999 16 19 0 40\n16 DONOWT 0 0 0 0 0\n19 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.peds.clear();
+    let mut vm = Vm::new(section);
+    vm.run_frame(&mut w);
+    vm.run_frame(&mut w);
+    let a = vm.decls[1].handle as usize;
+    let b = vm.decls[2].handle as usize;
+    let bystander = &w.peds.p[b];
+    let point = (bystander.x + (1 << 16), bystander.y, bystander.layer);
+    (w.peds.p[a].x, w.peds.p[a].y, w.peds.p[a].layer) = point;
+    vm.run_frame(&mut w);
+    let blast = &w.weapons.blasts[0];
+    assert_eq!((blast.x, blast.y, blast.layer), point);
+    for slot in [a, b] {
+        assert_eq!(
+            w.peds.killers.get(&w.peds.p[slot].serial),
+            Some(&Killer::Player)
+        );
+    }
+    assert_eq!(w.score.score, 910);
+    for _ in 0..3 {
+        vm.run_frame(&mut w);
+    }
+    assert_eq!(vm.running()[0].1, 16);
+    assert_eq!(w.score.score, 970);
+    assert_eq!(w.weapons.stats.blasts, 2);
+}
+
+#[test]
+fn expl_ped_targets_the_player_on_foot_and_spares_him_at_the_wheel() {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1 (16,15,4) FUTURECAR 0 512\n2 1 (15,15,4) PLAYER 1 256\n-1\n\
+        10 PARKED_ON 1 0 0 0 0\n11 IS_PED_IN_CAR 2 12 11 -1 0\n\
+        12 EXPL_PED 2 13 11 0 10\n13 IS_GOAL_DEAD 1 14 14 0 200\n14 DONOWT 0 0 0 0 0\n-1\n";
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    for driving in [false, true] {
+        let script = if driving {
+            text.to_owned()
+        } else {
+            text.replace("IS_PED_IN_CAR 2 12 11 -1 0", "ARROW_OFF 0 12 0 0 0")
+                .replace("PARKED_ON 1", "ARROW_OFF 0")
+        };
+        let section = &ppc_formats::mission::parse(script.as_bytes()).unwrap()[0];
+        let mut w = world(&b, south(15, 15));
+        w.load_section(section);
+        assert!(w.start_mission());
+        if driving {
+            run(&mut w, Buttons::NONE, 4);
+            w.step(press(Buttons::ENTER));
+        }
+        run(&mut w, Buttons::NONE, 100);
+        assert_eq!(w.score.score, if driving { 210 } else { 10 });
+        if driving {
+            assert_eq!(w.doing, Doing::Driving);
+            assert_eq!(w.weapons.stats.blasts, 0);
+        } else {
+            assert!(log_has(&mut w, "player: wasted"));
+            assert_eq!(w.weapons.stats.blasts, 1);
+        }
+    }
+}
+
+#[test]
+fn expl_ped_on_a_seated_driver_marks_only_the_car_across_a_checkpoint() {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1 (16,15,4) FUTURECAR 0 512\n20 (0,0,0) DUMMY 0 0\n-1\n\
+        10 CAR_ON 1 0 0 0 0\n11 GET_DRIVER_INFO 1 12 19 20 0\n\
+        12 EXPL_PED 20 13 19 0 10\n13 IS_GOAL_DEAD 20 19 14 0 100\n\
+        14 DESTROY 1 15 19 10 1000\n15 GET_DRIVER_INFO 1 19 19 20 10000\n\
+        19 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.load_section(section);
+    assert!(w.start_mission());
+    for _ in 0..20 {
+        if w.score.score == 10 {
+            break;
+        }
+        w.step(press(Buttons::NONE));
+    }
+    assert_eq!(w.score.score, 10);
+    let saved = w.checkpoint().unwrap();
+    let mut restored = world(&b, south(15, 15));
+    restored.restore_checkpoint(&saved).unwrap();
+    assert_eq!(restored.hash(), w.hash());
+    run(&mut restored, Buttons::NONE, 20);
+    assert_eq!(restored.score.score, 11010);
+    assert_eq!(restored.weapons.stats.blasts, 0);
+}
+
+#[test]
 fn destroy_pays_once_the_spawned_pedestrian_is_killed() {
     use ppc_sim::mission::Vm;
 

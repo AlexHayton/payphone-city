@@ -370,6 +370,7 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::Sendto,
     Op::CarOn,
     Op::ExplodeCar,
+    Op::ExplPed,
     Op::Setbomb,
     Op::Armedmess,
     Op::Disarmmess,

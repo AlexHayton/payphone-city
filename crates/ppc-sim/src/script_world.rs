@@ -197,6 +197,8 @@ pub trait ScriptWorld {
     /// The slot is the script handle. The serial identifies this spawn during cleanup.
     fn ped_on(&mut self, pos: [i32; 3], turn: i32, remap: i32) -> Option<(usize, u64)>;
     fn ped_remove(&mut self, serial: u64);
+    /// EXPL_PED at the live position of a pedestrian, or the player on foot.
+    fn ped_explode(&mut self, serial: Option<u64>);
     fn ped_remap(&mut self, serial: u64, remap: i32);
     /// `CHANGE_PED_TYPE`, and a `PED` declaration's type: the mission
     /// pedestrian with this serial takes the script's type `ty`, after
@@ -695,6 +697,23 @@ impl ScriptWorld for World {
         // Half a block: 16 of the pool's pixels, 32 of the original's.
         self.peds
             .at(serial, i64::from(x) << 15, i64::from(y) << 15, 16)
+    }
+
+    fn ped_explode(&mut self, serial: Option<u64>) {
+        let (x, y, layer) = match serial {
+            Some(serial) => {
+                let Some((x, y, layer, _)) = self.peds.find(serial) else {
+                    return;
+                };
+                (x, y, layer)
+            }
+            None => (
+                i64::from(self.player.x),
+                i64::from(self.player.y),
+                self.player.layer,
+            ),
+        };
+        self.script_ped_blast(x, y, layer);
     }
 
     fn ped_speed(&mut self, serial: u64, speed: i32) {
