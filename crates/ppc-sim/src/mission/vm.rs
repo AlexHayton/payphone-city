@@ -1832,6 +1832,29 @@ impl Vm {
         self.procs.get(slot)?.in_use.then_some(slot)
     }
 
+    /// SET_KILLTRIG copies a slot now, even if another process will occupy it
+    /// when the trigger fires. Reading the kick record leaves its entries intact.
+    fn kill_trigger_target(&self, launcher: i32, selector: i32) -> i32 {
+        if !(1..=SELECTABLE_CHILDREN as i32).contains(&selector) {
+            return -1;
+        }
+        let Some(cmd) = self.cmd_labels.get(&launcher).map(|&i| &self.cmds[i]) else {
+            return -1;
+        };
+        if cmd.op != Some(Op::Kickstart) {
+            return -1;
+        }
+        // A never-run KICKSTART with p4 = -1 selected the player's process
+        // in GTA8.EXE. An empty entry in an allocated record clears the link.
+        if cmd.p[3] == -1 {
+            return PLAYER_SLOT;
+        }
+        self.kicks
+            .get(cmd.p[3] as usize)
+            .and_then(|record| Self::recorded_slot(record[(selector - 1) as usize]))
+            .map_or(-1, |slot| slot as i32)
+    }
+
     /// End a process, re-arming its trigger.
     fn kill(&mut self, slot: usize) {
         let Some(p) = self.procs.get(slot).copied() else {
@@ -2269,6 +2292,17 @@ impl Vm {
                 } else {
                     Step::Moved
                 }
+            }
+            Op::SetKilltrig => {
+                let target = self.kill_trigger_target(p4, p5);
+                if let Some(&d) = self.decl_labels.get(&p1)
+                    && let Ok(handle) = usize::try_from(self.decls[d].handle)
+                    && let Some(t) = self.triggers.get_mut(handle)
+                    && t.decl == d
+                {
+                    t.kill = target;
+                }
+                self.success(slot)
             }
             Op::KillSpecProc => {
                 // Selectors 1–4 pick one recorded child. NYC's selector
@@ -5171,6 +5205,89 @@ mod tests {
             frames(&mut v, &mut w, 30);
             assert_eq!(w.paid.iter().sum::<i32>(), 15 - (1 << (selector - 1)));
             assert_eq!(on(&v), (50, "DONOWT"));
+        }
+    }
+
+    #[test]
+    fn set_killtrig_replaces_the_link_and_only_the_selected_child_loses_its_payout() {
+        for (selector, expected) in [(1, 14), (2, 13), (3, 11), (4, 7), (5, 15)] {
+            let mut v = vm(&format!(
+                "20 (5,5,4) TRIGGER 300 0\n-1\n\
+                0 KICKSTART 100 0 0 -1 -1\n1 NEXT_KICK 110 0 0 0 0\n\
+                2 NEXT_KICK 120 0 0 0 0\n3 NEXT_KICK 130 0 0 0 0\n\
+                4 SET_KILLTRIG 20 0 0 0 1\n5 SET_KILLTRIG 20 7 0 0 {selector}\n\
+                6 ARROW_OFF 0 -1 0 0 500\n7 DONOWT 0 0 0 0 0\n\
+                100 SURVIVE 0 -1 0 20 1\n110 SURVIVE 0 -1 0 20 2\n\
+                120 SURVIVE 0 -1 0 20 4\n130 SURVIVE 0 -1 0 20 8\n\
+                300 DISABLE 20 -1 0 0 100\n-1\n"
+            ));
+            let mut w = Fake::default();
+            frames(&mut v, &mut w, 6);
+            assert_eq!(on(&v), (7, "DONOWT"));
+            assert_eq!(jobs(&v).len(), 4);
+            assert!(w.paid.is_empty());
+            w.block = Some((5, 5));
+            frames(&mut v, &mut w, 25);
+            assert_eq!(w.paid.iter().sum::<i32>(), 100 + expected);
+        }
+    }
+
+    #[test]
+    fn set_killtrig_keeps_the_slot_after_its_kick_entry_is_cleared_and_reused() {
+        let mut v = vm("20 (5,5,4) TRIGGER 300 0\n-1\n\
+            0 KICKSTART 100 0 0 -1 -1\n1 SET_KILLTRIG 20 0 0 0 1\n\
+            2 KILL_SPEC_PROC 0 0 0 1 0\n3 NEXT_KICK 200 0 0 0 0\n\
+            4 DONOWT 0 0 0 0 0\n100 DONOWT 0 0 0 0 0\n\
+            200 DONOWT 0 0 0 0 0\n300 DISABLE 20 -1 0 0 100\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 4);
+        assert_eq!(jobs(&v), [(4, 200, "DONOWT")]);
+        w.block = Some((5, 5));
+        frames(&mut v, &mut w, 1);
+        assert!(jobs(&v).is_empty());
+        assert_eq!(w.paid, [100]);
+    }
+
+    #[test]
+    fn set_killtrig_before_the_launcher_runs_selects_the_player_process() {
+        let mut v = vm("8 (40,40,4) TRIGGER 300 0\n20 (5,5,4) TRIGGER 300 0\n-1\n\
+            0 SET_KILLTRIG 20 0 0 10 1\n10 KICKSTART 100 0 0 -1 -1\n\
+            11 SURVIVE 0 -1 0 10 500\n100 SURVIVE 0 -1 0 10 1000\n\
+            300 DISABLE 20 -1 0 0 100\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        w.block = Some((5, 5));
+        frames(&mut v, &mut w, 15);
+        assert_eq!(w.paid, [100, 1000]);
+    }
+
+    #[test]
+    fn set_killtrig_on_a_damage_trigger_spares_the_child_only_for_alt_damage() {
+        for (kind, survives) in [("DAMAGE_TRIG", false), ("ALT_DAMAGE_TRIG", true)] {
+            let mut v = vm(&format!(
+                "160 (5,5,4) {kind} 300 1\n-1\n\
+                0 KICKSTART 100 0 0 -1 -1\n1 SET_KILLTRIG 160 0 0 0 1\n\
+                2 ENABLE 160 0 0 0 0\n3 DONOWT 0 0 0 0 0\n\
+                100 DONOWT 0 0 0 0 0\n300 DISABLE 160 -1 0 0 100\n-1\n"
+            ));
+            let mut w = Fake {
+                block: Some((5, 5)),
+                driving: Some(9),
+                made: vec![FakeCar {
+                    handle: 9,
+                    model: 47,
+                    block: [5, 5, 4],
+                    turn: 0,
+                    at: (5 << 22, 5 << 22),
+                    health: 100,
+                }],
+                ..Fake::default()
+            };
+            frames(&mut v, &mut w, 4);
+            w.made[0].health = 0;
+            frames(&mut v, &mut w, 1);
+            assert_eq!(w.paid, [100]);
+            assert_eq!(v.procs[4].in_use, survives);
         }
     }
 

@@ -92,7 +92,7 @@ jumps (for example `[1] 779 WAIT_FOR_PED … 780`).
   `ARROWCAR`, `ARROWPED`, `STEAL`, `IS_PED_IN_CAR`, `CHECK_CAR`,
   `IS_GOAL_DEAD`, `DESTROY`, `PARK`, `FREEZE_TIMED`, `INC_HEADS`.
 - **Does not pay:** `MOBILE_BRIEF`, `BRIEF`, `STARTUP`, `KICKSTART`, `NEXT_KICK`,
-  `POWERUP_ON`, `PED_ON`, `ANSWER`, `LOCATE`. In the brief commands, `p5` is the text
+  `SET_KILLTRIG`, `POWERUP_ON`, `PED_ON`, `ANSWER`, `LOCATE`. In the brief commands, `p5` is the text
   key.
 - **From AmiGTA1:** `CANCEL_BRIEFING`, `DUMMYON`, `SETBOMB`, `ARMEDMESS`,
   `DISARMMESS`, `FREEZE_ENTER`, `UNFREEZE_ENTER`, `IS_PED_STUNNED` and
@@ -285,6 +285,21 @@ missions.
   `p4 = -1`) the original exited before the final observation; the VM logs
   and waits. In Mandarin Mayhem, eight calls serve the four restaurant
   collections and one cancels the first-death checks on No Chin's gang.
+- **`SET_KILLTRIG`** copies the process slot selected by `p5` from the
+  `KICKSTART` at `p4` into the trigger at `p1`, replacing its previous
+  link. It follows `p2` without pay. Selectors 1–4 address the same
+  entries as `KILL_SPEC_PROC`. An empty entry or selector 5 clears the
+  link. Reading the entry leaves it available for later process commands.
+  - In GTA8.EXE under DOSBox-X, setting the link after launch suppressed
+    the selected child's delayed payout. Clearing the kick entry and
+    starting another process in the same slot suppressed the replacement's
+    payout too. Re-arming and firing the trigger a second time ended the
+    next occupant of that slot. Selecting 5 restored the control score.
+  - Setting the link *before* a launcher with input `p4 = -1` had run
+    produced a different result. For each selector 1–4 the child later
+    paid 1,000 and the player process lost its delayed 50,000. Selector 5
+    preserved both payouts. The VM models this as slot 0 for a never-run
+    launcher.
 - **`KILL_SPEC_PROC`** selects a child from the `KICKSTART` at `p1`. Selector
   1 targets its direct child. Selectors 2–4 address additional entries, which
   a plain `KICKSTART` leaves empty. All 36 NYC calls use selector 0.
