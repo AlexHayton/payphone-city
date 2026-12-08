@@ -4,11 +4,11 @@
   "counts": {
     "menu": 21,
     "fonts": 11,
-    "tiles": 168,
+    "tiles": 209,
     "cars_and_train": 131,
-    "peds": 189,
+    "peds": 378,
     "objects_and_hud": 73,
-    "total_pngs": 593
+    "total_pngs": 823
   },
   "manifests": {
     "fonts": "fonts/manifest.json",

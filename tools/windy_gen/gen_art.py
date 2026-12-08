@@ -125,10 +125,19 @@ def main() -> int:
         },
         "manifests": manifests,
     }
+    art_manifest_path = SRC_DIR / "art_manifest.json"
+    existing_counts = None
+    if art_manifest_path.is_file():
+        try:
+            existing_counts = json.loads(art_manifest_path.read_text()).get("counts")
+        except Exception:
+            existing_counts = None
     write_text_file(
-        SRC_DIR / "art_manifest.json",
+        art_manifest_path,
         json.dumps(summary, indent=2) + "\n",
-        overwrite=bool(force_all or force_menu or created),
+        overwrite=bool(
+            force_all or force_menu or created or existing_counts != summary["counts"]
+        ),
     )
     print(
         f"Generated {len(written_set)} PNGs and preserved {preserved_count} existing PNGs "

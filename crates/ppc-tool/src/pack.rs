@@ -1666,7 +1666,7 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         add_quantized_sprite(&mut b, SpriteCategory::WreckedCar, &charred)?;
     }
 
-    // 3. Peds (189 frames + 64 PED_REMAPS right after car remaps)
+    // 3. Peds (189 civilian frames + 189 cop frames + 64 PED_REMAPS right after car remaps)
     let peds_dir = src_dir.join("sprites").join("peds");
     let peds_manifest = read_json(&peds_dir.join("manifest.json"))?;
     let bands = peds_manifest.get("colour_bands_rgba")?;
@@ -1699,11 +1699,12 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
     for fr in peds_manifest.get("frames")?.as_arr()? {
         ped_imgs.push(read_png_rgba(&peds_dir.join(fr.get("file")?.as_str()?))?);
     }
-    let ped_refs: Vec<&RgbaImage> = ped_imgs.iter().collect();
+    let civ_count = ped_imgs.len().min(189);
+    let ped_refs: Vec<&RgbaImage> = ped_imgs[..civ_count].iter().collect();
     let (ped_clut, ped_end) = build_clut_with_reserved(&ped_refs, &ped_reserved, true);
     let ped_phys = b.add_clut(ped_clut);
     let ped_sp_clut = b.add_sprite_clut(ped_phys);
-    for img in &ped_imgs {
+    for img in &ped_imgs[..civ_count] {
         let px = quantize_image(img, &ped_clut, ped_end, true, &ped_reserved);
         b.add_sprite(
             SpriteCategory::Ped,
@@ -1712,6 +1713,22 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
             ped_sp_clut,
             px,
         )?;
+    }
+    if ped_imgs.len() > civ_count {
+        let cop_refs: Vec<&RgbaImage> = ped_imgs[civ_count..].iter().collect();
+        let (cop_clut, cop_end) = build_clut_with_reserved(&cop_refs, &[], true);
+        let cop_phys = b.add_clut(cop_clut);
+        let cop_sp_clut = b.add_sprite_clut(cop_phys);
+        for img in &ped_imgs[civ_count..] {
+            let px = quantize_image(img, &cop_clut, cop_end, true, &[]);
+            b.add_sprite(
+                SpriteCategory::Ped,
+                img.width as u8,
+                img.height as u8,
+                cop_sp_clut,
+                px,
+            )?;
+        }
     }
 
     // 64 ped remaps matching PED_REMAP_TABLES
@@ -4007,7 +4024,7 @@ mod tests {
         };
         let src = FsSource::new(&dist);
         let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
-        assert_eq!(style.sprite_count(SpriteCategory::Ped), 189);
+        assert_eq!(style.sprite_count(SpriteCategory::Ped), 378);
 
         #[derive(Clone, Copy)]
         struct PedMetrics {
@@ -4208,6 +4225,37 @@ mod tests {
                 (10..=14).contains(&m.bbox_w),
                 "lying frame {frame} width {} outside 10..=14",
                 m.bbox_w
+            );
+        }
+
+        let civ_clut = style.sprites[style.sprite_index(SpriteCategory::Ped, 98).unwrap()].clut;
+        for f in 0..189usize {
+            let civ_m = measure(f);
+            let cop_frame = 189 + f;
+            let cop_sp_idx = style
+                .sprite_index(SpriteCategory::Ped, cop_frame)
+                .unwrap_or_else(|| panic!("missing cop ped frame {cop_frame}"));
+            let cop_sp = &style.sprites[cop_sp_idx];
+            assert_ne!(
+                cop_sp.clut, civ_clut,
+                "cop ped frame {cop_frame} should use dedicated CPD CLUT"
+            );
+            let cop_m = measure(cop_frame);
+            assert!(cop_m.opaque_px > 0, "cop ped frame {cop_frame} is empty");
+            assert!(
+                cop_m.bbox_w.abs_diff(civ_m.bbox_w) <= 1
+                    && cop_m.bbox_h.abs_diff(civ_m.bbox_h) <= 1,
+                "cop frame {cop_frame} bbox {}x{} diverges from civ frame {f} {}x{}",
+                cop_m.bbox_w,
+                cop_m.bbox_h,
+                civ_m.bbox_w,
+                civ_m.bbox_h
+            );
+            assert!(
+                (cop_m.cx - 9.5).abs() <= 1.5 && (cop_m.cy - 9.5).abs() <= 2.0,
+                "cop frame {cop_frame} opaque centroid ({:.2}, {:.2}) off-center",
+                cop_m.cx,
+                cop_m.cy
             );
         }
     }

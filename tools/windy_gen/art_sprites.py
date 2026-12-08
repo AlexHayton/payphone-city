@@ -664,13 +664,27 @@ def _draw_ped_pose(
     bike: bool = False,
     sit: bool = False,
     vault_t: float | None = None,
+    cop: bool = False,
 ) -> Image:
     """Render a crisp 20x20 top-down ped facing SOUTH (+y) with locked anatomy."""
     img = Image(20, 20)
     skin_l, skin_s = PED_BANDS["skin"]
     hair_l, hair_s = PED_BANDS["hair"]
-    jac_h, jac_m, jac_s = PED_BANDS["jacket"]
-    trs_l, trs_s = PED_BANDS["trousers"]
+    if cop:
+        # 1993 Chicago Police Department uniform (navy shirt, darker navy trousers, peaked cap)
+        jac_h = (52, 76, 124, 255)
+        jac_m = (28, 46, 86, 255)
+        jac_s = (18, 30, 58, 255)
+        trs_l = (24, 38, 70, 255)
+        trs_s = (16, 26, 48, 255)
+        cap_l = (34, 56, 102, 255)
+        cap_s = (20, 34, 68, 255)
+        cap_band = (210, 218, 232, 255)
+        badge_gold = (232, 198, 74, 255)
+        visor_d = (18, 22, 30, 255)
+    else:
+        jac_h, jac_m, jac_s = PED_BANDS["jacket"]
+        trs_l, trs_s = PED_BANDS["trousers"]
     shoe_d = (22, 24, 28, 255)
     shoe_l = (46, 50, 58, 255)
     seam = (24, 30, 42, 255)
@@ -708,6 +722,9 @@ def _draw_ped_pose(
                         img.put(px, py, jac_s)
                     else:
                         img.put(px, py, jac_m)
+        if cop and face_up:
+            # Left chest gold CPD star/shield
+            img.put(int(round(cx + 1.5)), 7, badge_gold)
 
         # 4. Head (y=2..5, centered at cx)
         for py in range(1, 7):
@@ -715,7 +732,14 @@ def _draw_ped_pose(
                 dx = (px - cx) / 2.4
                 dy = (py - 3.6) / 2.1
                 if dx * dx + dy * dy <= 1.0:
-                    if face_up:
+                    if cop:
+                        if face_up and py >= 5 and abs(px - cx) <= 1.5:
+                            img.put(px, py, visor_d)
+                        elif face_up and py == 4 and abs(px - cx) <= 1.8:
+                            img.put(px, py, cap_band)
+                        else:
+                            img.put(px, py, cap_l if (px - cx) + (py - 3.6) <= 0.2 else cap_s)
+                    elif face_up:
                         if py <= 2:
                             img.put(px, py, hair_l if px <= cx else hair_s)
                         elif (px - cx) + (py - 3.6) > 1.1:
@@ -724,6 +748,8 @@ def _draw_ped_pose(
                             img.put(px, py, skin_l)
                     else:
                         img.put(px, py, hair_l if (px - cx) + (py - 3.6) <= 0.2 else hair_s)
+        if cop and face_up:
+            img.put(int(round(cx)), 3, badge_gold)
 
         img.add_outline(outline)
         return img
@@ -847,6 +873,10 @@ def _draw_ped_pose(
                     img.put(px, py, jac_s)
                 else:
                     img.put(px, py, jac_m)
+    if cop:
+        # Left chest gold CPD badge (character's left = +x when facing south)
+        bx, by = xform(2.0, 1.3 - crouch * 0.1)
+        img.put(int(round(bx)), int(round(by)), badge_gold)
 
     # 4. Head (locked 6x5 overhead silhouette seated slightly back from chest center)
     head_cy_local = -1.65 + crouch * 0.25 + (0.20 if armed else 0.0)
@@ -856,32 +886,49 @@ def _draw_ped_pose(
             wx, wy = px - hcx, py - hcy
             lx = wx * ca - wy * sa
             ly = wx * sa + wy * ca
-            # Face/brow peek on south edge
-            if abs(lx) <= 1.75 and 1.2 <= ly <= 2.35:
-                img.put(px, py, skin_s if wx > 0.4 else skin_l)
-            # Rounded hair crown
-            if (lx / 2.65) ** 2 + ((ly + 0.25) / 2.25) ** 2 <= 1.0:
-                if ly > 1.35 and abs(lx) <= 1.35:
-                    continue
-                if (wx + wy) <= 0.2:
-                    img.put(px, py, hair_l)
-                else:
-                    img.put(px, py, hair_s)
+            if cop:
+                # Peaked navy CPD uniform cap with visor along south brow and white cap band
+                if abs(lx) <= 1.85 and 1.25 <= ly <= 2.45:
+                    img.put(px, py, visor_d)
+                elif (lx / 2.75) ** 2 + ((ly + 0.25) / 2.30) ** 2 <= 1.0:
+                    if 0.65 <= ly <= 1.35 and abs(lx) <= 2.35:
+                        img.put(px, py, cap_band)
+                    elif (wx + wy) <= 0.2:
+                        img.put(px, py, cap_l)
+                    else:
+                        img.put(px, py, cap_s)
+            else:
+                # Face/brow peek on south edge
+                if abs(lx) <= 1.75 and 1.2 <= ly <= 2.35:
+                    img.put(px, py, skin_s if wx > 0.4 else skin_l)
+                # Rounded hair crown
+                if (lx / 2.65) ** 2 + ((ly + 0.25) / 2.25) ** 2 <= 1.0:
+                    if ly > 1.35 and abs(lx) <= 1.35:
+                        continue
+                    if (wx + wy) <= 0.2:
+                        img.put(px, py, hair_l)
+                    else:
+                        img.put(px, py, hair_s)
+    if cop:
+        cbx, cby = xform(0.0, head_cy_local + 0.35)
+        img.put(int(round(cbx)), int(round(cby)), badge_gold)
 
     img.add_outline(outline)
     return img
 
 
 def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
-    """Generate 20x20 top-down ped frames 0..=188 facing SOUTH."""
+    """Generate 20x20 top-down ped frames 0..=377 facing SOUTH (0..188 civ, 189..377 CPD cop)."""
     peds_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
 
     frames_meta = []
-    for idx in range(189):
-        if 0 <= idx <= 7:
+    for idx in range(378):
+        is_cop = idx >= 189
+        base = idx % 189
+        if 0 <= base <= 7:
             # Smooth 8-frame walk cycle (half-step offset so no frame collapses to flat stand)
-            ph = (idx + 0.5) * math.pi / 4.0
+            ph = (base + 0.5) * math.pi / 4.0
             s = math.sin(ph)
             img = _draw_ped_pose(
                 l_leg=2.6 * s,
@@ -889,11 +936,12 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
                 l_arm=-1.6 * s,
                 r_arm=1.6 * s,
                 yaw=0.10 * s,
+                cop=is_cop,
             )
             tag = "walk"
-        elif 8 <= idx <= 15:
+        elif 8 <= base <= 15:
             # Smooth 8-frame run cycle (wider stride, vigorous arm pump, locked torso & head)
-            ph = (idx - 8 + 0.5) * math.pi / 4.0
+            ph = (base - 8 + 0.5) * math.pi / 4.0
             s = math.sin(ph)
             img = _draw_ped_pose(
                 l_leg=3.4 * s,
@@ -902,49 +950,53 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
                 r_arm=2.3 * s,
                 yaw=0.16 * s,
                 crouch=0.16,
+                cop=is_cop,
             )
             tag = "run"
-        elif 16 <= idx <= 23:
+        elif 16 <= base <= 23:
             # EXIT_FIRST (16..=23): twisting out of car seat into stand
-            t = (idx - 16) / 7.0
+            t = (base - 16) / 7.0
             img = _draw_ped_pose(
                 l_leg=1.2 * math.sin(t * math.pi),
                 r_leg=-0.8 * (1.0 - t),
                 yaw=-0.55 * (1.0 - t),
                 crouch=0.25 * (1.0 - t),
-                sit=(idx <= 17),
+                sit=(base <= 17),
+                cop=is_cop,
             )
             tag = "exit_car"
-        elif 24 <= idx <= 37:
+        elif 24 <= base <= 37:
             # ENTER_SEQ = [26, 26, 27, 27, 25, 29, 30, 31, 32, 33]
-            if idx == 24:
-                img = _draw_ped_pose()
-            elif idx in (25, 26, 27):
+            if base == 24:
+                img = _draw_ped_pose(cop=is_cop)
+            elif base in (25, 26, 27):
                 # Reaching for car door handle & stepping up
-                reach = 0.55 if idx == 26 else 0.75
+                reach = 0.55 if base == 26 else 0.75
                 img = _draw_ped_pose(
-                    l_leg=1.4 if idx == 25 else 0.6,
-                    r_leg=-0.5 if idx == 25 else 0.0,
+                    l_leg=1.4 if base == 25 else 0.6,
+                    r_leg=-0.5 if base == 25 else 0.0,
                     l_arm=reach * 2.0,
                     arm_spread=0.5,
                     yaw=0.35,
                     crouch=0.12,
+                    cop=is_cop,
                 )
-            elif idx in (28, 29, 30):
+            elif base in (28, 29, 30):
                 # Twisting sideways into seat
-                u = (idx - 27) / 3.0
+                u = (base - 27) / 3.0
                 img = _draw_ped_pose(
                     l_leg=0.8 * (1.0 - u),
                     yaw=0.65 * (1.0 - u * 0.5),
                     crouch=0.35,
+                    cop=is_cop,
                 )
             else:
                 # 31..=37 settling into seat
-                img = _draw_ped_pose(crouch=0.35, sit=True)
+                img = _draw_ped_pose(crouch=0.35, sit=True, cop=is_cop)
             tag = "enter_car"
-        elif 38 <= idx <= 40:
+        elif 38 <= base <= 40:
             # FALL_FIRST (38..=40): reeling backward
-            t = (idx - 38) / 2.0
+            t = (base - 38) / 2.0
             img = _draw_ped_pose(
                 l_leg=-0.8 * t,
                 r_leg=0.8 * t,
@@ -953,97 +1005,102 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
                 arm_spread=1.3 * (0.5 + 0.5 * t),
                 yaw=-0.25 * t,
                 crouch=0.45 * t,
+                cop=is_cop,
             )
             tag = "fall"
-        elif idx == 41:
+        elif base == 41:
             # SLIDE_UNDER (41): flat supine sliding pose
-            img = _draw_ped_pose(lying=True, face_up=True)
+            img = _draw_ped_pose(lying=True, face_up=True, cop=is_cop)
             tag = "slide_under"
-        elif idx == 42:
-            img = _draw_ped_pose(lying=True, face_up=True)
+        elif base == 42:
+            img = _draw_ped_pose(lying=True, face_up=True, cop=is_cop)
             tag = "lies"
-        elif idx == 43:
-            img = _draw_ped_pose(lying=True, face_up=False)
+        elif base == 43:
+            img = _draw_ped_pose(lying=True, face_up=False, cop=is_cop)
             tag = "body"
-        elif idx == 44:
-            img = _draw_ped_pose(lying=True, face_up=True)
+        elif base == 44:
+            img = _draw_ped_pose(lying=True, face_up=True, cop=is_cop)
             tag = "body_back"
-        elif 45 <= idx <= 49:
+        elif 45 <= base <= 49:
             # Pulled out of car / stumbling
-            t = (idx - 45) / 4.0
+            t = (base - 45) / 4.0
             img = _draw_ped_pose(
                 l_leg=-1.2 * (1.0 - t),
                 r_leg=1.2 * (1.0 - t),
                 arm_spread=1.2 * (1.0 - t),
                 yaw=0.40 * (1.0 - t),
                 crouch=0.35 * (1.0 - t),
+                cop=is_cop,
             )
             tag = "pulled"
-        elif 50 <= idx <= 55:
+        elif 50 <= base <= 55:
             # PUNCH_FIRST (50..=55): windup -> full right jab -> follow -> recovery
-            punch_curve = (-0.55, 1.0, 0.92, 0.55, 0.22, 0.0)[idx - 50]
-            yaw_curve = (-0.24, 0.28, 0.24, 0.14, 0.05, 0.0)[idx - 50]
+            punch_curve = (-0.55, 1.0, 0.92, 0.55, 0.22, 0.0)[base - 50]
+            yaw_curve = (-0.24, 0.28, 0.24, 0.14, 0.05, 0.0)[base - 50]
             img = _draw_ped_pose(
                 l_leg=-0.7 * punch_curve,
                 r_leg=0.9 * punch_curve,
                 l_arm=-0.9 * max(0.0, punch_curve),
                 punch=punch_curve,
                 yaw=yaw_curve,
+                cop=is_cop,
             )
             tag = "punch"
-        elif idx == 80:
-            img = _draw_ped_pose(arm_spread=1.1, yaw=0.45, crouch=0.3)
+        elif base == 80:
+            img = _draw_ped_pose(arm_spread=1.1, yaw=0.45, crouch=0.3, cop=is_cop)
             tag = "pull_grab"
-        elif 81 <= idx <= 88:
+        elif 81 <= base <= 88:
             # Bike mount (81..83), seated riding (84), dismount (85..88)
-            spread = 0.0 if idx == 84 else 0.35
-            img = _draw_ped_pose(crouch=0.25, bike=True, arm_spread=spread)
+            spread = 0.0 if base == 84 else 0.35
+            img = _draw_ped_pose(crouch=0.25, bike=True, arm_spread=spread, cop=is_cop)
             tag = "bike"
-        elif 89 <= idx <= 90:
-            img = _draw_ped_pose(armed=True)
+        elif 89 <= base <= 90:
+            img = _draw_ped_pose(armed=True, cop=is_cop)
             tag = "armed_stand"
-        elif 91 <= idx <= 96:
+        elif 91 <= base <= 96:
             # VAULT_FIRST (91..=96): smooth leap across car roof
-            t = (idx - 91) / 5.0
-            img = _draw_ped_pose(crouch=0.45, vault_t=t)
+            t = (base - 91) / 5.0
+            img = _draw_ped_pose(crouch=0.45, vault_t=t, cop=is_cop)
             tag = "vault"
-        elif idx == 97:
-            img = _draw_ped_pose(crouch=0.35, sit=True)
+        elif base == 97:
+            img = _draw_ped_pose(crouch=0.35, sit=True, cop=is_cop)
             tag = "sit_in_car"
-        elif idx == 98:
-            img = _draw_ped_pose()
+        elif base == 98:
+            img = _draw_ped_pose(cop=is_cop)
             tag = "stand"
-        elif 99 <= idx <= 114:
+        elif 99 <= base <= 114:
             # ARMED_OFFSET (99) + walk (0..=7) / run (8..=15)
-            base = idx - 99
-            ph = ((base % 8) + 0.5) * math.pi / 4.0
-            amp = 2.6 if base < 8 else 3.4
+            arm_base = base - 99
+            ph = ((arm_base % 8) + 0.5) * math.pi / 4.0
+            amp = 2.6 if arm_base < 8 else 3.4
             s = math.sin(ph)
             img = _draw_ped_pose(
                 l_leg=amp * s,
                 r_leg=-amp * s,
                 armed=True,
-                crouch=0.12 if base >= 8 else 0.0,
+                crouch=0.12 if arm_base >= 8 else 0.0,
+                cop=is_cop,
             )
             tag = "armed_move"
-        elif 173 <= idx <= 188:
+        elif 173 <= base <= 188:
             # RUN_PUNCH_OFFSET (173) + walk/run (0..=15)
-            base = idx - 173
-            ph = ((base % 8) + 0.5) * math.pi / 4.0
-            amp = 2.6 if base < 8 else 3.4
+            rp_base = base - 173
+            ph = ((rp_base % 8) + 0.5) * math.pi / 4.0
+            amp = 2.6 if rp_base < 8 else 3.4
             s = math.sin(ph)
-            p = (0.35, 0.95, 0.85, 0.30, 0.55, 0.95, 0.75, 0.25)[base % 8]
+            p_val = (0.35, 0.95, 0.85, 0.30, 0.55, 0.95, 0.75, 0.25)[rp_base % 8]
             img = _draw_ped_pose(
                 l_leg=amp * s,
                 r_leg=-amp * s,
                 l_arm=-1.5 * s,
-                punch=p,
-                yaw=0.18 * p,
-                crouch=0.14 if base >= 8 else 0.05,
+                punch=p_val,
+                yaw=0.18 * p_val,
+                crouch=0.14 if rp_base >= 8 else 0.05,
+                cop=is_cop,
             )
             tag = "run_punch"
         else:
-            ph = ((idx % 8) + 0.5) * math.pi / 4.0
+            ph = ((base % 8) + 0.5) * math.pi / 4.0
             s = math.sin(ph)
             img = _draw_ped_pose(
                 l_leg=2.6 * s,
@@ -1051,15 +1108,25 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
                 l_arm=-1.6 * s,
                 r_arm=1.6 * s,
                 yaw=0.10 * s,
+                cop=is_cop,
             )
             tag = "action"
 
+        if is_cop:
+            tag = f"cop_{tag}"
         fname = f"ped_{idx:03d}.png"
         p = peds_dir / fname
         img.write_png(p, overwrite=overwrite)
         written.append(str(p))
         frames_meta.append({"index": idx, "file": fname, "tag": tag})
 
+    manifest_path = peds_dir / "manifest.json"
+    existing_count = None
+    if manifest_path.is_file():
+        try:
+            existing_count = json.loads(manifest_path.read_text()).get("count")
+        except Exception:
+            existing_count = None
     manifest = {
         "frame_size": [20, 20],
         "facing": "south",
@@ -1073,7 +1140,11 @@ def generate_peds(peds_dir: Path, *, overwrite: bool = False) -> list[str]:
         },
         "frames": frames_meta,
     }
-    write_text_file(peds_dir / "manifest.json", json.dumps(manifest, indent=2) + "\n", overwrite=overwrite)
+    write_text_file(
+        manifest_path,
+        json.dumps(manifest, indent=2) + "\n",
+        overwrite=bool(overwrite or existing_count != 378),
+    )
     return written
 
 

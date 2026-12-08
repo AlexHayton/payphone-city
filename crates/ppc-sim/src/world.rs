@@ -1007,13 +1007,15 @@ impl World {
         }
         match self.doing {
             Doing::OnFoot => self.walk(b, twin_stick),
-            Doing::Entering(e) => self.entering(e),
-            Doing::Exiting(e) => self.exiting(e, dos_frame),
+            Doing::Entering(e) if self.bust_timer == 0 && !self.game_over => self.entering(e),
+            Doing::Exiting(e) if self.bust_timer == 0 && !self.game_over => {
+                self.exiting(e, dos_frame)
+            }
             Doing::Riding(t) => self.ride(t, b, pressed.contains(Buttons::FIRE)),
             Doing::Vaulting(v) => self.vaulting(v),
             Doing::Sliding(s) => self.sliding(s),
-            // In the water he does nothing but drown.
-            Doing::Driving | Doing::Drowning(_) => {}
+            // In the water he does nothing but drown, and while busted/wasted he does not enter/exit.
+            Doing::Entering(_) | Doing::Exiting(_) | Doing::Driving | Doing::Drowning(_) => {}
         }
         if self.doing == Doing::Driving {
             let pull = self.peds.cop_pulling();
@@ -3472,9 +3474,29 @@ impl World {
         let (x, y, face, layer) = (v.ox, v.oy, v.angle(), d.layer);
         let (model, remap) = (v.model, i32::from(v.remap.unwrap_or(0)) - 1);
         self.driven = None;
-        // A Q14 unit times 48 is 12 px.
-        self.player.x = (x + i64::from(cos(face)) * 48) as i32;
-        self.player.y = (y + i64::from(sin(face)) * 48) as i32;
+        // A Q14 unit times 48 is 12 px to the car's right; fall back to the
+        // left flank or the car's road tile so a wall right beside the car
+        // never buries him under a building roof.
+        let rx = (x + i64::from(cos(face)) * 48) as i32;
+        let ry = (y + i64::from(sin(face)) * 48) as i32;
+        let lx = (x - i64::from(cos(face)) * 48) as i32;
+        let ly = (y - i64::from(sin(face)) * 48) as i32;
+        let (px, py) =
+            if self
+                .map
+                .walkable(rx >> (FP + BLOCK_SHIFT), ry >> (FP + BLOCK_SHIFT), layer)
+            {
+                (rx, ry)
+            } else if self
+                .map
+                .walkable(lx >> (FP + BLOCK_SHIFT), ly >> (FP + BLOCK_SHIFT), layer)
+            {
+                (lx, ly)
+            } else {
+                (x as i32, y as i32)
+            };
+        self.player.x = px;
+        self.player.y = py;
         self.player.angle = (face + 64) & 255;
         self.player.layer = layer;
         self.player.anim = Anim::Stand;
@@ -3585,6 +3607,14 @@ impl World {
     pub fn player_frame(&self) -> Option<u16> {
         if self.foot_arrest > 0 {
             return Some(peds::frame::LIES);
+        }
+        if matches!(self.card, Card::Wasted | Card::GameOver)
+            && !matches!(
+                self.doing,
+                Doing::Riding(_) | Doing::Drowning(_) | Doing::Driving
+            )
+        {
+            return Some(peds::frame::BODY);
         }
         match self.doing {
             // Aboard a train he is out of sight, and in the water he has
