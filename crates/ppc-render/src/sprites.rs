@@ -22,7 +22,7 @@
 use ppc_formats::style::{Colour, SpriteCategory, Style};
 
 use crate::camera::Camera;
-use crate::city::DEPTH_FORMAT;
+use crate::city::{DEPTH_FORMAT, SSR_GBUF_FORMAT};
 use crate::style_tables::ATLAS_WIDTH;
 
 /// Where each sprite sits in the atlas: `[x, y, width, height]`.
@@ -601,19 +601,29 @@ struct Globals {
     camera: [f32; 4],
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SpriteRunKind {
+    Normal,
+    Car,
+    Shadow,
+}
+
 /// The sprite pipeline and atlas.
 pub struct SpriteRenderer {
     pipeline: wgpu::RenderPipeline,
     /// Same shader/layout as `pipeline`, but writes stencil = 1 for opaque car
     /// pixels so car headlight beams are cleanly masked behind the car body.
     car_stencil_pipeline: wgpu::RenderPipeline,
+    ssr_pipeline: wgpu::RenderPipeline,
+    ssr_car_stencil_pipeline: wgpu::RenderPipeline,
+    ssr_shadow_pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     globals: wgpu::Buffer,
     instances: wgpu::Buffer,
     capacity: usize,
     count: u32,
-    /// Contiguous `(is_car, instance_range)` draw runs preserving sorted order.
-    runs: Vec<(bool, std::ops::Range<u32>)>,
+    /// Contiguous `(kind, instance_range)` draw runs preserving sorted order.
+    runs: Vec<(SpriteRunKind, std::ops::Range<u32>)>,
 }
 
 impl SpriteRenderer {
@@ -733,7 +743,7 @@ impl SpriteRenderer {
                 shader_location: 2,
             },
         ];
-        let make_pipeline = |label, stencil| {
+        let make_pipeline = |label, entry, stencil, targets: &[Option<wgpu::ColorTargetState>]| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&pipeline_layout),
@@ -762,38 +772,80 @@ impl SpriteRenderer {
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: target_format,
-                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    targets,
                 }),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let pipeline = make_pipeline("sprites", wgpu::StencilState::default());
+        let color_target = Some(wgpu::ColorTargetState {
+            format: target_format,
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+            write_mask: wgpu::ColorWrites::ALL,
+        });
+        let gbuf_write_target = Some(wgpu::ColorTargetState {
+            format: SSR_GBUF_FORMAT,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        });
+        let gbuf_mask_target = Some(wgpu::ColorTargetState {
+            format: SSR_GBUF_FORMAT,
+            blend: None,
+            write_mask: wgpu::ColorWrites::empty(),
+        });
+        let pipeline = make_pipeline(
+            "sprites",
+            "fs_main",
+            wgpu::StencilState::default(),
+            std::slice::from_ref(&color_target),
+        );
         let car_face = wgpu::StencilFaceState {
             compare: wgpu::CompareFunction::Always,
             fail_op: wgpu::StencilOperation::Keep,
             depth_fail_op: wgpu::StencilOperation::Keep,
             pass_op: wgpu::StencilOperation::Replace,
         };
+        let car_stencil = wgpu::StencilState {
+            front: car_face,
+            back: car_face,
+            read_mask: 0xff,
+            write_mask: 0xff,
+        };
         let car_stencil_pipeline = make_pipeline(
             "sprites (car stencil)",
-            wgpu::StencilState {
-                front: car_face,
-                back: car_face,
-                read_mask: 0xff,
-                write_mask: 0xff,
-            },
+            "fs_main",
+            car_stencil.clone(),
+            std::slice::from_ref(&color_target),
+        );
+        let ssr_targets = [color_target.clone(), gbuf_write_target];
+        let ssr_shadow_targets = [color_target, gbuf_mask_target];
+        let ssr_pipeline = make_pipeline(
+            "sprites (ssr)",
+            "fs_main_ssr",
+            wgpu::StencilState::default(),
+            &ssr_targets,
+        );
+        let ssr_car_stencil_pipeline = make_pipeline(
+            "sprites (ssr car stencil)",
+            "fs_main_ssr",
+            car_stencil,
+            &ssr_targets,
+        );
+        let ssr_shadow_pipeline = make_pipeline(
+            "sprites (ssr shadow)",
+            "fs_main_ssr",
+            wgpu::StencilState::default(),
+            &ssr_shadow_targets,
         );
         let capacity = 1024;
         SpriteRenderer {
             pipeline,
             car_stencil_pipeline,
+            ssr_pipeline,
+            ssr_car_stencil_pipeline,
+            ssr_shadow_pipeline,
             bind_group,
             globals,
             instances: Self::instance_buffer(device, capacity),
@@ -836,20 +888,23 @@ impl SpriteRenderer {
         self.runs.clear();
         let mut i = 0u32;
         let len = self.count;
+        let run_kind = |flags: u16| {
+            if (flags & FLAG_SHADOW) != 0 {
+                SpriteRunKind::Shadow
+            } else if (flags & FLAG_CAR) != 0 {
+                SpriteRunKind::Car
+            } else {
+                SpriteRunKind::Normal
+            }
+        };
         while i < len {
-            let flags = sorted[i as usize].palette_flags[1];
-            let is_car = (flags & FLAG_CAR) != 0 && (flags & FLAG_SHADOW) == 0;
+            let kind = run_kind(sorted[i as usize].palette_flags[1]);
             let start = i;
             i += 1;
-            while i < len {
-                let f = sorted[i as usize].palette_flags[1];
-                let next_car = (f & FLAG_CAR) != 0 && (f & FLAG_SHADOW) == 0;
-                if next_car != is_car {
-                    break;
-                }
+            while i < len && run_kind(sorted[i as usize].palette_flags[1]) == kind {
                 i += 1;
             }
-            self.runs.push((is_car, start..i));
+            self.runs.push((kind, start..i));
         }
     }
 
@@ -861,11 +916,28 @@ impl SpriteRenderer {
         pass.set_bind_group(1, atmosphere, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
         pass.set_stencil_reference(1);
-        for &(is_car, ref range) in &self.runs {
-            pass.set_pipeline(if is_car {
-                &self.car_stencil_pipeline
-            } else {
-                &self.pipeline
+        for &(kind, ref range) in &self.runs {
+            pass.set_pipeline(match kind {
+                SpriteRunKind::Car => &self.car_stencil_pipeline,
+                SpriteRunKind::Normal | SpriteRunKind::Shadow => &self.pipeline,
+            });
+            pass.draw(0..6, range.clone());
+        }
+    }
+
+    pub fn draw_ssr(&self, pass: &mut wgpu::RenderPass<'_>, atmosphere: &wgpu::BindGroup) {
+        if self.count == 0 {
+            return;
+        }
+        pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_bind_group(1, atmosphere, &[]);
+        pass.set_vertex_buffer(0, self.instances.slice(..));
+        pass.set_stencil_reference(1);
+        for &(kind, ref range) in &self.runs {
+            pass.set_pipeline(match kind {
+                SpriteRunKind::Car => &self.ssr_car_stencil_pipeline,
+                SpriteRunKind::Shadow => &self.ssr_shadow_pipeline,
+                SpriteRunKind::Normal => &self.ssr_pipeline,
             });
             pass.draw(0..6, range.clone());
         }

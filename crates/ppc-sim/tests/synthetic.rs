@@ -1459,6 +1459,113 @@ fn explode_car_blows_up_the_car_he_drives_and_the_blast_wastes_him() {
 }
 
 #[test]
+fn expl_ped_uses_the_current_position_and_can_target_a_body_twice() {
+    use ppc_sim::mission::Vm;
+    use ppc_sim::peds::Killer;
+
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        85 1 (15,15,4) PLAYER 1 256\n20 (1088,1088,256) FUTUREPED 0 0\n\
+        21 (1216,1216,256) FUTUREPED 0 0\n-1\n\
+        10 PED_ON 20 0 19 147 0\n11 PED_ON 21 0 19 148 0\n\
+        12 EXPL_PED 20 14 19 0 10\n14 EXPL_PED 20 15 19 0 20\n\
+        15 EXPL_PED 999 16 19 0 40\n16 DONOWT 0 0 0 0 0\n19 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.peds.clear();
+    let mut vm = Vm::new(section);
+    vm.run_frame(&mut w);
+    vm.run_frame(&mut w);
+    let a = vm.decls[1].handle as usize;
+    let b = vm.decls[2].handle as usize;
+    let bystander = &w.peds.p[b];
+    let point = (bystander.x + (1 << 16), bystander.y, bystander.layer);
+    (w.peds.p[a].x, w.peds.p[a].y, w.peds.p[a].layer) = point;
+    vm.run_frame(&mut w);
+    let blast = &w.weapons.blasts[0];
+    assert_eq!((blast.x, blast.y, blast.layer), point);
+    for slot in [a, b] {
+        assert_eq!(
+            w.peds.killers.get(&w.peds.p[slot].serial),
+            Some(&Killer::Player)
+        );
+    }
+    assert_eq!(w.score.score, 910);
+    for _ in 0..3 {
+        vm.run_frame(&mut w);
+    }
+    assert_eq!(vm.running()[0].1, 16);
+    assert_eq!(w.score.score, 970);
+    assert_eq!(w.weapons.stats.blasts, 2);
+}
+
+#[test]
+fn expl_ped_targets_the_player_on_foot_and_spares_him_at_the_wheel() {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1 (16,15,4) FUTURECAR 0 512\n2 1 (15,15,4) PLAYER 1 256\n-1\n\
+        10 PARKED_ON 1 0 0 0 0\n11 IS_PED_IN_CAR 2 12 11 -1 0\n\
+        12 EXPL_PED 2 13 11 0 10\n13 IS_GOAL_DEAD 1 14 14 0 200\n14 DONOWT 0 0 0 0 0\n-1\n";
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    for driving in [false, true] {
+        let script = if driving {
+            text.to_owned()
+        } else {
+            text.replace("IS_PED_IN_CAR 2 12 11 -1 0", "ARROW_OFF 0 12 0 0 0")
+                .replace("PARKED_ON 1", "ARROW_OFF 0")
+        };
+        let section = &ppc_formats::mission::parse(script.as_bytes()).unwrap()[0];
+        let mut w = world(&b, south(15, 15));
+        w.load_section(section);
+        assert!(w.start_mission());
+        if driving {
+            run(&mut w, Buttons::NONE, 4);
+            w.step(press(Buttons::ENTER));
+        }
+        run(&mut w, Buttons::NONE, 100);
+        assert_eq!(w.score.score, if driving { 210 } else { 10 });
+        if driving {
+            assert_eq!(w.doing, Doing::Driving);
+            assert_eq!(w.weapons.stats.blasts, 0);
+        } else {
+            assert!(log_has(&mut w, "player: wasted"));
+            assert_eq!(w.weapons.stats.blasts, 1);
+        }
+    }
+}
+
+#[test]
+fn expl_ped_on_a_seated_driver_marks_only_the_car_across_a_checkpoint() {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1 (16,15,4) FUTURECAR 0 512\n20 (0,0,0) DUMMY 0 0\n-1\n\
+        10 CAR_ON 1 0 0 0 0\n11 GET_DRIVER_INFO 1 12 19 20 0\n\
+        12 EXPL_PED 20 13 19 0 10\n13 IS_GOAL_DEAD 20 19 14 0 100\n\
+        14 DESTROY 1 15 19 10 1000\n15 GET_DRIVER_INFO 1 19 19 20 10000\n\
+        19 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.load_section(section);
+    assert!(w.start_mission());
+    for _ in 0..20 {
+        if w.score.score == 10 {
+            break;
+        }
+        w.step(press(Buttons::NONE));
+    }
+    assert_eq!(w.score.score, 10);
+    let saved = w.checkpoint().unwrap();
+    let mut restored = world(&b, south(15, 15));
+    restored.restore_checkpoint(&saved).unwrap();
+    assert_eq!(restored.hash(), w.hash());
+    run(&mut restored, Buttons::NONE, 20);
+    assert_eq!(restored.score.score, 11010);
+    assert_eq!(restored.weapons.stats.blasts, 0);
+}
+
+#[test]
 fn destroy_pays_once_the_spawned_pedestrian_is_killed() {
     use ppc_sim::mission::Vm;
 
@@ -4182,8 +4289,10 @@ fn staircase() -> CmpBuilder {
 
 #[test]
 fn a_hare_krishna_line_keeps_to_its_leaders_path() {
-    // The player well away, so nobody else comes on the path.
-    let mut w = world(&staircase(), south(55, 55));
+    // Player outside the staircase's view box (y in 20..=36 is all road, so no
+    // ambient peds spawn on the path) yet within KRISHNA_RETIRE_MARGIN so the
+    // line stays alive for the whole 3,000-tick walk test.
+    let mut w = world(&staircase(), south(28, 28));
     w.peds.clear();
     let at = |b: i64| (b * 32 + 16) << 16;
     let l = w.peds.spawn_line(at(11), at(10), 2, 64).unwrap();
@@ -6397,4 +6506,419 @@ fn kill_car_takes_the_parked_car_out_of_the_world_and_it_counts_as_gone() {
     vm.run_frame(&mut w);
     assert_eq!(vm.running()[0].1, 3);
     assert_eq!(w.score.score, 25);
+}
+
+#[test]
+fn place_at_resets_stale_resident_locked_and_invuln_flags() {
+    use ppc_sim::traffic::Traffic;
+
+    let map = SimMap::new(grid_city(FAR_STATION), WallTiles::gta(1));
+    let cars = vec![saloon()];
+    let mut t = Traffic::new(&map, 1);
+    t.set_view(SimView::GAME);
+    t.fleet_cap = 20;
+    t.park(&map, &cars, 28, 28, 8, 5);
+    assert!(t.n >= 2);
+    let idx = t.n - 1;
+    t.cars[idx].resident = true;
+    t.cars[idx].locked = true;
+    t.cars[idx].invuln = true;
+    t.cars[idx].swap = 1;
+    t.cars[idx].cruise = 2;
+    t.cars[idx].done = true;
+
+    let centre = |b: i32| i64::from(b * 32 + 16) << 16;
+    // Compaction drops `done` at `idx` and `park_band` reuses slot `idx`.
+    t.step(&map, &cars, centre(28), centre(28));
+    assert!(t.n > idx, "new car spawned into recycled slot {idx}");
+    let c = &t.cars[idx];
+    assert!(!c.done);
+    assert!(!c.resident, "stale resident flag must be cleared");
+    assert!(!c.locked, "stale locked flag must be cleared");
+    assert!(!c.invuln, "stale invuln flag must be cleared");
+    assert_eq!(c.swap, 0);
+    assert_eq!(c.cruise, 0);
+    let ser = c.serial;
+
+    t.step(&map, &cars, centre(200), centre(200));
+    assert!(
+        t.find_car(ser).is_none(),
+        "recycled traffic car must despawn once out of range"
+    );
+}
+
+#[test]
+fn driving_south_and_east_spawns_traffic_ahead_not_only_north() {
+    use ppc_sim::traffic::Traffic;
+    use std::collections::HashSet;
+
+    let map = SimMap::new(grid_city(FAR_STATION), WallTiles::gta(1));
+    let cars = vec![saloon()];
+    let centre = |b: i32| i64::from(b * 32 + 16) << 16;
+
+    // Drive south: cars must spawn on the south (leading) edge.
+    let mut t = Traffic::new(&map, 7);
+    t.set_view(SimView::GAME);
+    t.fleet_cap = Traffic::cap_for(SimView::GAME);
+    t.park(&map, &cars, 28, 20, 8, t.fleet_cap);
+    let mut seen: HashSet<u64> = t.live().map(|c| c.serial).collect();
+    let mut spawned_south = 0usize;
+    t.set_player(true, centre(28), centre(20), 4 << 16, 2, 16);
+    for k in 1..=200i32 {
+        let py = centre(20) + i64::from(k) * (4 << 16);
+        let cby = (py >> 21) as i32;
+        t.set_player(true, centre(28), py, 4 << 16, 2, 16);
+        t.step(&map, &cars, centre(28), py);
+        for c in t.live() {
+            if seen.insert(c.serial) && c.block().1 > cby {
+                spawned_south += 1;
+            }
+        }
+    }
+    assert!(
+        spawned_south > 0,
+        "driving south should spawn traffic ahead (south)"
+    );
+    assert!(
+        t.live().filter(|c| !c.abandoned).count() >= t.fleet_cap / 2,
+        "fleet stayed populated driving south"
+    );
+
+    // Drive east: cars must spawn on the east (leading) edge.
+    let mut t = Traffic::new(&map, 7);
+    t.set_view(SimView::GAME);
+    t.fleet_cap = Traffic::cap_for(SimView::GAME);
+    t.park(&map, &cars, 18, 28, 8, t.fleet_cap);
+    let mut seen: HashSet<u64> = t.live().map(|c| c.serial).collect();
+    let mut spawned_east = 0usize;
+    t.set_player(true, centre(18), centre(28), 4 << 16, 2, 16);
+    for k in 1..=176i32 {
+        let px = centre(18) + i64::from(k) * (4 << 16);
+        let cbx = (px >> 21) as i32;
+        t.set_player(true, px, centre(28), 4 << 16, 2, 16);
+        t.step(&map, &cars, px, centre(28));
+        for c in t.live() {
+            if seen.insert(c.serial) && c.block().0 > cbx {
+                spawned_east += 1;
+            }
+        }
+    }
+    assert!(
+        spawned_east > 0,
+        "driving east should spawn traffic ahead (east)"
+    );
+    assert!(
+        t.live().filter(|c| !c.abandoned).count() >= t.fleet_cap / 2,
+        "fleet stayed populated driving east"
+    );
+}
+
+#[test]
+fn offscreen_stuck_car_inside_keep_zone_retires() {
+    use ppc_sim::traffic::Traffic;
+
+    let mut b = CmpBuilder::new(1);
+    let floor = Block {
+        faces: [0, 0, 0, 0, 1],
+        ..Block::default()
+    };
+    for x in 26..=48u8 {
+        b.set(x, 28, 1, floor).set(x, 28, 2, block(PAVEMENT));
+    }
+    // Isolated 1-block road with no exits at dx = +17: outside in_view
+    // (12 + 3 = 15) but inside in_keep_zone (12 + 9 = 21).
+    b.set(45, 28, 2, block(ROAD));
+    let map = SimMap::new(Cmp::parse(&b.build()).unwrap(), WallTiles::gta(1));
+    let cars = vec![saloon()];
+    let mut t = Traffic::new(&map, 1);
+    t.set_view(SimView::GAME);
+
+    let centre = |blk: i32| i64::from(blk * 32 + 16) << 16;
+    let ser = t
+        .abandon(&cars, 0, centre(45), centre(28), 64, 2, -1, 0)
+        .unwrap();
+    assert!(t.wake(ser));
+    for _ in 0..700 {
+        t.step(&map, &cars, centre(28), centre(28));
+    }
+    assert!(
+        t.find_car(ser).is_none(),
+        "off-screen dead-end car inside keep zone must retire"
+    );
+}
+
+#[test]
+fn wreck_stays_alive_in_view_at_high_speed_zoom() {
+    use ppc_sim::traffic::Traffic;
+    use ppc_sim::view::ZOOM_MAX;
+
+    let map = SimMap::new(grid_city(FAR_STATION), WallTiles::gta(1));
+    let cars = vec![saloon()];
+    let mut t = Traffic::new(&map, 1);
+    let wide = SimView::GAME.at(ZOOM_MAX);
+    t.set_view(wide);
+
+    let centre = |b: i32| i64::from(b * 32 + 16) << 16;
+    // dx = 22 is inside wide.half_w (25), beyond WRECK_KEEP_BLOCKS (20).
+    let ser = t
+        .abandon(&cars, 0, centre(50), centre(28), 0, 2, -1, 100)
+        .unwrap();
+    t.car_mut(ser).unwrap().wrecked = true;
+    t.step(&map, &cars, centre(28), centre(28));
+    assert!(
+        t.find_car(ser).is_some(),
+        "wreck inside high-speed zoomed view must not despawn"
+    );
+}
+
+#[test]
+fn fleet_cap_scales_with_sim_view() {
+    use ppc_sim::traffic::Traffic;
+    use ppc_sim::view::ZOOM_MAX;
+
+    let amigta1 = Traffic::cap_for(SimView::AMIGTA1);
+    let rest = Traffic::cap_for(SimView::GAME);
+    let zoomed = Traffic::cap_for(SimView::GAME.at(ZOOM_MAX));
+    assert_eq!(amigta1, 20);
+    assert!(rest > amigta1, "GAME cap {rest} > AMIGTA1 cap {amigta1}");
+    assert!(zoomed > rest, "zoomed cap {zoomed} > rest GAME cap {rest}");
+}
+
+#[test]
+fn peds_spawn_on_non_layer_2_pavement() {
+    use ppc_sim::map::ground;
+
+    for target_layer in [1i32, 3i32] {
+        let mut b = CmpBuilder::new(1);
+        let floor = Block {
+            faces: [0, 0, 0, 0, 1],
+            ..Block::default()
+        };
+        for x in 5..45 {
+            for y in 5..45 {
+                let kind = if (24..26).contains(&x) {
+                    ROAD
+                } else {
+                    PAVEMENT
+                };
+                if target_layer == 1 {
+                    b.set(x, y, 0, floor).set(x, y, 1, block(kind));
+                } else {
+                    b.set(x, y, 2, floor).set(x, y, 3, block(kind));
+                }
+            }
+        }
+        let mut w = world(&b, south(25, 25));
+        w.player.layer = target_layer;
+        run(&mut w, Buttons::NONE, 120);
+        let living: Vec<_> = w
+            .peds
+            .p
+            .iter()
+            .filter(|p| p.alive && !p.corpse && !p.mission)
+            .collect();
+        assert!(
+            !living.is_empty(),
+            "expected ambient peds on pavement layer {target_layer}"
+        );
+        for p in living {
+            assert_eq!(p.layer, target_layer);
+            assert_eq!(
+                w.map
+                    .nav_ground((p.x >> 21) as i32, (p.y >> 21) as i32, p.layer),
+                ground::PAVEMENT
+            );
+        }
+    }
+}
+
+#[test]
+fn ped_cap_scales_with_sim_view_and_grows_pool_when_zoomed() {
+    use ppc_sim::peds::{AMIGTA1_PEDS, GAME_PEDS_MAX, GAME_PEDS_REST, Peds};
+    use ppc_sim::view::ZOOM_MAX;
+
+    assert_eq!(Peds::cap_for(SimView::AMIGTA1), AMIGTA1_PEDS);
+    assert_eq!(Peds::cap_for(SimView::GAME), GAME_PEDS_REST);
+    assert_eq!(Peds::cap_for(SimView::GAME.at(ZOOM_MAX)), GAME_PEDS_MAX);
+
+    let mut b = CmpBuilder::new(1);
+    let floor = Block {
+        faces: [0, 0, 0, 0, 1],
+        ..Block::default()
+    };
+    for x in 20..30 {
+        for y in 5..200 {
+            let kind = if (24..26).contains(&x) {
+                ROAD
+            } else {
+                PAVEMENT
+            };
+            b.set(x, y, 1, floor).set(x, y, 2, block(kind));
+        }
+    }
+    let mut w = world(&b, south(25, 15));
+    assert_eq!(w.peds.cap(), GAME_PEDS_REST);
+    w.put_in_car(0, 25, 15, 128);
+    run(&mut w, Buttons::UP, 180);
+    assert!(
+        w.view_now().half_w > SimView::GAME.half_w,
+        "expected camera speed zoom: {:?}",
+        w.view_now()
+    );
+    assert!(
+        w.peds.cap() > GAME_PEDS_REST,
+        "expected ped cap {} > rest {GAME_PEDS_REST}",
+        w.peds.cap()
+    );
+    assert!(
+        w.peds.p.len() >= w.peds.cap(),
+        "pool len {} < cap {}",
+        w.peds.p.len(),
+        w.peds.cap()
+    );
+}
+
+#[test]
+fn krishna_line_retires_when_far_away_and_resets_counter() {
+    use ppc_sim::peds::line;
+
+    let mut w = world(&pavements(), south(20, 25));
+    w.peds.clear();
+    let at = |b: i64| (b * 32 + 16) << 16;
+    let l = w.peds.spawn_line(at(20), at(25), 2, 64).unwrap();
+    w.peds.made = 123;
+    w.step(TickInput::default());
+    assert_eq!(w.peds.leader, Some(l));
+    assert_eq!(w.peds.p.iter().filter(|p| p.in_line()).count(), 7);
+    w.drain_log();
+
+    // Move player far away (> view_hw + 16 = 28 and > view_hh + 16 = 23).
+    w.player.x = at(55) as i32;
+    w.player.y = at(55) as i32;
+    run(&mut w, Buttons::NONE, 5);
+
+    assert_eq!(w.peds.leader, None, "far Krishna line should retire");
+    assert_eq!(w.peds.p.iter().filter(|p| p.in_line()).count(), 0);
+    assert_eq!(
+        w.peds
+            .p
+            .iter()
+            .filter(|p| p.alive && p.line == line::LEADERLESS)
+            .count(),
+        0,
+        "clean retirement must not trigger leader-death scatter"
+    );
+    assert!(!log_has(&mut w, "is dead"), "unexpected leader-death log");
+    assert!(
+        w.peds.made < 20,
+        "counter should reset after retiring far line, got {}",
+        w.peds.made
+    );
+}
+
+#[test]
+fn offscreen_corpses_are_recycled_by_ambient_spawner_when_pool_is_full() {
+    let mut w = world(&pavements(), south(25, 25));
+    w.peds.clear();
+    let at = |b: i64| (b * 32 + 16) << 16;
+    for p in &mut w.peds.p {
+        *p = Default::default();
+        p.alive = true;
+        p.corpse = true;
+        p.mission = false;
+        p.svc_q = 0;
+        p.layer = 2;
+        p.x = at(5);
+        p.y = at(5);
+    }
+
+    run(&mut w, Buttons::NONE, 30);
+
+    let living_ambient = w
+        .peds
+        .p
+        .iter()
+        .filter(|p| p.alive && !p.corpse && !p.mission)
+        .count();
+    assert!(
+        living_ambient > 0,
+        "ambient spawner should recycle off-screen corpse slots when pool is full"
+    );
+    assert!(w.peds.stats.spawned > 0);
+}
+
+#[test]
+fn ped_police_dresses_ped_in_uniform_and_slow_car_squashes_him() {
+    use ppc_sim::peds::frame;
+
+    // [102] 1187..1190: PED_ON with remap 33 followed by PED_POLICE.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        158 (768,640,256) FUTUREPED 0 0\n-1\n\
+        1 PED_ON 158 0 0 33 0\n2 PED_POLICE 158 3 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(10, 10));
+    w.load_section(section);
+    assert!(w.start_mission());
+    let mut vm = w.mission.take().unwrap();
+    vm.run_frame(&mut w);
+    vm.run_frame(&mut w);
+    assert_eq!(vm.running()[0].1, 3);
+    let ped = w.peds.p.iter().position(|p| p.alive && p.mission).unwrap();
+    let p = &w.peds.p[ped];
+    assert!(p.uniform);
+    assert_eq!(p.remap, 0);
+    assert!(!p.cop);
+    assert!(p.sprite_frame() >= frame::COP_SET);
+
+    // Slow non-zero car speed (< RUN_OVER_SPEED) squashes a PED_POLICE ped
+    // without incrementing cop-kill stats.
+    let (px, py, layer) = (p.x, p.y, p.layer);
+    let hits = w.peds.ram(px, py, 0, 8, 5, layer, 1);
+    assert_eq!(hits.len(), 1);
+    assert!(w.peds.p[ped].corpse);
+    assert_eq!(w.peds.stats.cops_killed, 0);
+}
+
+#[test]
+fn ped_police_on_seated_driver_survives_checkpoint_and_dresses_on_exit() {
+    // [103] 4810..4862: CAR_ON -> GET_DRIVER_INFO -> PED_POLICE -> PED_OUT_OF_CAR.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1272 (12,10,4) FUTURECAR 0 0\n1274 (0,0,0) DUMMY 0 0\n-1\n\
+        1 CAR_ON 1272 0 0 0 0\n2 GET_DRIVER_INFO 1272 0 2 1274 0\n\
+        3 PED_POLICE 1274 0 0 0 0\n4 PED_OUT_OF_CAR 1272 5 6 0 0\n\
+        5 DONOWT 0 0 0 0 0\n6 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || world(&b, south(10, 10));
+    let mut w = fresh();
+    w.load_section(section);
+    assert!(w.start_mission());
+    let mut vm = w.mission.take().unwrap();
+    for _ in 0..3 {
+        vm.run_frame(&mut w);
+    }
+    assert_eq!(vm.running()[0].1, 4);
+    assert!(w.peds.p.iter().all(|p| !p.alive));
+    w.mission = Some(vm);
+
+    let mut restored = fresh();
+    restored
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    assert_eq!(w.hash(), restored.hash());
+
+    for w in [&mut w, &mut restored] {
+        let mut vm = w.mission.take().unwrap();
+        vm.run_frame(w);
+        assert_eq!(vm.running()[0].1, 5);
+        let p = w.peds.p.iter().find(|p| p.alive && p.mission).unwrap();
+        assert!(p.uniform);
+        assert_eq!(p.remap, 0);
+        assert!(!p.cop);
+        w.mission = Some(vm);
+    }
+    assert_eq!(w.hash(), restored.hash());
 }

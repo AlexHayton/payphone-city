@@ -447,6 +447,14 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"CAR1");
                         bincode::options().serialize_into(&mut bytes, &(vm.last_player_car, &vm.car_aliases))?;
                     }
+                    if !vm.expl_ped_cars.is_empty() {
+                        bytes.extend_from_slice(b"EXP1");
+                        bincode::options().serialize_into(&mut bytes, &vm.expl_ped_cars)?;
+                    }
+                    if !vm.seated_police.is_empty() {
+                        bytes.extend_from_slice(b"POL1");
+                        bincode::options().serialize_into(&mut bytes, &vm.seated_police)?;
+                    }
                 }
                 // Who killed the named dead, after the mission's tails.
                 if !self.peds.killers.is_empty() {
@@ -557,6 +565,14 @@ macro_rules! checkpoint_fields {
                             (vm.last_player_car, vm.car_aliases) = codec.deserialize_from(&mut cars)?;
                             input = cars;
                         }
+                        if let Some(mut cars) = input.strip_prefix(b"EXP1") {
+                            vm.expl_ped_cars = codec.deserialize_from(&mut cars)?;
+                            input = cars;
+                        }
+                        if let Some(mut police) = input.strip_prefix(b"POL1") {
+                            vm.seated_police = codec.deserialize_from(&mut police)?;
+                            input = police;
+                        }
                     } else if input.is_empty() {
                         // Older VMs loaded FUTUREPED with an empty handle.
                         for d in &mut vm.decls {
@@ -608,6 +624,7 @@ macro_rules! checkpoint_fields {
                     || self.arms.weapon >= self.arms.ammo.len() {
                     return Err(bincode::ErrorKind::Custom("invalid checkpoint".into()).into());
                 }
+                self.traffic.set_view(self.view_now());
                 if let Some(mut vm) = self.mission.take() {
                     vm.restore_gate_records(self);
                     vm.place_parked(self);
@@ -688,7 +705,8 @@ impl World {
         }
         let trains = Trains::new(&map);
         let mut traffic = Traffic::new(&map, u64::from(ppc_fixed::rng::TRAFFIC_SEED));
-        traffic.set_view_blocks(view.half_w);
+        traffic.set_view(view);
+        traffic.fleet_cap = traffic::Traffic::cap_for(view);
         // The map's parked cars stand in the fleet for the whole level,
         // placed first so the traffic starts round them.
         if map_cars {
@@ -1418,9 +1436,7 @@ impl World {
         r
     }
 
-    /// Where the weapons will find him next tick: his car's box while he
-    /// is in it, else his body; and any shots the police or gunmen fired.
-    fn aim_at_player(&mut self) {
+    fn refresh_weapon_target(&mut self) {
         let layer = self.player.layer;
         let target = match self.in_car() {
             Some(d) => Target {
@@ -1437,6 +1453,11 @@ impl World {
             },
         };
         self.weapons.set_target(target);
+    }
+
+    /// Where the weapons will find him next tick and any shots the police or gunmen fired.
+    fn aim_at_player(&mut self) {
+        self.refresh_weapon_target();
         let shoot_mode = if self.score.level >= 4 {
             2
         } else if self.arms.armed() || self.score.level >= 3 {
@@ -1523,7 +1544,11 @@ impl World {
         self.peds.set_player(x, y, layer, car, door, slow);
         self.traffic.set_player(true, x, y, speed, layer, hl);
         self.traffic.set_walkers(self.peds.walkers());
-        self.traffic.set_view_blocks(self.view_now().half_w);
+        let view_now = self.view_now();
+        self.traffic.set_view(view_now);
+        if self.view.follows {
+            self.traffic.fleet_cap = traffic::Traffic::cap_for(view_now);
+        }
         let centre = self.view_centre();
         self.traffic.step(&self.map, &self.cars, centre.0, centre.1);
         for i in 0..self.traffic.n {
@@ -1616,6 +1641,9 @@ impl World {
         };
         let view = self.view_now();
         self.peds.set_view(view.half_w, view.half_h, angle, moving);
+        if self.view.follows {
+            self.peds.set_cap(peds::Peds::cap_for(view));
+        }
     }
 
     /// The peds' tick, with the view where the fleet's was.
@@ -4208,6 +4236,12 @@ impl World {
             ));
         }
         self.explode_proc = Some((idx + 1, 1));
+    }
+
+    pub(crate) fn script_ped_blast(&mut self, x: i64, y: i64, layer: i32) {
+        // The mission can run before weapons have seen the player this frame.
+        self.refresh_weapon_target();
+        self.street(|weapons, street| weapons.explode(street, x, y, layer, true));
     }
 
     /// The script's blast on face `face` (0 W, 1 E, 2 N, 3 S) of block

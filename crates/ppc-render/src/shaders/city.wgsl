@@ -62,6 +62,7 @@ const PALETTES_PER_ROW: u32 = 8u;
 const TRANSPARENT: u32 = 1u;
 const FLAT: u32 = 2u;
 const PUDDLE: u32 = 4u;
+const SSR_MAX_DEPTH: f32 = 6144.0;
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
@@ -75,6 +76,8 @@ struct VsOut {
     @location(3) world_pos: vec3<f32>,
     // Baked vertex ambient occlusion (0..1, 1 = unoccluded).
     @location(4) ao: f32,
+    // Linear view depth (clip.w) for SSR depth encoding.
+    @location(5) view_depth: f32,
 };
 
 fn table_at(i: u32) -> vec2<i32> {
@@ -101,6 +104,7 @@ fn vs_main(@location(0) pos: vec4<u32>, @location(1) attr: vec4<u32>) -> VsOut {
     out.palette_flags = vec2<u32>(pals[remap], flags);
     out.world_pos = world;
     out.ao = 1.0 - occ;
+    out.view_depth = out.clip.w;
     return out;
 }
 
@@ -311,7 +315,20 @@ fn headlight_occluder_vis(origin: vec3<f32>, dst: vec3<f32>) -> f32 {
     return vis;
 }
 
-fn apply_atmosphere(
+struct AtmoResult {
+    srgb: vec3<f32>,
+    puddle: f32,
+    fog_alpha: f32,
+};
+
+fn encode_depth16(linear_depth: f32) -> vec2<f32> {
+    let q = round(clamp(linear_depth / SSR_MAX_DEPTH, 0.0, 1.0) * 65535.0);
+    let hi = floor(q / 256.0);
+    let lo = q - hi * 256.0;
+    return vec2<f32>(hi / 255.0, lo / 255.0);
+}
+
+fn apply_atmosphere_ex(
     srgb: vec3<f32>,
     world_pos: vec3<f32>,
     flags: u32,
@@ -319,7 +336,7 @@ fn apply_atmosphere(
     origin: vec2<u32>,
     t: vec2<u32>,
     pal: u32,
-) -> vec3<f32> {
+) -> AtmoResult {
     var albedo = pow(max(srgb, vec3<f32>(0.0)), vec3<f32>(2.2));
     let base_n = face_normal(flags);
     let normal = perturbed_normal(flags, origin, t, pal);
@@ -459,8 +476,17 @@ fn apply_atmosphere(
     }
 
     let mapped = tonemap_aces(lit);
-    return pow(mapped, vec3<f32>(1.0 / 2.2));
+    var res: AtmoResult;
+    res.srgb = pow(mapped, vec3<f32>(1.0 / 2.2));
+    res.puddle = puddle;
+    res.fog_alpha = fog.x;
+    return res;
 }
+
+struct FsSsrOut {
+    @location(0) color: vec4<f32>,
+    @location(1) gbuf: vec4<f32>,
+};
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
@@ -479,7 +505,37 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     } else if (mode == 2u && (flags & FLAT) != 0u) {
         rgb = mix(rgb, vec3<f32>(1.0, 0.0, 1.0), 0.6);
     } else if (atmo.params.x > 0.5) {
-        rgb = apply_atmosphere(rgb, in.world_pos, flags, in.ao, in.origin, t, p);
+        rgb = apply_atmosphere_ex(rgb, in.world_pos, flags, in.ao, in.origin, t, p).srgb;
     }
     return vec4<f32>(rgb, 1.0);
+}
+
+@fragment
+fn fs_main_ssr(in: VsOut) -> FsSsrOut {
+    let t = vec2<u32>(clamp(in.uv, vec2<f32>(0.0), vec2<f32>(63.0)));
+    let index = textureLoad(atlas, vec2<i32>(in.origin + t), 0).r;
+    let flags = in.palette_flags.y;
+    if (index == 0u && (flags & TRANSPARENT) != 0u) {
+        discard;
+    }
+    let p = in.palette_flags.x;
+    let at = vec2<i32>(i32((p % PALETTES_PER_ROW) * 256u + index), i32(p / PALETTES_PER_ROW));
+    var rgb = textureLoad(palettes, at, 0).rgb;
+    var puddle_out = 0.0;
+    var fog_out = 0.0;
+    let mode = g.params.x;
+    if (mode == 1u) {
+        rgb = mix(rgb, debug_colour(flags), 0.6);
+    } else if (mode == 2u && (flags & FLAT) != 0u) {
+        rgb = mix(rgb, vec3<f32>(1.0, 0.0, 1.0), 0.6);
+    } else if (atmo.params.x > 0.5) {
+        let res = apply_atmosphere_ex(rgb, in.world_pos, flags, in.ao, in.origin, t, p);
+        rgb = res.srgb;
+        puddle_out = res.puddle;
+        fog_out = res.fog_alpha;
+    }
+    var out: FsSsrOut;
+    out.color = vec4<f32>(rgb, 1.0);
+    out.gbuf = vec4<f32>(encode_depth16(in.view_depth), puddle_out, 1.0 - fog_out);
+    return out;
 }

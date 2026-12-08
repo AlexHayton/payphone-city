@@ -8,7 +8,7 @@
 use ppc_formats::cmp::{Cmp, Face, MAP_DIM, MAP_LAYERS};
 
 use crate::camera::Camera;
-use crate::city::DEPTH_FORMAT;
+use crate::city::{DEPTH_FORMAT, SSR_GBUF_FORMAT};
 
 /// Build a `256×256` `R8Uint` city heightmap (64 KB) storing each column's
 /// highest solid (non-flat) block top in layers (`0..=6`, 64 px per layer).
@@ -152,6 +152,8 @@ pub struct LightRenderer {
     /// Same shader/layout as `pipeline`, but tests `stencil == 0` so car
     /// headlight cones are pixel-perfectly obscured by the car's own sprite.
     headlight_pipeline: wgpu::RenderPipeline,
+    ssr_pipeline: wgpu::RenderPipeline,
+    ssr_headlight_pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     globals: wgpu::Buffer,
     heightmap: wgpu::Texture,
@@ -335,7 +337,7 @@ impl LightRenderer {
                 operation: wgpu::BlendOperation::Add,
             },
         };
-        let make_pipeline = |label, stencil| {
+        let make_pipeline = |label, entry, stencil, targets: &[Option<wgpu::ColorTargetState>]| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&pipeline_layout),
@@ -364,38 +366,67 @@ impl LightRenderer {
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: target_format,
-                        blend: Some(additive),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    targets,
                 }),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let pipeline = make_pipeline("lights", wgpu::StencilState::default());
+        let color_target = Some(wgpu::ColorTargetState {
+            format: target_format,
+            blend: Some(additive),
+            write_mask: wgpu::ColorWrites::ALL,
+        });
+        let gbuf_mask_target = Some(wgpu::ColorTargetState {
+            format: SSR_GBUF_FORMAT,
+            blend: None,
+            write_mask: wgpu::ColorWrites::empty(),
+        });
+        let pipeline = make_pipeline(
+            "lights",
+            "fs_main",
+            wgpu::StencilState::default(),
+            std::slice::from_ref(&color_target),
+        );
         let mask_face = wgpu::StencilFaceState {
             compare: wgpu::CompareFunction::Equal,
             fail_op: wgpu::StencilOperation::Keep,
             depth_fail_op: wgpu::StencilOperation::Keep,
             pass_op: wgpu::StencilOperation::Keep,
         };
+        let headlight_stencil = wgpu::StencilState {
+            front: mask_face,
+            back: mask_face,
+            read_mask: 0xff,
+            write_mask: 0x00,
+        };
         let headlight_pipeline = make_pipeline(
             "lights (headlight stencil)",
-            wgpu::StencilState {
-                front: mask_face,
-                back: mask_face,
-                read_mask: 0xff,
-                write_mask: 0x00,
-            },
+            "fs_main",
+            headlight_stencil.clone(),
+            std::slice::from_ref(&color_target),
+        );
+        let ssr_targets = [color_target, gbuf_mask_target];
+        let ssr_pipeline = make_pipeline(
+            "lights (ssr)",
+            "fs_main_ssr",
+            wgpu::StencilState::default(),
+            &ssr_targets,
+        );
+        let ssr_headlight_pipeline = make_pipeline(
+            "lights (ssr headlight stencil)",
+            "fs_main_ssr",
+            headlight_stencil,
+            &ssr_targets,
         );
         let capacity = 512;
         Self {
             pipeline,
             headlight_pipeline,
+            ssr_pipeline,
+            ssr_headlight_pipeline,
             bind_group,
             globals,
             heightmap,
@@ -482,17 +513,30 @@ impl LightRenderer {
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+        self.draw_with_pipelines(pass, &self.pipeline, &self.headlight_pipeline);
+    }
+
+    pub fn draw_ssr(&self, pass: &mut wgpu::RenderPass<'_>) {
+        self.draw_with_pipelines(pass, &self.ssr_pipeline, &self.ssr_headlight_pipeline);
+    }
+
+    fn draw_with_pipelines(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        pipeline: &wgpu::RenderPipeline,
+        headlight_pipeline: &wgpu::RenderPipeline,
+    ) {
         if self.point_count == 0 && self.cone_count == 0 {
             return;
         }
         pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
         if self.point_count > 0 {
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(pipeline);
             pass.draw(0..6, 0..self.point_count);
         }
         if self.cone_count > 0 {
-            pass.set_pipeline(&self.headlight_pipeline);
+            pass.set_pipeline(headlight_pipeline);
             pass.set_stencil_reference(0);
             pass.draw(0..6, self.point_count..(self.point_count + self.cone_count));
         }

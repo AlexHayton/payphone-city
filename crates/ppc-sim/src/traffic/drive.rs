@@ -207,7 +207,7 @@ impl Traffic {
     }
 
     /// Point car `idx`'s lane line along block `(bx, by)` heading `dir`.
-    fn line_from_block(&mut self, map: &SimMap, idx: usize, bx: i32, by: i32, dir: i32) {
+    pub(super) fn line_from_block(&mut self, map: &SimMap, idx: usize, bx: i32, by: i32, dir: i32) {
         let layer = self.cars[idx].layer;
         let tgt = roads::lane_target(map, &self.boxes, bx, by, layer, dir);
         let c = &mut self.cars[idx];
@@ -1215,12 +1215,24 @@ impl Traffic {
             c.y = i64::from(ny * 32 + LANE_TARGET) << FP;
             c.angle = ang;
             c.face = ang;
+            c.face16 = i64::from(ang) << FP;
             c.turn = 0;
+            c.turn_accum = 0;
             c.turn_lock = 0;
+            c.arc_s = 0;
+            c.arc_len = 0;
+            c.crossing = false;
+            c.swap = 0;
+            c.swap_wait = 0;
+            c.swap_ticks = 0;
+            c.reverse = 0;
+            c.cruise = 0;
+            c.pull = 0;
             c.path_i = jump;
             c.wait = 0;
             c.last_bx = nx;
             c.last_by = ny;
+            self.line_from_block(map, idx, nx, ny, ang);
             return;
         } else if wait > ESCAPE
             && cop != 2

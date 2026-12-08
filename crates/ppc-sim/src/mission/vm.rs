@@ -504,6 +504,14 @@ pub struct Vm {
     /// GET_DRIVER_INFO aliases an occupied vehicle without spawning a pedestrian.
     #[serde(skip)]
     pub(crate) seated_drivers: BTreeMap<i32, u64>,
+    /// Cars whose seated driver has been dressed via `PED_POLICE` before
+    /// `PED_OUT_OF_CAR` spawns his on-foot pedestrian.
+    #[serde(skip)]
+    pub(crate) seated_police: BTreeSet<u64>,
+    /// Cars whose occupants were targeted by EXPL_PED. The original's
+    /// car death checks succeed while the vehicle and driver remain active.
+    #[serde(skip)]
+    pub(crate) expl_ped_cars: BTreeSet<u64>,
     /// Cars whose driver boarded under a type-2 order. CAR_ON drivers do
     /// not satisfy DUMMY_DRIVE_ON, even when named by GET_DRIVER_INFO.
     #[serde(skip)]
@@ -589,6 +597,8 @@ impl Vm {
             temporary_peds: Vec::new(),
             ped_serials: BTreeMap::new(),
             seated_drivers: BTreeMap::new(),
+            seated_police: BTreeSet::new(),
+            expl_ped_cars: BTreeSet::new(),
             boarded_cars: BTreeSet::new(),
             boarding: BTreeMap::new(),
             passengers: BTreeMap::new(),
@@ -1081,6 +1091,14 @@ impl Vm {
             .copied()
     }
 
+    /// A seated pedestrian's vehicle, while a named driver is still at the wheel.
+    fn occupied_seat(&self, label: i32, w: &dyn ScriptWorld) -> Option<u64> {
+        self.passengers.get(&label).copied().or_else(|| {
+            let car = *self.seated_drivers.get(&label)?;
+            w.driver_model(car).map(|_| car)
+        })
+    }
+
     /// Once a game frame before the script: each running door
     /// animation counts its frame; every [`DOOR_FRAME_DELAY`] it steps, and
     /// on its last frame the door is open or shut, with
@@ -1241,13 +1259,9 @@ impl Vm {
         let [x, y, z] = original_pixels(d);
         let live = match d.kind {
             Some(DeclKind::Player) => Some(w.player_view().at),
-            Some(DeclKind::Ped) => match self.passengers.get(&d.label) {
-                Some(&car) => w.car_pos(car),
-                None => self.seated_drivers.get(&d.label).and_then(|&car| {
-                    w.driver_model(car)?;
-                    w.car_pos(car)
-                }),
-            },
+            Some(DeclKind::Ped) => self
+                .occupied_seat(d.label, w)
+                .and_then(|car| w.car_pos(car)),
             Some(DeclKind::Car) => self.bound_car(index).and_then(|i| w.car_pos(self.cars[i])),
             _ => None,
         };
@@ -1386,6 +1400,7 @@ impl Vm {
         if let Some(car) = w.occupied_car() {
             self.last_player_car = Some(car);
         }
+        self.expl_ped_cars.retain(|&car| w.car_pos(car).is_some());
         self.run_events(w);
         self.step_doors(w);
         self.step_boarding(w);
@@ -1827,6 +1842,29 @@ impl Vm {
         self.procs.get(slot)?.in_use.then_some(slot)
     }
 
+    /// SET_KILLTRIG copies a slot now, even if another process will occupy it
+    /// when the trigger fires. Reading the kick record leaves its entries intact.
+    fn kill_trigger_target(&self, launcher: i32, selector: i32) -> i32 {
+        if !(1..=SELECTABLE_CHILDREN as i32).contains(&selector) {
+            return -1;
+        }
+        let Some(cmd) = self.cmd_labels.get(&launcher).map(|&i| &self.cmds[i]) else {
+            return -1;
+        };
+        if cmd.op != Some(Op::Kickstart) {
+            return -1;
+        }
+        // A never-run KICKSTART with p4 = -1 selected the player's process
+        // in GTA8.EXE. An empty entry in an allocated record clears the link.
+        if cmd.p[3] == -1 {
+            return PLAYER_SLOT;
+        }
+        self.kicks
+            .get(cmd.p[3] as usize)
+            .and_then(|record| Self::recorded_slot(record[(selector - 1) as usize]))
+            .map_or(-1, |slot| slot as i32)
+    }
+
     /// End a process, re-arming its trigger.
     fn kill(&mut self, slot: usize) {
         let Some(p) = self.procs.get(slot).copied() else {
@@ -1883,6 +1921,7 @@ impl Vm {
                 if !self.car_aliases.remove(&index)
                     && let Some(&car) = self.cars.get(d.handle as usize)
                 {
+                    self.seated_police.remove(&car);
                     w.car_unmark(car);
                 }
                 d.handle = -1;
@@ -2073,9 +2112,9 @@ impl Vm {
                         .is_some_and(|&serial| w.ped_dead(serial))
                 }
             }
-            _ => self
-                .bound_car(index)
-                .is_some_and(|i| w.car_health(self.cars[i]) == 0),
+            _ => self.bound_car(index).is_some_and(|i| {
+                self.expl_ped_cars.contains(&self.cars[i]) || w.car_health(self.cars[i]) == 0
+            }),
         }
     }
 
@@ -2263,6 +2302,17 @@ impl Vm {
                 } else {
                     Step::Moved
                 }
+            }
+            Op::SetKilltrig => {
+                let target = self.kill_trigger_target(p4, p5);
+                if let Some(&d) = self.decl_labels.get(&p1)
+                    && let Ok(handle) = usize::try_from(self.decls[d].handle)
+                    && let Some(t) = self.triggers.get_mut(handle)
+                    && t.decl == d
+                {
+                    t.kill = target;
+                }
+                self.success(slot)
             }
             Op::KillSpecProc => {
                 // Selectors 1–4 pick one recorded child. NYC's selector
@@ -2701,6 +2751,30 @@ impl Vm {
                 self.log.push(format!("mission: car {p1} exploded"));
                 self.paid(slot, w)
             }
+            // EXPL_PED can target a body until its pool record is reclaimed.
+            Op::ExplPed => {
+                if let Some(&index) = self.decl_labels.get(&p1) {
+                    let d = &self.decls[index];
+                    match d.kind {
+                        Some(DeclKind::Player) => {
+                            if let Some(car) = w.occupied_car() {
+                                self.expl_ped_cars.insert(car);
+                            } else if w.player_on_foot() && w.player_health() > 0 {
+                                w.ped_explode(None);
+                            }
+                        }
+                        Some(DeclKind::Ped) => {
+                            if let Some(car) = self.occupied_seat(d.label, w) {
+                                self.expl_ped_cars.insert(car);
+                            } else if let Some(&serial) = self.ped_serials.get(&d.label) {
+                                w.ped_explode(Some(serial));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                self.paid(slot, w)
+            }
             // SETBOMB car _ _ kind: a bomb of kind p4 in p1's car, or none
             // for kind 0 (AmiGTA1's `script_setbomb`). The stock kinds: 1
             // armed by his fire ([102]'s `5581 SETBOMB 213 0 0 1`), 2 a
@@ -2898,6 +2972,9 @@ impl Vm {
                     DriverExit::NoDriver => self.failure(slot),
                     DriverExit::OnFoot { slot: ped, serial } => {
                         self.boarded_cars.remove(&car);
+                        if self.seated_police.remove(&car) {
+                            w.ped_police(serial);
+                        }
                         let mut permanent = false;
                         self.seated_drivers.retain(|label, vehicle| {
                             if *vehicle != car {
@@ -3246,6 +3323,25 @@ impl Vm {
                     w.ped_weapon(serial, p4);
                     self.log
                         .push(format!("mission: pedestrian {p1} carries weapon {p4}"));
+                }
+                self.paid(slot, w)
+            }
+            // PED_POLICE who: dress p1's made pedestrian in the police uniform
+            // without giving him the police brain (AmiGTA1's `ped_police`).
+            // Also handles seated drivers bound via GET_DRIVER_INFO (`[103]`
+            // 4840 & 5880) by applying the uniform when PED_OUT_OF_CAR exits
+            // him. Pays p5 and takes p2 (never p3).
+            Op::PedPolice => {
+                if let Some(serial) = self.ped_on_foot(p1, w) {
+                    w.ped_police(serial);
+                    self.log
+                        .push(format!("mission: pedestrian {p1} wears police uniform"));
+                } else if let Some(&car) = self.seated_drivers.get(&p1)
+                    && w.driver_model(car).is_some()
+                {
+                    self.seated_police.insert(car);
+                    self.log
+                        .push(format!("mission: driver {p1} wears police uniform"));
                 }
                 self.paid(slot, w)
             }
@@ -3602,6 +3698,7 @@ impl Vm {
                         self.log
                             .push(format!("mission: car {p1} is his: left alone"));
                     } else {
+                        self.seated_police.remove(&car);
                         w.car_remove(car);
                         self.log.push(format!("mission: car {p1} taken away"));
                     }
@@ -4342,6 +4439,18 @@ impl Vm {
                 h.bool(o.gone);
             }
         }
+        if !self.expl_ped_cars.is_empty() {
+            h.bytes(b"EXP1");
+            for car in &self.expl_ped_cars {
+                h.bytes(&car.to_le_bytes());
+            }
+        }
+        if !self.seated_police.is_empty() {
+            h.bytes(b"POL1");
+            for &car in &self.seated_police {
+                h.bytes(&car.to_le_bytes());
+            }
+        }
     }
 }
 
@@ -4537,6 +4646,7 @@ mod tests {
         /// What `ped_speed` was asked, in order.
         speeds: Vec<(u64, i32)>,
         weapons: Vec<(u64, i32)>,
+        police: Vec<u64>,
         robberies: usize,
         /// What `car_lock` was asked, in order.
         locks: Vec<(u64, bool)>,
@@ -4692,6 +4802,9 @@ mod tests {
         fn ped_weapon(&mut self, serial: u64, weapon: i32) {
             self.weapons.push((serial, weapon));
         }
+        fn ped_police(&mut self, serial: u64) {
+            self.police.push(serial);
+        }
         fn ped_speed(&mut self, serial: u64, speed: i32) {
             self.speeds.push((serial, speed));
         }
@@ -4711,11 +4824,23 @@ mod tests {
             });
             Some(handle)
         }
-        fn driver_out(&mut self, _: u64) -> DriverExit {
-            DriverExit::NoDriver
+        fn driver_out(&mut self, car: u64) -> DriverExit {
+            if let Some(pos) = self.drivers_in.iter().position(|&c| c == car) {
+                self.drivers_in.remove(pos);
+                self.peds_made += 1;
+                DriverExit::OnFoot {
+                    slot: 0,
+                    serial: 9000 + self.peds_made,
+                }
+            } else {
+                DriverExit::NoDriver
+            }
         }
-        fn driver_model(&self, _: u64) -> Option<u8> {
-            None
+        fn driver_model(&self, car: u64) -> Option<u8> {
+            self.drivers_in
+                .contains(&car)
+                .then(|| self.car_model(car))
+                .flatten()
         }
         fn car_model(&self, car: u64) -> Option<u8> {
             let c = self.made.iter().find(|c| c.handle == car)?;
@@ -4807,6 +4932,7 @@ mod tests {
         fn car_lock(&mut self, car: u64, locked: bool) {
             self.locks.push((car, locked));
         }
+        fn ped_explode(&mut self, _serial: Option<u64>) {}
         fn car_explode(&mut self, car: u64) {
             self.exploded.push(car);
         }
@@ -5120,6 +5246,89 @@ mod tests {
             frames(&mut v, &mut w, 30);
             assert_eq!(w.paid.iter().sum::<i32>(), 15 - (1 << (selector - 1)));
             assert_eq!(on(&v), (50, "DONOWT"));
+        }
+    }
+
+    #[test]
+    fn set_killtrig_replaces_the_link_and_only_the_selected_child_loses_its_payout() {
+        for (selector, expected) in [(1, 14), (2, 13), (3, 11), (4, 7), (5, 15)] {
+            let mut v = vm(&format!(
+                "20 (5,5,4) TRIGGER 300 0\n-1\n\
+                0 KICKSTART 100 0 0 -1 -1\n1 NEXT_KICK 110 0 0 0 0\n\
+                2 NEXT_KICK 120 0 0 0 0\n3 NEXT_KICK 130 0 0 0 0\n\
+                4 SET_KILLTRIG 20 0 0 0 1\n5 SET_KILLTRIG 20 7 0 0 {selector}\n\
+                6 ARROW_OFF 0 -1 0 0 500\n7 DONOWT 0 0 0 0 0\n\
+                100 SURVIVE 0 -1 0 20 1\n110 SURVIVE 0 -1 0 20 2\n\
+                120 SURVIVE 0 -1 0 20 4\n130 SURVIVE 0 -1 0 20 8\n\
+                300 DISABLE 20 -1 0 0 100\n-1\n"
+            ));
+            let mut w = Fake::default();
+            frames(&mut v, &mut w, 6);
+            assert_eq!(on(&v), (7, "DONOWT"));
+            assert_eq!(jobs(&v).len(), 4);
+            assert!(w.paid.is_empty());
+            w.block = Some((5, 5));
+            frames(&mut v, &mut w, 25);
+            assert_eq!(w.paid.iter().sum::<i32>(), 100 + expected);
+        }
+    }
+
+    #[test]
+    fn set_killtrig_keeps_the_slot_after_its_kick_entry_is_cleared_and_reused() {
+        let mut v = vm("20 (5,5,4) TRIGGER 300 0\n-1\n\
+            0 KICKSTART 100 0 0 -1 -1\n1 SET_KILLTRIG 20 0 0 0 1\n\
+            2 KILL_SPEC_PROC 0 0 0 1 0\n3 NEXT_KICK 200 0 0 0 0\n\
+            4 DONOWT 0 0 0 0 0\n100 DONOWT 0 0 0 0 0\n\
+            200 DONOWT 0 0 0 0 0\n300 DISABLE 20 -1 0 0 100\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 4);
+        assert_eq!(jobs(&v), [(4, 200, "DONOWT")]);
+        w.block = Some((5, 5));
+        frames(&mut v, &mut w, 1);
+        assert!(jobs(&v).is_empty());
+        assert_eq!(w.paid, [100]);
+    }
+
+    #[test]
+    fn set_killtrig_before_the_launcher_runs_selects_the_player_process() {
+        let mut v = vm("8 (40,40,4) TRIGGER 300 0\n20 (5,5,4) TRIGGER 300 0\n-1\n\
+            0 SET_KILLTRIG 20 0 0 10 1\n10 KICKSTART 100 0 0 -1 -1\n\
+            11 SURVIVE 0 -1 0 10 500\n100 SURVIVE 0 -1 0 10 1000\n\
+            300 DISABLE 20 -1 0 0 100\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        w.block = Some((5, 5));
+        frames(&mut v, &mut w, 15);
+        assert_eq!(w.paid, [100, 1000]);
+    }
+
+    #[test]
+    fn set_killtrig_on_a_damage_trigger_spares_the_child_only_for_alt_damage() {
+        for (kind, survives) in [("DAMAGE_TRIG", false), ("ALT_DAMAGE_TRIG", true)] {
+            let mut v = vm(&format!(
+                "160 (5,5,4) {kind} 300 1\n-1\n\
+                0 KICKSTART 100 0 0 -1 -1\n1 SET_KILLTRIG 160 0 0 0 1\n\
+                2 ENABLE 160 0 0 0 0\n3 DONOWT 0 0 0 0 0\n\
+                100 DONOWT 0 0 0 0 0\n300 DISABLE 160 -1 0 0 100\n-1\n"
+            ));
+            let mut w = Fake {
+                block: Some((5, 5)),
+                driving: Some(9),
+                made: vec![FakeCar {
+                    handle: 9,
+                    model: 47,
+                    block: [5, 5, 4],
+                    turn: 0,
+                    at: (5 << 22, 5 << 22),
+                    health: 100,
+                }],
+                ..Fake::default()
+            };
+            frames(&mut v, &mut w, 4);
+            w.made[0].health = 0;
+            frames(&mut v, &mut w, 1);
+            assert_eq!(w.paid, [100]);
+            assert_eq!(v.procs[4].in_use, survives);
         }
     }
 
@@ -8703,5 +8912,68 @@ mod tests {
             from: (0, 0),
         });
         assert_ne!(dropped, hash(&v));
+    }
+
+    #[test]
+    fn ped_police_dresses_made_ped_pays_p5_and_takes_p2_and_never_p3() {
+        let mut v = vm("158 (8224,9056,256) FUTUREPED 0 512\n\
+             85 (128,141,4) PLAYER 0 0\n\
+             159 (8224,9056,256) FUTUREPED 0 512\n-1\n\
+             0 PED_ON 158 0 0 33 0\n1 PED_POLICE 158 2 3 0 40\n\
+             2 PED_POLICE 159 4 5 0 10\n3 DONOWT 0 0 0 0 0\n\
+             4 PED_POLICE 85 6 7 0 5\n5 DONOWT 0 0 0 0 0\n\
+             6 PED_ON 159 0 0 0 0\n7 PED_POLICE 159 8 9 0 3\n\
+             8 DONOWT 0 0 0 0 0\n9 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            spawns_peds: true,
+            dead_peds: vec![9002],
+            ..Fake::default()
+        };
+        // PED_ON 158, then PED_POLICE 158 -> dresses 9001, pays 40, takes p2 (2).
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.police, vec![9001]);
+        assert_eq!(w.paid, vec![40]);
+        assert_eq!(on(&v), (2, "PED_POLICE"));
+        // Unspawned 159, PLAYER 85, and dead 159 (9002) -> no ped_police, pays p5, takes p2.
+        frames(&mut v, &mut w, 4);
+        assert_eq!(w.police, vec![9001]);
+        assert_eq!(w.paid, vec![40, 10, 5, 3]);
+        assert_eq!(on(&v), (8, "DONOWT"));
+    }
+
+    #[test]
+    fn ped_police_on_seated_driver_applies_when_driver_exits_and_reset_clears_it() {
+        // [103]'s 4810..4862 sequence: CAR_ON -> GET_DRIVER_INFO -> PED_POLICE -> PED_OUT_OF_CAR.
+        let mut v = vm(
+            "1272 (225,120,4) FUTURECAR 4 768\n1274 (0,0,0) DUMMY 0 0\n-1\n\
+             0 CAR_ON 1272 0 0 0 0\n1 GET_DRIVER_INFO 1272 0 1 1274 0\n\
+             2 PED_POLICE 1274 0 0 0 25\n3 PED_OUT_OF_CAR 1272 4 5 0 15\n\
+             4 DONOWT 0 0 0 0 0\n5 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 3);
+        assert!(w.police.is_empty());
+        assert_eq!(
+            v.seated_police.iter().copied().collect::<Vec<_>>(),
+            vec![7000]
+        );
+        assert_eq!(w.paid, vec![25]);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.police, vec![9001]);
+        assert!(v.seated_police.is_empty());
+        assert_eq!(w.paid, vec![25, 15]);
+        assert_eq!(on(&v), (4, "DONOWT"));
+
+        // RESET clears pending seated_police for temporary cars.
+        let mut v = vm(
+            "1272 (225,120,4) FUTURECAR 4 768\n1274 (0,0,0) DUMMY 0 0\n-1\n\
+             0 CAR_ON 1272 0 0 0 0\n1 GET_DRIVER_INFO 1272 0 1 1274 0\n\
+             2 PED_POLICE 1274 0 0 0 0\n3 RESET 0 4 0 0 0\n4 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 3);
+        assert!(!v.seated_police.is_empty());
+        frames(&mut v, &mut w, 1);
+        assert!(v.seated_police.is_empty());
     }
 }

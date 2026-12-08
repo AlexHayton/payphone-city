@@ -9,11 +9,11 @@ use ppc_render::atmosphere::{
     ShaderLight,
 };
 use ppc_render::camera::Camera;
-use ppc_render::city::{CityRenderer, DepthTarget};
+use ppc_render::city::{CityRenderer, DebugView, DepthTarget};
 use ppc_render::city_mesh::{BLOCK_PX, CityMesh, DoorFace, TileBanks};
 use ppc_render::hud::{HUD_VIRTUAL_H, HudBatch, HudFilter, HudFonts, HudRenderer};
 use ppc_render::lights::{LightInstance, LightRenderer, build_heightmap};
-use ppc_render::post::{PostParams, PostProcessor};
+use ppc_render::post::{PostParams, PostProcessor, SsrParams};
 use ppc_render::sprites::{
     SpriteAtlas, SpriteBatch, SpriteInstance, SpriteRenderer, own_sprite, push_startup_objects,
     shadow_of, unlit,
@@ -1348,35 +1348,94 @@ impl Scene {
         } else {
             SKY
         };
-        let use_post = self.atmosphere.post_active();
-        if use_post {
+        let use_bloom = self.atmosphere.post_active();
+        let ssr_active = self.atmosphere.reflections_active()
+            && self.last_atmo.wetness > 0.14
+            && self.city.debug_view == DebugView::Normal;
+        if use_bloom || ssr_active {
             self.post.fit(&gpu.device, size);
         }
-        let scene_target = if use_post {
-            self.post.scene_view()
-        } else {
-            view
-        };
-        {
-            let mut pass = ppc_render::city::begin_scene(encoder, scene_target, &self.depth, clear);
-            pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
-            pass.set_scissor_rect(x, y, w, h);
-            self.city.draw(&mut pass);
-            self.sprites
-                .draw(&mut pass, self.city.atmosphere_bind_group());
-            self.lights.draw(&mut pass);
-            self.weather_fx.draw(&mut pass);
-        }
-        if use_post {
-            self.post.render(
+        if ssr_active {
+            {
+                let mut pass = ppc_render::city::begin_scene_ssr(
+                    encoder,
+                    self.post.scene_view(),
+                    self.post.gbuf_view(),
+                    &self.depth,
+                    clear,
+                );
+                pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+                pass.set_scissor_rect(x, y, w, h);
+                self.city.draw_ssr(&mut pass);
+                self.sprites
+                    .draw_ssr(&mut pass, self.city.atmosphere_bind_group());
+                self.lights.draw_ssr(&mut pass);
+            }
+            let ssr_target = if use_bloom {
+                self.post.ssr_view()
+            } else {
+                view
+            };
+            self.post.render_ssr(
                 &gpu.queue,
                 encoder,
-                view,
-                &self.last_atmo,
-                PostParams {
-                    bloom: self.atmosphere.bloom,
+                ssr_target,
+                SsrParams {
+                    camera,
+                    aspect,
+                    viewport: [x, y, w, h],
+                    atmo: &self.last_atmo,
+                    seconds,
                 },
             );
+            {
+                let mut pass =
+                    ppc_render::city::begin_weather_pass(encoder, ssr_target, &self.depth);
+                pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+                pass.set_scissor_rect(x, y, w, h);
+                self.weather_fx.draw(&mut pass);
+            }
+            if use_bloom {
+                self.post.render(
+                    &gpu.queue,
+                    encoder,
+                    view,
+                    &self.last_atmo,
+                    PostParams {
+                        bloom: self.atmosphere.bloom,
+                        ssr_source: true,
+                    },
+                );
+            }
+        } else {
+            let scene_target = if use_bloom {
+                self.post.scene_view()
+            } else {
+                view
+            };
+            {
+                let mut pass =
+                    ppc_render::city::begin_scene(encoder, scene_target, &self.depth, clear);
+                pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+                pass.set_scissor_rect(x, y, w, h);
+                self.city.draw(&mut pass);
+                self.sprites
+                    .draw(&mut pass, self.city.atmosphere_bind_group());
+                self.lights.draw(&mut pass);
+                self.weather_fx.draw(&mut pass);
+            }
+            if use_bloom {
+                self.post.render(
+                    &gpu.queue,
+                    encoder,
+                    view,
+                    &self.last_atmo,
+                    PostParams {
+                        bloom: self.atmosphere.bloom,
+                        ssr_source: false,
+                    },
+                );
+            }
         }
     }
 

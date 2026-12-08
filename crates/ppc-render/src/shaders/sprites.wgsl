@@ -40,6 +40,7 @@ const PALETTES_PER_ROW: u32 = 8u;
 const FLAG_SHADOW: u32 = 1u;
 const FLAG_UNLIT: u32 = 2u;
 const FLAG_CAR: u32 = 4u;
+const SSR_MAX_DEPTH: f32 = 6144.0;
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
@@ -56,6 +57,8 @@ struct VsOut {
     @location(6) @interpolate(flat) rot_sc: vec2<f32>,
     // World xy centre of this sprite instance (for self-headlight exclusion).
     @location(7) @interpolate(flat) sprite_center: vec2<f32>,
+    // Virtual 3D height depth for reflecting flat sprites in adjacent puddles.
+    @location(8) ssr_depth: f32,
 };
 
 @vertex
@@ -90,6 +93,11 @@ fn vs_main(
     out.local_uv = (c - vec2<f32>(0.5)) * 2.0;
     out.rot_sc = vec2<f32>(s, k);
     out.sprite_center = pos.xy;
+    let is_car_v = (palette_flags.y & FLAG_CAR) != 0u;
+    let is_unlit_v = (palette_flags.y & FLAG_UNLIT) != 0u;
+    let virt_h = select(select(14.0, 24.0, is_unlit_v), 22.0, is_car_v);
+    let virt_world = base_world + vec3<f32>(0.0, 0.0, virt_h);
+    out.ssr_depth = max((g.view_proj * vec4<f32>(virt_world, 1.0)).w, 4.0);
     return out;
 }
 
@@ -301,8 +309,14 @@ fn apply_atmosphere(srgb: vec3<f32>, in: VsOut, t: vec2<u32>) -> vec3<f32> {
     return pow(mapped, vec3<f32>(1.0 / 2.2));
 }
 
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+fn encode_depth16(linear_depth: f32) -> vec2<f32> {
+    let q = round(clamp(linear_depth / SSR_MAX_DEPTH, 0.0, 1.0) * 65535.0);
+    let hi = floor(q / 256.0);
+    let lo = q - hi * 256.0;
+    return vec2<f32>(hi / 255.0, lo / 255.0);
+}
+
+fn shade_sprite(in: VsOut) -> vec4<f32> {
     let max_t = vec2<f32>(in.rect.zw) - vec2<f32>(1.0);
     let t = vec2<u32>(clamp(in.uv, vec2<f32>(0.0), max_t));
     let index = textureLoad(atlas, vec2<i32>(in.rect.xy + t), 0).r;
@@ -324,4 +338,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         rgb = apply_atmosphere(rgb, in, t);
     }
     return vec4<f32>(rgb, 1.0);
+}
+
+struct FsSsrOut {
+    @location(0) color: vec4<f32>,
+    @location(1) gbuf: vec4<f32>,
+};
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    return shade_sprite(in);
+}
+
+@fragment
+fn fs_main_ssr(in: VsOut) -> FsSsrOut {
+    var out: FsSsrOut;
+    out.color = shade_sprite(in);
+    out.gbuf = vec4<f32>(encode_depth16(in.ssr_depth), 0.0, 1.0);
+    return out;
 }

@@ -92,11 +92,12 @@ jumps (for example `[1] 779 WAIT_FOR_PED … 780`).
   `ARROWCAR`, `ARROWPED`, `STEAL`, `IS_PED_IN_CAR`, `CHECK_CAR`,
   `IS_GOAL_DEAD`, `DESTROY`, `PARK`, `FREEZE_TIMED`, `INC_HEADS`.
 - **Does not pay:** `MOBILE_BRIEF`, `BRIEF`, `STARTUP`, `KICKSTART`, `NEXT_KICK`,
-  `POWERUP_ON`, `PED_ON`, `ANSWER`, `LOCATE`. In the brief commands, `p5` is the text
+  `SET_KILLTRIG`, `POWERUP_ON`, `PED_ON`, `ANSWER`, `LOCATE`. In the brief commands, `p5` is the text
   key.
 - **From AmiGTA1:** `CANCEL_BRIEFING`, `DUMMYON`, `SETBOMB`, `ARMEDMESS`,
-  `DISARMMESS`, `FREEZE_ENTER`, `UNFREEZE_ENTER` and `IS_PED_STUNNED` pay; `P_BRIEF`, `P_BRIEF_TIMED`,
-  `MESSAGE_BRIEF` and `IS_PED_ARRESTED` do not.
+  `DISARMMESS`, `FREEZE_ENTER`, `UNFREEZE_ENTER`, `IS_PED_STUNNED` and
+  `PED_POLICE` pay; `P_BRIEF`, `P_BRIEF_TIMED`, `MESSAGE_BRIEF` and
+  `IS_PED_ARRESTED` do not.
 
 AmiGTA1 pays on 17 named commands only. GTA's scripts carry a non-zero `p5` on
 `SURVIVE` 94 times and on `DISABLE` 27 times, so the difference affects real
@@ -284,6 +285,21 @@ missions.
   `p4 = -1`) the original exited before the final observation; the VM logs
   and waits. In Mandarin Mayhem, eight calls serve the four restaurant
   collections and one cancels the first-death checks on No Chin's gang.
+- **`SET_KILLTRIG`** copies the process slot selected by `p5` from the
+  `KICKSTART` at `p4` into the trigger at `p1`, replacing its previous
+  link. It follows `p2` without pay. Selectors 1–4 address the same
+  entries as `KILL_SPEC_PROC`. An empty entry or selector 5 clears the
+  link. Reading the entry leaves it available for later process commands.
+  - In GTA8.EXE under DOSBox-X, setting the link after launch suppressed
+    the selected child's delayed payout. Clearing the kick entry and
+    starting another process in the same slot suppressed the replacement's
+    payout too. Re-arming and firing the trigger a second time ended the
+    next occupant of that slot. Selecting 5 restored the control score.
+  - Setting the link *before* a launcher with input `p4 = -1` had run
+    produced a different result. For each selector 1–4 the child later
+    paid 1,000 and the player process lost its delayed 50,000. Selector 5
+    preserved both payouts. The VM models this as slot 0 for a never-run
+    launcher.
 - **`KILL_SPEC_PROC`** selects a child from the `KICKSTART` at `p1`. Selector
   1 targets its direct child. Selectors 2–4 address additional entries, which
   a plain `KICKSTART` leaves empty. All 36 NYC calls use selector 0.
@@ -413,6 +429,24 @@ missions.
     car the player drives. The command still pays and takes `p2`.
     `DUMMYON` drops a destination. `CAR_ON` and `PARKED_ON` cars are sent
     alike.
+- **`EXPL_PED`** targets the pedestrian named by `p1`, pays `p5` and
+  follows `p2`. Section [102] uses it on the player (label 85) and on
+  a mission pedestrian (3810).
+  - On foot, the explosion occurs at the pedestrian's current position
+    and layer. In a DOSBox-X run with two adjacent civilians, the blast
+    killed both. Their deaths earned 900 points at ×1, and
+    `IS_GOAL_DEAD` identified the player as the killer of each. A second
+    `EXPL_PED` on a body still in the pool killed a newly spawned bystander.
+  - In the Bulldog from the `explode_car` probe overlay, both a player
+    at the wheel and an NPC bound by `GET_DRIVER_INFO` stayed seated.
+    After `EXPL_PED` on either driver, `IS_GOAL_DEAD` and `DESTROY`
+    succeeded on the car. The Bulldog remained visibly intact and
+    `GET_DRIVER_INFO` still found a driver. In the NPC run,
+    `IS_GOAL_DEAD` on the pedestrian remained false. A control replacing
+    `EXPL_PED` with `ARROW_OFF` kept the same vehicle alive in both checks.
+    Targeting a passenger who boarded with `PED_BACK` also made the car
+    satisfy `IS_GOAL_DEAD` while the player remained at the wheel. The VM
+    stores this result by vehicle serial across checkpoints.
 - **`EXPLODE_CAR`** blows up the car `p1` names, then pays `p5` and takes
   `p2`. Every stock use names a `FUTURECAR`, nearly always one the player
   has stolen: [2]'s bomb cars (`2948 EXPLODE_CAR 265`), [102]'s row of
@@ -886,6 +920,26 @@ missions.
     measured).
   - ppc-sim: `Op::PedWeapon`, `ScriptWorld::ped_weapon`,
     `weapons::ped_gun`.
+- **`PED_POLICE`** dresses the made pedestrian `p1` names in the police
+  uniform (`uniform = true`, `remap = 0`, using the police sprite set) without
+  giving him the police brain (`cop = false`, so he does not arrest and killing
+  him increments no cop-kill heat or stats), then pays `p5` and takes `p2`
+  (AmiGTA1's; it never takes `p3`).
+  - **Low-speed car collisions (`ped.txt`):** unlike ordinary pedestrians who
+    slide over or are shoved aside below `RUN_OVER_SPEED`, a `PED_POLICE` ped is
+    squashed by any moving car (`speed != 0`), while a stationary car still
+    leaves him unharmed.
+  - **Seated drivers:** 17 of the 19 stock uses dress a `FUTUREPED` just
+    spawned by `PED_ON` (in `[102]` `1187–1190`, overriding `PED_ON`'s remap
+    `33`; in `[103]` `20510–20710`, after `PED_WEAPON 2`). The remaining 2 uses
+    in `[103]` (`4840`, `5880`) name a `DUMMY` bound to a seated driver via
+    `GET_DRIVER_INFO` before `PED_OUT_OF_CAR` runs on the car; the VM records
+    the car in `seated_police` (saved in checkpoints under `POL1`) and applies
+    `ped_police` when the driver steps out.
+  - **Stock uses (19):** `[102]` (6: `1004`, `1005`, `1189`, `1190`, `5053`,
+    `5054`), `[103]` (10: `4840`, `5880`, `20010–20710`), and `[202]` (3:
+    `3314`, `3384`, `3454`).
+  - ppc-sim: `Op::PedPolice`, `ScriptWorld::ped_police`, `Peds::set_uniform`.
 - **`KILL_PED`** takes the made pedestrian `p1` names out of the world, then
   pays `p5` and takes `p2` (AmiGTA1's `KILL_PED`, which calls
   `take_mission`). He leaves no body, and nobody is paid or wanted for him.

@@ -110,6 +110,10 @@ them.
 - **Commands it carries out:**
   - flow and processes: `DONOWT`, `SURVIVE`, `STARTUP`, `KICKSTART`, `NEXT_KICK`,
     `KEEP_THIS_PROC`, `KILL_PROCESS`, `KILL_SIDE_PROC`, `KILL_SPEC_PROC`;
+  - `SET_KILLTRIG` links a trigger to one recorded child process slot.
+    The trigger ends that slot's occupant when it fires, except for
+    `ALT_DAMAGE_TRIG`. Twelve of the fourteen stock calls target
+    `CARDESTROY_TRIG`, whose firing condition is still unimplemented.
   - triggers and counters: `ENABLE`, `DISABLE`, `COMPARE`, `INCCOUNT`, `DECCOUNT`;
   - player score and pursuit: `SCORE_CHECK` tests the current score against
     p1. As in AmiGTA1, the separate flag for having passed the threshold
@@ -165,6 +169,10 @@ them.
     `REMAP_PED` applies p4 as that pedestrian’s palette and takes paid success
     even if the pedestrian is gone or p4 is negative. Of its 24 uses, 19 name
     a `DUMMY` declaration.
+    `PED_POLICE` dresses the made pedestrian p1 (or a seated driver bound by
+    `GET_DRIVER_INFO`, applied on `PED_OUT_OF_CAR`) in the police uniform
+    without the police brain or cop-kill stats, and leaves him unable to slide
+    over moving cars (`ped.txt`), paying p5 and taking p2.
     `CHANGE_PED_TYPE` gives the made pedestrian p1 the script's type p4,
     after the goal p5 (the player, a made pedestrian, or a place), and takes
     p2 without pay. The original's renumbering into its AI types, the mode
@@ -347,7 +355,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 120 of them, 19649 of the 20130 lines (97.6%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 123 of them, 19694 of the 20130 lines (97.8%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -435,18 +443,18 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  43 | `KILL_OBJ`                 |    21 |   1 |   4 |    10 |     2 |     4 |     0 | yes     |
 |  73 | `OPEN_DOOR`                |    21 |   0 |   6 |     8 |     7 |     0 |     0 | yes     |
 | 124 | `SET_PED_SPEED`            |    20 |   2 |   2 |     5 |     1 |     2 |     8 | yes     |
-| 118 | `PED_POLICE`               |    19 |   0 |   0 |     6 |    10 |     3 |     0 |         |
+| 118 | `PED_POLICE`               |    19 |   0 |   0 |     6 |    10 |     3 |     0 | yes     |
 |  40 | `PED_BACK`                 |    18 |   4 |   4 |     2 |     0 |     4 |     4 | yes     |
 |  81 | `BANK_ALARM_OFF`           |    16 |   9 |   1 |     1 |     0 |     5 |     0 | yes     |
 |  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 |         |
 | 113 | `SET_NO_COLLIDE`           |    15 |   0 |   0 |     0 |     5 |     5 |     5 |         |
 |  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 | yes     |
 | 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 | yes     |
-|  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 |         |
+|  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 | yes     |
 |  94 | `UNFREEZE_ENTER`           |    14 |   5 |   4 |     0 |     5 |     0 |     0 | yes     |
 |  76 | `BANK_ROBBERY`             |    13 |   3 |   3 |     1 |     5 |     1 |     0 | yes     |
 |  48 | `DO_MODEL`                 |    12 |   0 |   1 |     2 |     3 |     3 |     3 | yes     |
-|  87 | `EXPL_PED`                 |    12 |   0 |   0 |     6 |     3 |     1 |     2 |         |
+|  87 | `EXPL_PED`                 |    12 |   0 |   0 |     6 |     3 |     1 |     2 | yes     |
 |  16 | `MPHONE`                   |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
 |  47 | `START_MODEL`              |    12 |   0 |   1 |     2 |     3 |     3 |     3 | yes     |
 | 107 | `GET_CAR_INFO`             |     9 |   0 |   0 |     3 |     4 |     1 |     1 | yes     |

@@ -197,6 +197,8 @@ pub trait ScriptWorld {
     /// The slot is the script handle. The serial identifies this spawn during cleanup.
     fn ped_on(&mut self, pos: [i32; 3], turn: i32, remap: i32) -> Option<(usize, u64)>;
     fn ped_remove(&mut self, serial: u64);
+    /// EXPL_PED at the live position of a pedestrian, or the player on foot.
+    fn ped_explode(&mut self, serial: Option<u64>);
     fn ped_remap(&mut self, serial: u64, remap: i32);
     /// `CHANGE_PED_TYPE`, and a `PED` declaration's type: the mission
     /// pedestrian with this serial takes the script's type `ty`, after
@@ -223,6 +225,9 @@ pub trait ScriptWorld {
     /// 4 flamethrower; 0 the gunmen's pistol), held to 0..=4 as AmiGTA1
     /// holds it.
     fn ped_weapon(&mut self, serial: u64, weapon: i32);
+    /// `PED_POLICE`: dress the mission pedestrian with this serial in the
+    /// police uniform without the police brain ([`crate::peds::Peds::set_uniform`]).
+    fn ped_police(&mut self, serial: u64);
     /// Current position of a pedestrian slot in original 16.16 pixels.
     fn ped_pos(&self, slot: usize) -> Option<[i32; 3]>;
     /// `DESTROY`'s test: is the mission pedestrian with this serial dead
@@ -694,12 +699,33 @@ impl ScriptWorld for World {
             .at(serial, i64::from(x) << 15, i64::from(y) << 15, 16)
     }
 
+    fn ped_explode(&mut self, serial: Option<u64>) {
+        let (x, y, layer) = match serial {
+            Some(serial) => {
+                let Some((x, y, layer, _)) = self.peds.find(serial) else {
+                    return;
+                };
+                (x, y, layer)
+            }
+            None => (
+                i64::from(self.player.x),
+                i64::from(self.player.y),
+                self.player.layer,
+            ),
+        };
+        self.script_ped_blast(x, y, layer);
+    }
+
     fn ped_speed(&mut self, serial: u64, speed: i32) {
         self.peds.set_speed(serial, speed);
     }
 
     fn ped_weapon(&mut self, serial: u64, weapon: i32) {
         self.peds.set_weapon(serial, weapon.clamp(0, 4) as u8);
+    }
+
+    fn ped_police(&mut self, serial: u64) {
+        self.peds.set_uniform(serial);
     }
 
     fn ped_pos(&self, slot: usize) -> Option<[i32; 3]> {

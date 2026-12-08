@@ -39,6 +39,7 @@ pub struct Menu {
     pub options_done: bool,
     draft_filter: ppc_render::hud::HudFilter,
     draft_classic_controls: bool,
+    draft_water_reflections: bool,
     pub save: CareerSave,
     city_names: [String; 3],
     chapters: Vec<(u32, String)>,
@@ -146,6 +147,7 @@ impl Menu {
             options_done: false,
             draft_filter: o.hud_filter,
             draft_classic_controls: o.classic_controls,
+            draft_water_reflections: o.water_reflections,
             edit_name: String::new(),
             reset_row: 0,
             sounds: Vec::new(),
@@ -182,6 +184,7 @@ impl Menu {
         self.bindings = self.save.career.options.keybindings.clone();
         self.draft_filter = self.save.career.options.hud_filter;
         self.draft_classic_controls = self.save.career.options.classic_controls;
+        self.draft_water_reflections = self.save.career.options.water_reflections;
     }
     pub fn name(&self) -> String {
         let name = &self.save.career.players[self.player].name;
@@ -299,6 +302,7 @@ impl Menu {
                     self.bindings = self.save.career.options.keybindings.clone();
                     self.draft_filter = self.save.career.options.hud_filter;
                     self.draft_classic_controls = self.save.career.options.classic_controls;
+                    self.draft_water_reflections = self.save.career.options.water_reflections;
                 } else if choose && !self.chapters.is_empty() {
                     self.sounds.push(MenuSfx::Confirm);
                     self.page = Page::Player;
@@ -307,7 +311,7 @@ impl Menu {
             Page::Options => {
                 c.text("MHEAD", "Options", 320., 172., Center);
                 push_nav(&mut self.sounds, dy);
-                self.option_row = cycle(self.option_row, dy, 6);
+                self.option_row = cycle(self.option_row, dy, 7);
                 let labels = [
                     format!("Sound: {}", self.draft[0]),
                     format!("Music: {}", self.draft[1]),
@@ -328,10 +332,18 @@ impl Menu {
                             "Off"
                         }
                     ),
+                    format!(
+                        "Water Reflections: {}",
+                        if self.draft_water_reflections {
+                            "On"
+                        } else {
+                            "Off"
+                        }
+                    ),
                 ];
                 let mut adjust = dx;
                 for (row, label) in labels.iter().enumerate() {
-                    let r = c.action("MTEXT", label, 196., 214. + row as f32 * 26., Min);
+                    let r = c.action("MTEXT", label, 196., 210. + row as f32 * 24., Min);
                     if r.hovered() && pointer_moved {
                         self.option_row = row;
                     }
@@ -340,9 +352,14 @@ impl Menu {
                         adjust = 1;
                     }
                 }
-                c.icon("KEY", frame, 114., 188. + self.option_row as f32 * 26.);
+                c.icon("KEY", frame, 114., 184. + self.option_row as f32 * 24.);
                 let row = self.option_row;
-                if row == 5 {
+                if row == 6 {
+                    if adjust != 0 {
+                        self.draft_water_reflections = !self.draft_water_reflections;
+                        self.sounds.push(MenuSfx::Confirm);
+                    }
+                } else if row == 5 {
                     if adjust != 0 {
                         self.draft_classic_controls = !self.draft_classic_controls;
                         self.sounds.push(MenuSfx::Confirm);
@@ -371,7 +388,7 @@ impl Menu {
                         }
                     }
                 }
-                if c.action("MTEXT", "K: Key bindings", 196., 386., Min)
+                if c.action("MTEXT", "K: Key bindings", 196., 388., Min)
                     .clicked()
                     || ui.input(|i| i.key_pressed(Key::K))
                 {
@@ -390,6 +407,7 @@ impl Menu {
                     ] = self.settings;
                     options.hud_filter = self.draft_filter;
                     options.classic_controls = self.draft_classic_controls;
+                    options.water_reflections = self.draft_water_reflections;
                     options.keybindings = self.bindings.clone();
                     self.save.commit();
                     self.options_done = self.in_game;
@@ -948,6 +966,44 @@ mod tests {
         assert_eq!(press(Key::Enter), None);
         assert_eq!(press(Key::ArrowDown), None);
         assert_eq!(press(Key::Enter), Some(3));
+    }
+
+    #[test]
+    fn options_menu_toggles_and_saves_water_reflections() {
+        let mut source = ppc_assets::MemSource::new();
+        source.insert(
+            "GTADATA/MISSION.INI",
+            b"[1]\nFirst,1,NYC.CMP\n0\n-1\n-1\n".to_vec(),
+        );
+        let mut menu = Menu::with_store(Box::new(source), SaveStore::memory());
+        assert!(menu.save.career.options.water_reflections);
+        menu.open_options();
+
+        let ctx = egui::Context::default();
+        let press = |menu: &mut Menu, key| {
+            for pressed in [true, false] {
+                let mut input = egui::RawInput::default();
+                input.events.push(egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                let mut output = ctx.run_ui(input, |ui| {
+                    let _ = menu.draw(ui, "");
+                });
+                output.textures_delta.clear();
+            }
+        };
+
+        // Row 0 -> Row 6 (Water Reflections) via ArrowUp wrap, toggle with ArrowRight, save with Enter.
+        press(&mut menu, Key::ArrowUp);
+        assert_eq!(menu.option_row, 6);
+        press(&mut menu, Key::ArrowRight);
+        assert!(!menu.draft_water_reflections);
+        press(&mut menu, Key::Enter);
+        assert!(!menu.save.career.options.water_reflections);
     }
 }
 

@@ -1,0 +1,1 @@
+ALTER TABLE career ADD COLUMN water_reflections INTEGER NOT NULL DEFAULT 1;
