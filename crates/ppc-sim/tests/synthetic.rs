@@ -6922,3 +6922,62 @@ fn ped_police_on_seated_driver_survives_checkpoint_and_dresses_on_exit() {
     }
     assert_eq!(w.hash(), restored.hash());
 }
+
+#[test]
+fn object_declaration_survives_reset_and_checkpoint_and_honors_kill_obj() {
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        200 (4576,12448,256) OBJECT 47 0\n\
+        201 (4512,12448,256) OBJECT 47 256\n-1\n\
+        1 RESET 0 2 0 0 0\n\
+        2 SURVIVE 0 3 0 1 0\n\
+        3 KILL_OBJ 200 4 0 0 100\n\
+        4 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let b = CmpBuilder::new(1);
+    let fresh = || world(&b, south(12, 10));
+    let mut w = fresh();
+    w.load_section(section);
+    assert!(w.start_mission());
+    let mut vm = w.mission.take().unwrap();
+    assert_eq!(vm.objects.len(), 2);
+    assert_eq!(vm.objects[0].at, [4576, 12448, 256]);
+    assert_eq!(vm.objects[0].object, 47);
+    assert!(!vm.objects[0].gone);
+
+    // RESET keeps unflagged OBJECT declarations.
+    vm.run_frame(&mut w);
+    assert_eq!(vm.running()[0].1, 2);
+    assert_eq!(vm.objects.len(), 2);
+    assert!(!vm.objects[0].gone);
+    assert!(!vm.objects[1].gone);
+    w.mission = Some(vm);
+
+    let mut restored = fresh();
+    restored
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    assert_eq!(w.hash(), restored.hash());
+    assert_eq!(
+        restored.mission.as_ref().unwrap().objects,
+        w.mission.as_ref().unwrap().objects
+    );
+
+    // KILL_OBJ marks the object gone and survives checkpointing.
+    let mut vm = w.mission.take().unwrap();
+    for _ in 0..3 {
+        vm.run_frame(&mut w);
+    }
+    assert_eq!(vm.running()[0].1, 4);
+    assert!(vm.objects[0].gone);
+    assert!(!vm.objects[1].gone);
+    assert_eq!(w.score.score, 100);
+    w.mission = Some(vm);
+
+    let mut restored_after = fresh();
+    restored_after
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    assert_eq!(w.hash(), restored_after.hash());
+    assert!(restored_after.mission.as_ref().unwrap().objects[0].gone);
+    assert!(!restored_after.mission.as_ref().unwrap().objects[1].gone);
+}

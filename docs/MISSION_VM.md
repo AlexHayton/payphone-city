@@ -1565,6 +1565,27 @@ bag job at 4190):
 - `RESET` takes away the drop-offs of unflagged `FUTURE`s, as it releases
   their cars (not measured).
 
+## Mission `OBJECT` declarations
+
+Measured in DOSBox-X (NYC `[1]`'s `200 (4576,12448,256) OBJECT 47 0`, and
+overlay probes on `GTA8.EXE`):
+- An `OBJECT` declaration (`label [flag] (x,y,z) OBJECT kind turn`) places
+  style object `kind` immediately on section load at its exact original-pixel
+  `(x, y, z)` coordinates (no `+32` half-block shift, unlike `DROP_ON`),
+  rotated by `turn` (1024 steps per turn).
+- `z` counts down from the top of the 6-layer map in exact multiples of 64
+  (`256` stands at ground level `128.0`, `192` one block higher at `192.0`,
+  `128` at `256.0`, and `320` at `64.0`).
+- In NYC `[1]`, declaration `200` places briefcase object `47` (`0x2f`) at
+  `(4576, 12448, 256)` inside Diamond Wholesalers behind Pablo (`199`); no
+  script command references it.
+- Unflagged `OBJECT` declarations survive `RESET`. `KILL_OBJ` removes an
+  `OBJECT` (paying `p5` and taking `p2`), and `KILL_DROP` also removes an
+  `OBJECT` (unpaid, taking `p2`, even after `KILL_OBJ` already hid it).
+- `LOCATE` and `ARROW` read `OBJECT` coordinates directly as original pixels.
+  Street-prop physics (such as traffic knocking over a barricade `OBJECT 6`)
+  is unmodeled, as the sole stock `OBJECT` is immovable briefcase `47`.
+
 ## Kill frenzies
 
 A kill frenzy is a script process like any other, marked by its first
@@ -1646,6 +1667,8 @@ level's `POWERUP`s are cleared and the script's `POWERUP_ON`s spawn them
   - view rectangle and mission arrow (fixed point, car, and ped), and the
     red arrow;
   - drop-offs (`DROP_ON`, `GOTO_DROPOFF`), drawn as their objects;
+  - `OBJECT` declarations placed at section load at exact pixel coordinates
+    and inverted `z` (surviving `RESET`, removed by `KILL_OBJ` / `KILL_DROP`);
   - briefs (brief box, pager, and big card via AmiGTA1's layout);
   - `PARKED` and `PARKED_ON` cars (cleanup releases unflagged cars to traffic
     as in AmiGTA1; clearing the spawn spot is still pending);

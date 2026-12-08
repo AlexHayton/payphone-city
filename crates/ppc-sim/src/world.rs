@@ -455,6 +455,10 @@ macro_rules! checkpoint_fields {
                         bytes.extend_from_slice(b"POL1");
                         bincode::options().serialize_into(&mut bytes, &vm.seated_police)?;
                     }
+                    if !vm.objects.is_empty() {
+                        bytes.extend_from_slice(b"OBJ1");
+                        bincode::options().serialize_into(&mut bytes, &vm.objects)?;
+                    }
                 }
                 // Who killed the named dead, after the mission's tails.
                 if !self.peds.killers.is_empty() {
@@ -502,6 +506,7 @@ macro_rules! checkpoint_fields {
                 if let Some(vm) = &mut self.mission {
                     vm.restore_cranes();
                     let legacy_alarms = !input.starts_with(b"PED2");
+                    let mut has_objects = false;
                     if let Some(mut tail) = input.strip_prefix(b"PED2").or_else(|| input.strip_prefix(b"PED1")) {
                         vm.temporary_peds = codec.deserialize_from(&mut tail)?;
                         input = tail;
@@ -573,6 +578,11 @@ macro_rules! checkpoint_fields {
                             vm.seated_police = codec.deserialize_from(&mut police)?;
                             input = police;
                         }
+                        if let Some(mut objects) = input.strip_prefix(b"OBJ1") {
+                            vm.objects = codec.deserialize_from(&mut objects)?;
+                            has_objects = true;
+                            input = objects;
+                        }
                     } else if input.is_empty() {
                         // Older VMs loaded FUTUREPED with an empty handle.
                         for d in &mut vm.decls {
@@ -584,6 +594,9 @@ macro_rules! checkpoint_fields {
                     }
                     if legacy_alarms {
                         vm.restore_legacy_alarm_slots();
+                    }
+                    if !has_objects {
+                        vm.restore_objects();
                     }
                 }
                 if let Some(mut killers) = input.strip_prefix(b"KIL1") {

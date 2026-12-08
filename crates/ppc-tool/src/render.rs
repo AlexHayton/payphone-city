@@ -375,6 +375,17 @@ impl Scene {
         )
     }
 
+    /// An `OBJECT` declaration placed when the section loaded: exact original
+    /// pixels `at` with inverted `z` and 1024-step `turn`.
+    pub fn mission_object_sprite(
+        &self,
+        object: i32,
+        at: [i32; 3],
+        turn: i32,
+    ) -> Option<SpriteInstance> {
+        ppc_render::sprites::mission_object_sprite(&self.style, &self.atlas, object, at, turn)
+    }
+
     /// A payphone the mission script made (object 0x28), in frame `frame`,
     /// on block `block` (x, y and the layer it stands on), turned `turn`
     /// as the app draws it.

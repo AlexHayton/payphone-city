@@ -362,6 +362,17 @@ impl Scene {
                     turn,
                 ));
             }
+            // The OBJECT declarations placed at section load, at exact
+            // original-pixel coordinates and inverted z.
+            for o in vm.objects.iter().filter(|o| !o.gone) {
+                out.extend(ppc_render::sprites::mission_object_sprite(
+                    style,
+                    &self.atlas,
+                    o.object,
+                    o.at,
+                    o.turn,
+                ));
+            }
         }
         // The mission arrow (GTA8.EXE's object at 0x3e7428, drawn over
         // everything by 0xf6cc0). It keeps the offset the simulation gave it

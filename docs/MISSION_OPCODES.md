@@ -329,7 +329,10 @@ them.
   - `TARGET_SCORE` (one per city) needs nothing: the original keeps its
     value, but nothing in a single-player game acts on it. A level ends by
     its script's own `SCORE_CHECK` (DOSBox-X; `MISSION_VM.md`, "The points
-    target"). `OBJECT` ([1]'s `200`, which no command names) is not read.
+    target"). `OBJECT` ([1]'s `200`, briefcase object 47 inside Diamond
+    Wholesalers) places its object at section load at its exact original
+    pixels and inverted `z` (surviving `RESET`; removed by `KILL_OBJ` or
+    `KILL_DROP`).
   - Each `PED` stands in the level from its start, as the original makes
     them when it loads, and takes its type as `CHANGE_PED_TYPE` gives one:
     a type 5 follows the pedestrian its fourth number names.
@@ -357,7 +360,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 123 of them, 19694 of the 20130 lines (97.8%), and 1 more in part (392 lines).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 38 of them, 4400 of the 4568 lines (96.3%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -544,7 +547,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  33 | `SPECIFIC_BARR`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
 |  71 | `ALT_DAMAGE_TRIG`        |     1 |   0 |   0 |     1 |     0 |     0 |     0 | yes     |
 |  38 | `BOMBSHOP_COST`          |     1 |   0 |   1 |     0 |     0 |     0 |     0 | yes     |
-|   2 | `OBJECT`                 |     1 |   1 |   0 |     0 |     0 |     0 |     0 |         |
+|   2 | `OBJECT`                 |     1 |   1 |   0 |     0 |     0 |     0 |     0 | yes     |
 
 In the original's table but used by none of these sections: `CAR`, `DRIVER`, `MODEL`, `CLOCK`, `ESCORT`, `CARBOMB`, `ESCORTED`, `STOPPED`, `INIT`, `FUTUREDROP`, `DRIVER_PARK`, `ONETRIGGER`, `MODEL_DOOR`, `MY_MODEL`, `CLOCK_START`, `CLOCK_STOP`, `MIDPOINT_MULTI`, `MID_MULTI_SETUP`, `FINAL_MULTI`, `SPECIFIC_DOOR_BOMB`, `SETUP_SPEED`, `CANNON_START`.
 <!-- END ppc-tool mission coverage --markdown -->
