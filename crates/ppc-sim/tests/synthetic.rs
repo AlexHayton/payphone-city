@@ -6739,3 +6739,79 @@ fn offscreen_corpses_are_recycled_by_ambient_spawner_when_pool_is_full() {
     );
     assert!(w.peds.stats.spawned > 0);
 }
+
+#[test]
+fn ped_police_dresses_ped_in_uniform_and_slow_car_squashes_him() {
+    use ppc_sim::peds::frame;
+
+    // [102] 1187..1190: PED_ON with remap 33 followed by PED_POLICE.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        158 (768,640,256) FUTUREPED 0 0\n-1\n\
+        1 PED_ON 158 0 0 33 0\n2 PED_POLICE 158 3 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(10, 10));
+    w.load_section(section);
+    assert!(w.start_mission());
+    let mut vm = w.mission.take().unwrap();
+    vm.run_frame(&mut w);
+    vm.run_frame(&mut w);
+    assert_eq!(vm.running()[0].1, 3);
+    let ped = w.peds.p.iter().position(|p| p.alive && p.mission).unwrap();
+    let p = &w.peds.p[ped];
+    assert!(p.uniform);
+    assert_eq!(p.remap, 0);
+    assert!(!p.cop);
+    assert!(p.sprite_frame() >= frame::COP_SET);
+
+    // Slow non-zero car speed (< RUN_OVER_SPEED) squashes a PED_POLICE ped
+    // without incrementing cop-kill stats.
+    let (px, py, layer) = (p.x, p.y, p.layer);
+    let hits = w.peds.ram(px, py, 0, 8, 5, layer, 1);
+    assert_eq!(hits.len(), 1);
+    assert!(w.peds.p[ped].corpse);
+    assert_eq!(w.peds.stats.cops_killed, 0);
+}
+
+#[test]
+fn ped_police_on_seated_driver_survives_checkpoint_and_dresses_on_exit() {
+    // [103] 4810..4862: CAR_ON -> GET_DRIVER_INFO -> PED_POLICE -> PED_OUT_OF_CAR.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+        1272 (12,10,4) FUTURECAR 0 0\n1274 (0,0,0) DUMMY 0 0\n-1\n\
+        1 CAR_ON 1272 0 0 0 0\n2 GET_DRIVER_INFO 1272 0 2 1274 0\n\
+        3 PED_POLICE 1274 0 0 0 0\n4 PED_OUT_OF_CAR 1272 5 6 0 0\n\
+        5 DONOWT 0 0 0 0 0\n6 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || world(&b, south(10, 10));
+    let mut w = fresh();
+    w.load_section(section);
+    assert!(w.start_mission());
+    let mut vm = w.mission.take().unwrap();
+    for _ in 0..3 {
+        vm.run_frame(&mut w);
+    }
+    assert_eq!(vm.running()[0].1, 4);
+    assert!(w.peds.p.iter().all(|p| !p.alive));
+    w.mission = Some(vm);
+
+    let mut restored = fresh();
+    restored
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    assert_eq!(w.hash(), restored.hash());
+
+    for w in [&mut w, &mut restored] {
+        let mut vm = w.mission.take().unwrap();
+        vm.run_frame(w);
+        assert_eq!(vm.running()[0].1, 5);
+        let p = w.peds.p.iter().find(|p| p.alive && p.mission).unwrap();
+        assert!(p.uniform);
+        assert_eq!(p.remap, 0);
+        assert!(!p.cop);
+        w.mission = Some(vm);
+    }
+    assert_eq!(w.hash(), restored.hash());
+}

@@ -1512,7 +1512,9 @@ impl Peds {
             if along > phl + 3 || side > phw + 3 {
                 continue;
             }
-            if fast {
+            // Cerbera's ped.txt: PED_POLICE peds cannot slide over cars, so any
+            // moving car squashes them instead of shoving them aside.
+            if fast || (p.uniform && speed != 0) {
                 p.corpse = true;
                 p.burn_owed = false;
                 if p.serial != 0 {
@@ -3669,5 +3671,31 @@ mod tests {
         p.down = 0;
         p.cop = true;
         assert_eq!(p.sprite_frame(), 98 + frame::COP_SET);
+    }
+
+    #[test]
+    fn slow_moving_car_squashes_uniform_ped_but_shoves_normal_ped() {
+        let mut peds = Peds::new(1, 8);
+        let cop_look = peds.spawn_mission(100 << 16, 100 << 16, 2, 0).unwrap();
+        assert!(peds.set_uniform(cop_look));
+        let ci = peds.by_serial(cop_look).unwrap();
+
+        // Stationary car does not kill a PED_POLICE ped.
+        let hits = peds.ram(100 << 16, 100 << 16, 0, 8, 5, 2, 0);
+        assert!(hits.is_empty());
+        assert!(!peds.p[ci].corpse);
+
+        // Moving slower than RUN_OVER_SPEED squashes the uniform ped without cop stats.
+        let hits = peds.ram(100 << 16, 100 << 16, 0, 8, 5, 2, 1);
+        assert_eq!(hits.len(), 1);
+        assert!(peds.p[ci].corpse);
+        assert_eq!(peds.stats.cops_killed, 0);
+
+        // Normal peds are still shoved aside below RUN_OVER_SPEED.
+        let civ = peds.spawn_mission(100 << 16, 100 << 16, 2, 0).unwrap();
+        let ni = peds.by_serial(civ).unwrap();
+        let hits = peds.ram(100 << 16, 100 << 16, 0, 8, 5, 2, 1);
+        assert!(hits.is_empty());
+        assert!(!peds.p[ni].corpse);
     }
 }

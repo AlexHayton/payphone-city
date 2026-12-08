@@ -95,8 +95,9 @@ jumps (for example `[1] 779 WAIT_FOR_PED … 780`).
   `POWERUP_ON`, `PED_ON`, `ANSWER`, `LOCATE`. In the brief commands, `p5` is the text
   key.
 - **From AmiGTA1:** `CANCEL_BRIEFING`, `DUMMYON`, `SETBOMB`, `ARMEDMESS`,
-  `DISARMMESS`, `FREEZE_ENTER`, `UNFREEZE_ENTER` and `IS_PED_STUNNED` pay; `P_BRIEF`, `P_BRIEF_TIMED`,
-  `MESSAGE_BRIEF` and `IS_PED_ARRESTED` do not.
+  `DISARMMESS`, `FREEZE_ENTER`, `UNFREEZE_ENTER`, `IS_PED_STUNNED` and
+  `PED_POLICE` pay; `P_BRIEF`, `P_BRIEF_TIMED`, `MESSAGE_BRIEF` and
+  `IS_PED_ARRESTED` do not.
 
 AmiGTA1 pays on 17 named commands only. GTA's scripts carry a non-zero `p5` on
 `SURVIVE` 94 times and on `DISABLE` 27 times, so the difference affects real
@@ -886,6 +887,26 @@ missions.
     measured).
   - ppc-sim: `Op::PedWeapon`, `ScriptWorld::ped_weapon`,
     `weapons::ped_gun`.
+- **`PED_POLICE`** dresses the made pedestrian `p1` names in the police
+  uniform (`uniform = true`, `remap = 0`, using the police sprite set) without
+  giving him the police brain (`cop = false`, so he does not arrest and killing
+  him increments no cop-kill heat or stats), then pays `p5` and takes `p2`
+  (AmiGTA1's; it never takes `p3`).
+  - **Low-speed car collisions (`ped.txt`):** unlike ordinary pedestrians who
+    slide over or are shoved aside below `RUN_OVER_SPEED`, a `PED_POLICE` ped is
+    squashed by any moving car (`speed != 0`), while a stationary car still
+    leaves him unharmed.
+  - **Seated drivers:** 17 of the 19 stock uses dress a `FUTUREPED` just
+    spawned by `PED_ON` (in `[102]` `1187–1190`, overriding `PED_ON`'s remap
+    `33`; in `[103]` `20510–20710`, after `PED_WEAPON 2`). The remaining 2 uses
+    in `[103]` (`4840`, `5880`) name a `DUMMY` bound to a seated driver via
+    `GET_DRIVER_INFO` before `PED_OUT_OF_CAR` runs on the car; the VM records
+    the car in `seated_police` (saved in checkpoints under `POL1`) and applies
+    `ped_police` when the driver steps out.
+  - **Stock uses (19):** `[102]` (6: `1004`, `1005`, `1189`, `1190`, `5053`,
+    `5054`), `[103]` (10: `4840`, `5880`, `20010–20710`), and `[202]` (3:
+    `3314`, `3384`, `3454`).
+  - ppc-sim: `Op::PedPolice`, `ScriptWorld::ped_police`, `Peds::set_uniform`.
 - **`KILL_PED`** takes the made pedestrian `p1` names out of the world, then
   pays `p5` and takes `p2` (AmiGTA1's `KILL_PED`, which calls
   `take_mission`). He leaves no body, and nobody is paid or wanted for him.

@@ -165,6 +165,10 @@ them.
     `REMAP_PED` applies p4 as that pedestrian’s palette and takes paid success
     even if the pedestrian is gone or p4 is negative. Of its 24 uses, 19 name
     a `DUMMY` declaration.
+    `PED_POLICE` dresses the made pedestrian p1 (or a seated driver bound by
+    `GET_DRIVER_INFO`, applied on `PED_OUT_OF_CAR`) in the police uniform
+    without the police brain or cop-kill stats, and leaves him unable to slide
+    over moving cars (`ped.txt`), paying p5 and taking p2.
     `CHANGE_PED_TYPE` gives the made pedestrian p1 the script's type p4,
     after the goal p5 (the player, a made pedestrian, or a place), and takes
     p2 without pay. The original's renumbering into its AI types, the mode
@@ -347,7 +351,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 120 of them, 19649 of the 20130 lines (97.6%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 121 of them, 19668 of the 20130 lines (97.7%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 37 of them, 4399 of the 4568 lines (96.3%).
 
@@ -435,7 +439,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  43 | `KILL_OBJ`                 |    21 |   1 |   4 |    10 |     2 |     4 |     0 | yes     |
 |  73 | `OPEN_DOOR`                |    21 |   0 |   6 |     8 |     7 |     0 |     0 | yes     |
 | 124 | `SET_PED_SPEED`            |    20 |   2 |   2 |     5 |     1 |     2 |     8 | yes     |
-| 118 | `PED_POLICE`               |    19 |   0 |   0 |     6 |    10 |     3 |     0 |         |
+| 118 | `PED_POLICE`               |    19 |   0 |   0 |     6 |    10 |     3 |     0 | yes     |
 |  40 | `PED_BACK`                 |    18 |   4 |   4 |     2 |     0 |     4 |     4 | yes     |
 |  81 | `BANK_ALARM_OFF`           |    16 |   9 |   1 |     1 |     0 |     5 |     0 | yes     |
 |  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 |         |

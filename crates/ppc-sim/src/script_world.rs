@@ -223,6 +223,9 @@ pub trait ScriptWorld {
     /// 4 flamethrower; 0 the gunmen's pistol), held to 0..=4 as AmiGTA1
     /// holds it.
     fn ped_weapon(&mut self, serial: u64, weapon: i32);
+    /// `PED_POLICE`: dress the mission pedestrian with this serial in the
+    /// police uniform without the police brain ([`crate::peds::Peds::set_uniform`]).
+    fn ped_police(&mut self, serial: u64);
     /// Current position of a pedestrian slot in original 16.16 pixels.
     fn ped_pos(&self, slot: usize) -> Option<[i32; 3]>;
     /// `DESTROY`'s test: is the mission pedestrian with this serial dead
@@ -700,6 +703,10 @@ impl ScriptWorld for World {
 
     fn ped_weapon(&mut self, serial: u64, weapon: i32) {
         self.peds.set_weapon(serial, weapon.clamp(0, 4) as u8);
+    }
+
+    fn ped_police(&mut self, serial: u64) {
+        self.peds.set_uniform(serial);
     }
 
     fn ped_pos(&self, slot: usize) -> Option<[i32; 3]> {
