@@ -58,6 +58,7 @@ def rasterise(zones: list[dict]) -> dict[tuple[int, int], dict]:
                         "kind": kind,
                         "plain": plain,
                         "plain_grass": plain_grass,
+                        "ground": z.get("ground"),
                     }
                 elif kind == "road":
                     # Roads merge with earlier roads; either way the cell is a road.
@@ -103,7 +104,7 @@ def decide(x: int, y: int, cell: dict, cells: dict) -> tuple[str, int] | None:
         if r < 280:
             return ("flowerbed", 0)
         return None
-    if not cell["plain"]:
+    if not cell["plain"] or cell.get("ground") == "field":
         return None
 
     def at(dx: int, dy: int) -> dict:
@@ -164,11 +165,11 @@ def main() -> int:
     zones = tomllib.loads(text)["zone"]
     cells = rasterise(zones)
 
-    picks: dict[tuple[int, int], tuple[str, int, str]] = {}
+    picks: dict[tuple[int, int], tuple[str, int, str, str | None]] = {}
     for (x, y), cell in cells.items():
         d = decide(x, y, cell, cells)
         if d:
-            picks[(x, y)] = (d[0], d[1], cell["kind"])
+            picks[(x, y)] = (d[0], d[1], cell["kind"], cell.get("ground"))
 
     # merge horizontal runs
     out: list[str] = [BEGIN, ""]
@@ -193,6 +194,8 @@ def main() -> int:
                 f"y1 = {y}",
                 f'lid = "{p[0]}"',
             ]
+            if p[3] is not None:
+                out.append(f'ground = "{p[3]}"')
             if p[1]:
                 out.append(f"lid_rotation = {p[1]}")
             out.append("")

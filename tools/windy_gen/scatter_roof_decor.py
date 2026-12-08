@@ -37,7 +37,40 @@ GENERIC_ROOFS = {
     "roof_watertank",
     "roof_slate",
 }
-EXCLUDED_SIDES = {"spray_shop", "bomb_shop"}
+EXCLUDED_SIDES = {
+    "spray_shop",
+    "bomb_shop",
+    "sears_black",
+    "sears_crown",
+    "hancock_xbrace",
+    "amoco_marble",
+    "wrigley_terracotta",
+    "wrigley_clock",
+    "tribune_gothic",
+    "water_tower",
+    "water_tower_base",
+    "theatre_marquee",
+    "theatre_sign",
+    "marina_corncob",
+    "colonnade_marble",
+    "beaux_arts",
+    "cbot_deco",
+    "carbide",
+    "mart_artdeco",
+    "thompson_glass",
+    "ballpark_concrete",
+    "ballpark_marquee",
+    "arena_brick",
+    "stadium_old",
+    "ivy_wall",
+    "glass_green",
+    "glass_blue",
+    "mies_steel",
+    "corten",
+    "post_office",
+    "monadnock",
+    "dearborn_station",
+}
 COPY_KEYS = (
     "floors",
     "layer",
@@ -84,74 +117,68 @@ def choose_roof(
     orig_lid: str,
     floors: int,
     force_watertank: bool,
+    force_stairhead: bool,
 ) -> tuple[str, int]:
     r_kind = h(x, y, 201) % 100
     rot4 = h(x, y, 202) & 3
     rot2 = (h(x, y, 203) & 1) * 2  # 0 or 2
 
     if orig_lid == "roof_watertank":
-        if force_watertank or r_kind < 12:
+        if force_watertank:
             return ("roof_watertank", 0)
+        if force_stairhead:
+            return ("roof_stairhead", rot4)
         r_sub = h(x, y, 204) % 100
         return pick_weighted(r_sub, [
-            (45, "roof_tar_patched", rot4),
-            (15, "roof_tar_gravel", rot4),
-            (12, "roof_stairhead", rot4),
-            (12, "roof_skylight", rot4),
-            (10, "roof_ductwork", rot4),
-            (6, "roof_billboard", rot4),
+            (84, "roof_tar_plain", 0),
+            (6, "roof_tar_patched", rot4),
+            (4, "roof_skylight", rot4),
+            (3, "roof_ductwork", rot4),
+            (3, "roof_billboard", rot4),
         ])
 
+    if force_stairhead and orig_lid != "roof_slate":
+        return ("roof_stairhead", rot4)
+
     if orig_lid == "roof_tar_gravel":
-        table = [
-            (25, "roof_tar_gravel", rot4),
-            (32, "roof_tar_patched", rot4),
-            (12, "roof_skylight", rot4),
-            (10, "roof_stairhead", rot4),
-            (9, "roof_ductwork", rot4),
-            (5, "roof_watertank", 0),
-            (4, "roof_billboard", rot4),
-        ]
-        if floors >= 2:
-            table.append((3, "roof_garden", rot4))
-        else:
-            table[1] = (35, "roof_tar_patched", rot4)
-        return pick_weighted(r_kind, table)
+        return pick_weighted(r_kind, [
+            (82, "roof_tar_plain", 0),
+            (6, "roof_tar_patched", rot4),
+            (4, "roof_tar_gravel", rot4),
+            (4, "roof_skylight", rot4),
+            (2, "roof_ductwork", rot4),
+            (2, "roof_billboard", rot4),
+        ])
 
     if orig_lid == "roof_hvac_dark":
         return pick_weighted(r_kind, [
-            (25, "roof_hvac_dark", rot4),
-            (25, "roof_chiller", rot4),
-            (25, "roof_ductwork", rot4),
-            (15, "roof_tar_patched", rot4),
-            (10, "roof_stairhead", rot4),
+            (84, "roof_dark_plain", 0),
+            (7, "roof_chiller", rot4),
+            (5, "roof_ductwork", rot4),
+            (4, "roof_hvac_dark", rot4),
         ])
 
     if orig_lid == "roof_white":
         return pick_weighted(r_kind, [
-            (38, "roof_white", rot4),
-            (22, "roof_solar_vents", rot4),
-            (14, "roof_satellite", rot4),
-            (10, "roof_chiller", rot4),
-            (10, "roof_garden", rot4),
-            (6, "roof_stairhead", rot4),
+            (86, "roof_white_plain", 0),
+            (6, "roof_white", rot4),
+            (4, "roof_chiller", rot4),
+            (4, "roof_satellite", rot4),
         ])
 
     if orig_lid == "roof_limestone":
         return pick_weighted(r_kind, [
-            (35, "roof_limestone", rot4),
-            (18, "roof_garden", rot4),
-            (14, "roof_satellite", rot4),
-            (15, "roof_skylight", rot4),
-            (10, "roof_stairhead", rot4),
-            (8, "roof_solar_vents", rot4),
+            (85, "roof_concrete_plain", 0),
+            (6, "roof_skylight", rot4),
+            (5, "roof_limestone", rot4),
+            (4, "roof_garden", rot4),
         ])
 
     if orig_lid == "roof_slate":
         return pick_weighted(r_kind, [
-            (62, "roof_slate_plain", rot2),
-            (22, "roof_slate_dormer", rot2),
-            (16, "roof_slate", 0),
+            (86, "roof_slate_plain", rot2),
+            (10, "roof_slate_dormer", rot2),
+            (4, "roof_slate", 0),
         ])
 
     return (orig_lid, 0)
@@ -191,12 +218,19 @@ def main() -> int:
         floors = z_dict.get("floors", 2)
 
         tank_cell: tuple[int, int] | None = None
-        if orig_lid == "roof_watertank" and len(coords) > 1:
+        if orig_lid == "roof_watertank" and len(coords) >= 2:
             tank_cell = min(coords, key=lambda c: (h(c[0], c[1], 205), c[1], c[0]))
+
+        stair_cell: tuple[int, int] | None = None
+        if orig_lid != "roof_slate" and len(coords) >= 6:
+            cand = [c for c in coords if c != tank_cell]
+            if cand:
+                stair_cell = min(cand, key=lambda c: (h(c[0], c[1], 206), c[1], c[0]))
 
         for x, y in coords:
             force_tank = (x, y) == tank_cell
-            new_lid, new_rot = choose_roof(x, y, orig_lid, floors, force_tank)
+            force_stair = (x, y) == stair_cell
+            new_lid, new_rot = choose_roof(x, y, orig_lid, floors, force_tank, force_stair)
             if (new_lid, new_rot) != (orig_lid, orig_rot):
                 picks[(x, y)] = (z_idx, new_lid, new_rot)
 

@@ -325,6 +325,21 @@
       "index": 64,
       "file": "side_container_green.png",
       "has_alpha": false
+    },
+    {
+      "index": 65,
+      "file": "side_post_office.png",
+      "has_alpha": false
+    },
+    {
+      "index": 66,
+      "file": "side_monadnock.png",
+      "has_alpha": false
+    },
+    {
+      "index": 67,
+      "file": "side_dearborn_station.png",
+      "has_alpha": false
     }
   ],
   "lid": [
@@ -881,6 +896,41 @@
     {
       "index": 110,
       "file": "lid_grass_picnic.png",
+      "has_alpha": false
+    },
+    {
+      "index": 111,
+      "file": "lid_roof_tar_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 112,
+      "file": "lid_roof_dark_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 113,
+      "file": "lid_roof_concrete_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 114,
+      "file": "lid_roof_white_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 115,
+      "file": "lid_roof_diamond.png",
+      "has_alpha": false
+    },
+    {
+      "index": 116,
+      "file": "lid_roof_chevron.png",
+      "has_alpha": false
+    },
+    {
+      "index": 117,
+      "file": "lid_roof_drake_sign.png",
       "has_alpha": false
     }
   ],

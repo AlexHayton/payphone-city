@@ -2797,7 +2797,7 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
     let idx = |x: u8, y: u8| usize::from(y) * 256 + usize::from(x);
 
     let base_side = tiles.side_id(&spec.base_fill)?;
-    let base_roof = tiles.lid_id("roof_tar_gravel")?;
+    let base_roof = tiles.lid_id("roof_tar_plain")?;
     let sidewalk_lid = tiles.lid_id("sidewalk")?;
     let floor_base = Block {
         faces: [0, 0, 0, 0, sidewalk_lid],
