@@ -443,6 +443,22 @@ pub struct DropOff {
     pub gone: bool,
 }
 
+/// An `OBJECT` declaration placed when the section loads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MissionObject {
+    /// The `OBJECT` declaration's label.
+    pub label: i32,
+    /// Where it stands, in the original's pixels: x, y and z.
+    pub at: [i32; 3],
+    /// Its object in the style's object list (the declaration's first number).
+    pub object: i32,
+    /// Its turn, 1024 steps a turn (the declaration's second number).
+    pub turn: i32,
+    /// Taken away by `KILL_OBJ` or `KILL_DROP`. The record stays so a later
+    /// `KILL_DROP` still finds it and takes `p2`.
+    pub gone: bool,
+}
+
 /// The lowest key a brief can have: below it the original stops (error -246).
 const FIRST_BRIEF_KEY: i32 = 1000;
 
@@ -470,6 +486,9 @@ pub struct Vm {
     /// The objects `DROP_ON` put down, in the order it did.
     #[serde(skip)]
     pub drops: Vec<DropOff>,
+    /// The `OBJECT` declarations placed at section load, in declaration order.
+    #[serde(skip)]
+    pub objects: Vec<MissionObject>,
     /// The door records, in load order.
     pub doors: Vec<Door>,
     #[serde(skip)]
@@ -584,6 +603,7 @@ impl Vm {
             arrow: None,
             red_arrow: None,
             drops: Vec::new(),
+            objects: Vec::new(),
             doors: Vec::new(),
             cranes: Vec::new(),
             ringing: false,
@@ -710,6 +730,10 @@ impl Vm {
                 decl.second = a;
             }
             Some(DeclKind::Dummy) => decl.second = -1,
+            Some(DeclKind::Object) => {
+                decl.handle = self.make_object(&decl, a, b);
+                decl.second = b;
+            }
             // A door record, shut and off, its index in +4.
             Some(DeclKind::Door) => decl.handle = self.make_door(index, &decl),
             _ if decl.is_gate() => decl.handle = self.make_door(index, &decl),
@@ -1196,6 +1220,45 @@ impl Vm {
             frame: 0,
         });
         (self.phones.len() - 1) as i32
+    }
+
+    /// Place an `OBJECT` declaration at its exact original-pixel coordinates
+    /// (`z` counting down from the top of the 6-layer map). Returns its index in
+    /// [`Vm::objects`], or `-1` when out of bounds or invalid.
+    fn make_object(&mut self, d: &Decl, object: i32, turn: i32) -> i32 {
+        let [x, y, z] = d.pos;
+        if !(0..256 * 64).contains(&x)
+            || !(0..256 * 64).contains(&y)
+            || !(0..=6 * 64).contains(&z)
+            || object < 0
+        {
+            return -1;
+        }
+        self.objects.push(MissionObject {
+            label: d.label,
+            at: d.pos,
+            object,
+            turn,
+            gone: false,
+        });
+        (self.objects.len() - 1) as i32
+    }
+
+    /// Older checkpoints contain `OBJECT` declarations without an `OBJ1` tail.
+    pub(crate) fn restore_objects(&mut self) {
+        if !self.objects.is_empty() {
+            return;
+        }
+        for i in 0..self.decls.len() {
+            if self.decls[i].kind != Some(DeclKind::Object) {
+                continue;
+            }
+            let decl = self.decls[i].clone();
+            let a = decl.nums.first().copied().unwrap_or(0);
+            let b = decl.nums.get(1).copied().unwrap_or(0);
+            self.decls[i].handle = self.make_object(&decl, a, b);
+            self.decls[i].second = b;
+        }
     }
 
     /// The phone a `TELEPHONE`'s handle names, while it has one.
@@ -1962,6 +2025,7 @@ impl Vm {
         self.arrow = None;
         self.red_arrow = None;
         // The drop-offs without the flag are taken away.
+        // DOSBox-X showed unflagged `OBJECT` declarations survive `RESET`.
         let (decls, labels) = (&self.decls, &self.decl_labels);
         self.drops.retain(|o| !temporary(&o.label, decls, labels));
     }
@@ -3802,20 +3866,28 @@ impl Vm {
                 }
                 Step::Stay
             }
-            // KILL_DROP future: p1's drop-off is taken away and it takes p2,
-            // unpaid; with none put down it takes p3 (AmiGTA1).
-            Op::KillDrop => match self.drops.iter_mut().find(|o| o.label == p1) {
-                Some(o) => {
+            // KILL_DROP future_or_object: p1's drop-off (or OBJECT) is taken away
+            // and it takes p2, unpaid; with none put down it takes p3 (AmiGTA1;
+            // DOSBox-X for OBJECT).
+            Op::KillDrop => {
+                if let Some(o) = self.drops.iter_mut().find(|o| o.label == p1) {
                     o.gone = true;
                     self.success(slot)
+                } else if let Some(o) = self.objects.iter_mut().find(|o| o.label == p1) {
+                    o.gone = true;
+                    self.success(slot)
+                } else {
+                    self.failure(slot)
                 }
-                None => self.failure(slot),
-            },
-            // KILL_OBJ object: p1's object is taken away, if it was put
-            // down. [1]'s `816 KILL_OBJ 140` names a bag never put down.
-            // Pays p5, takes p2.
+            }
+            // KILL_OBJ object: p1's object (DROP_ON or OBJECT) is taken away,
+            // if it was put down. [1]'s `816 KILL_OBJ 140` names a bag never
+            // put down. Pays p5, takes p2.
             Op::KillObj => {
                 if let Some(o) = self.drops.iter_mut().find(|o| o.label == p1) {
+                    o.gone = true;
+                }
+                if let Some(o) = self.objects.iter_mut().find(|o| o.label == p1) {
                     o.gone = true;
                 }
                 self.paid(slot, w)
@@ -4430,6 +4502,18 @@ impl Vm {
         if !self.drops.is_empty() {
             h.bytes(b"DRP1");
             for o in &self.drops {
+                h.i32(o.label);
+                for v in o.at {
+                    h.i32(v);
+                }
+                h.i32(o.object);
+                h.i32(o.turn);
+                h.bool(o.gone);
+            }
+        }
+        if !self.objects.is_empty() {
+            h.bytes(b"OBJ1");
+            for o in &self.objects {
                 h.i32(o.label);
                 for v in o.at {
                     h.i32(v);
@@ -8975,5 +9059,78 @@ mod tests {
         assert!(!v.seated_police.is_empty());
         frames(&mut v, &mut w, 1);
         assert!(v.seated_police.is_empty());
+    }
+
+    #[test]
+    fn object_decl_places_at_exact_pixels_survives_reset_and_is_removed_by_kill_cmds() {
+        let hash = |v: &Vm| {
+            let mut h = crate::hash::StateHasher::default();
+            v.sim_hash(&mut h);
+            h.finish()
+        };
+        let mut v = vm("200 (4576,12448,256) OBJECT 47 256\n\
+             201 (4608,12512,256) OBJECT 6 0\n\
+             202 (16384,12448,256) OBJECT 47 0\n\
+             203 (4576,12448,500) OBJECT 47 0\n-1\n\
+             0 LOCATE 200 1 9 1 16\n\
+             1 RESET 0 2 0 0 0\n\
+             2 KILL_OBJ 200 3 0 0 75\n\
+             3 KILL_DROP 200 4 9 0 50\n\
+             4 KILL_DROP 201 5 9 0 50\n\
+             5 KILL_DROP 202 9 6 0 0\n\
+             6 DONOWT 0 0 0 0 0\n\
+             9 DONOWT 0 0 0 0 0\n-1\n");
+        assert_eq!(
+            v.objects,
+            vec![
+                MissionObject {
+                    label: 200,
+                    at: [4576, 12448, 256],
+                    object: 47,
+                    turn: 256,
+                    gone: false,
+                },
+                MissionObject {
+                    label: 201,
+                    at: [4608, 12512, 256],
+                    object: 6,
+                    turn: 0,
+                    gone: false,
+                },
+            ]
+        );
+        assert_eq!(v.decls[0].handle, 0);
+        assert_eq!(v.decls[1].handle, 1);
+        assert_eq!(v.decls[2].handle, -1, "x out of map");
+        assert_eq!(v.decls[3].handle, -1, "z out of map");
+
+        let mut w = Fake {
+            at: Some((4576 + 15, 12448)),
+            ..Fake::default()
+        };
+        // LOCATE 200 succeeds at exact pixels, then RESET leaves both OBJECTs alive.
+        frames(&mut v, &mut w, 2);
+        assert_eq!(on(&v), (2, "KILL_OBJ"));
+        assert!(!v.objects[0].gone);
+        assert!(!v.objects[1].gone);
+
+        let before_kill = hash(&v);
+        frames(&mut v, &mut w, 1);
+        assert!(v.objects[0].gone);
+        assert_eq!(w.paid, vec![75]);
+        assert_ne!(hash(&v), before_kill);
+
+        // KILL_DROP 200 still takes p2 unpaid after KILL_OBJ, KILL_DROP 201 takes p2,
+        // and unplaced 202 takes p3.
+        frames(&mut v, &mut w, 3);
+        assert!(v.objects[1].gone);
+        assert_eq!(w.paid, vec![75], "KILL_DROP pays nothing");
+        assert_eq!(on(&v), (6, "DONOWT"));
+
+        // Legacy checkpoint fallback rebuilds objects when skipped by serde.
+        v.objects.clear();
+        v.restore_objects();
+        assert_eq!(v.objects.len(), 2);
+        assert_eq!(v.objects[0].at, [4576, 12448, 256]);
     }
 }

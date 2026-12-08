@@ -470,6 +470,41 @@ pub fn object_sprite(
     own_sprite(style, atlas, sprite, pos, angle)
 }
 
+/// An `OBJECT` declaration placed by a mission script (`object` index in
+/// the style's object table, `at` in original pixels `[x, y, z]` where `z`
+/// counts down from the top of the 6-layer map, and `turn` in 1024 steps
+/// per turn).
+pub fn mission_object_sprite(
+    style: &Style,
+    atlas: &SpriteAtlas,
+    object: i32,
+    at: [i32; 3],
+    turn: i32,
+) -> Option<SpriteInstance> {
+    const STATUS_INVISIBLE: u8 = 3;
+    let kind = usize::try_from(object).ok()?;
+    let info = style.objects.get(kind)?;
+    if info.status == STATUS_INVISIBLE {
+        return None;
+    }
+    let z = if let Ok(k) = u8::try_from(kind) {
+        let map_z = at[2]
+            .saturating_sub(1)
+            .clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        startup_object_height(k, map_z)
+    } else {
+        (6 * 64 - at[2]) as f32
+    };
+    object_sprite(
+        style,
+        atlas,
+        kind,
+        0,
+        [at[0] as f32, at[1] as f32, z],
+        draw_angle(startup_heading(turn as i16)),
+    )
+}
+
 /// GTA8.EXE's mission arrow at `pos`, turned to `angle` (its own 1024 steps
 /// a turn, counter-clockwise from north, `ppc_fixed::dos_trig`): the
 /// style's first Arrow sprite, or its 25th with the hi-res HUD art and
@@ -1053,5 +1088,68 @@ mod tests {
                 .iter()
                 .all(|i| i.palette_flags[1] == 0 && i.pos[2] == 256.0)
         );
+    }
+
+    #[test]
+    fn mission_object_sprite_inverts_z_rotates_and_skips_invisible() {
+        use ppc_formats::style::ObjectInfo;
+
+        let mut builder = ppc_formats::style::StyleBuilder::new();
+        let clut = builder.add_clut([[255, 255, 255, 255]; 256]);
+        let sprite_clut = builder.add_sprite_clut(clut);
+        builder
+            .add_sprite(SpriteCategory::Object, 4, 4, sprite_clut, vec![1; 16])
+            .unwrap();
+        let make_info = |status| ObjectInfo {
+            width: 4,
+            height: 4,
+            depth: 4,
+            sprite: 0,
+            weight: 1,
+            aux: 0,
+            status,
+            into: Vec::new(),
+        };
+        for i in 0..=47 {
+            builder.add_object(make_info(if i == 1 { 3 } else { 1 }));
+        }
+        let style = builder.build_style().unwrap();
+        let atlas = SpriteAtlas::new(&style);
+
+        let ground = mission_object_sprite(&style, &atlas, 47, [4576, 12448, 256], 256).unwrap();
+        assert_eq!(ground.pos[0], 4576.0);
+        assert_eq!(ground.pos[1], 12448.0);
+        assert_eq!(ground.pos[2], 128.0);
+        assert!(
+            (ground.pos[3] - draw_angle(startup_heading(256))).abs() < 1e-6,
+            "heading 256 matches startup rotation"
+        );
+        assert_eq!(
+            mission_object_sprite(&style, &atlas, 47, [100, 200, 192], 0)
+                .unwrap()
+                .pos[2],
+            192.0
+        );
+        assert_eq!(
+            mission_object_sprite(&style, &atlas, 47, [100, 200, 128], 0)
+                .unwrap()
+                .pos[2],
+            256.0
+        );
+        assert_eq!(
+            mission_object_sprite(&style, &atlas, 47, [100, 200, 320], 0)
+                .unwrap()
+                .pos[2],
+            64.0
+        );
+        assert_eq!(
+            mission_object_sprite(&style, &atlas, 26, [100, 200, 256], 0)
+                .unwrap()
+                .pos[2],
+            136.0
+        );
+        assert!(mission_object_sprite(&style, &atlas, 1, [100, 200, 256], 0).is_none());
+        assert!(mission_object_sprite(&style, &atlas, -1, [100, 200, 256], 0).is_none());
+        assert!(mission_object_sprite(&style, &atlas, 99, [100, 200, 256], 0).is_none());
     }
 }

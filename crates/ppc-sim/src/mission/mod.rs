@@ -455,14 +455,15 @@ pub const PARTIAL_OPS: &[Op] = &[Op::PedOn];
 /// `DUM_MISSION_TRIG`s, `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s and
 /// `GUN_TRIG`s, counts with the counters, points at `TARGET`s, rings the
 /// `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
-/// `FUTURECAR` cars, puts down the `FUTURE` drop-offs, makes the `DOOR`s in
-/// the map and opens and shuts
+/// `FUTURECAR` cars, puts down the `OBJECT`s and `FUTURE` drop-offs, makes
+/// the `DOOR`s in the map and opens and shuts
 /// them, edits the map at the `BLOCK_INFO`s and sets off
 /// blasts at the `DUMMY`s. Every other
 /// trigger-making kind gets its trigger record, in the original's order,
 /// but none of them fires yet.
 pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::Player,
+    DeclKind::Object,
     DeclKind::Crane,
     DeclKind::GtaDemand,
     DeclKind::Door,

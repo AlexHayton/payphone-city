@@ -227,6 +227,10 @@ pub fn world_sprites(
             let pos = at(i64::from(x) << 15, i64::from(y) << 15, layer, 0);
             out.extend(scene.drop_sprite(o.object.max(0) as usize, pos, o.turn));
         }
+        // The OBJECT declarations placed when the section loaded.
+        for o in vm.objects.iter().filter(|o| !o.gone) {
+            out.extend(scene.mission_object_sprite(o.object, o.at, o.turn));
+        }
     }
     for s in &world.pickups.smashes {
         if let Some(frame) = s.frame() {
