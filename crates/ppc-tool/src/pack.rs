@@ -3353,7 +3353,8 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
 
     // Emit static tree trunk colliders (kind == 68) aligned to the canopy centers
     // of walkable `sidewalk_tree`, `grass_trees`, and `tree_canopy` tiles.
-    let tree_lids: [(Option<u8>, &[(i16, i16)]); 3] = [
+    type TreeLidOffsets = &'static [(i16, i16)];
+    let tree_lids: [(Option<u8>, TreeLidOffsets); 3] = [
         (tiles.lid.get("sidewalk_tree").copied(), &[(30, 30)]),
         (
             tiles.lid.get("grass_trees").copied(),
