@@ -360,3 +360,11 @@ fn fs_main_ssr(in: VsOut) -> FsSsrOut {
     out.gbuf = vec4<f32>(encode_depth16(in.ssr_depth), 0.0, 1.0);
     return out;
 }
+
+@fragment
+fn fs_main_ssr_shadow(in: VsOut) -> FsSsrOut {
+    var out: FsSsrOut;
+    out.color = shade_sprite(in);
+    out.gbuf = vec4<f32>(0.0);
+    return out;
+}

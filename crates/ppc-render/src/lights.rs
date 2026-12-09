@@ -379,10 +379,10 @@ impl LightRenderer {
             blend: Some(additive),
             write_mask: wgpu::ColorWrites::ALL,
         });
-        let gbuf_mask_target = Some(wgpu::ColorTargetState {
+        let gbuf_preserve_target = Some(wgpu::ColorTargetState {
             format: SSR_GBUF_FORMAT,
             blend: Some(additive),
-            write_mask: wgpu::ColorWrites::empty(),
+            write_mask: wgpu::ColorWrites::ALL,
         });
         let pipeline = make_pipeline(
             "lights",
@@ -408,7 +408,7 @@ impl LightRenderer {
             headlight_stencil.clone(),
             std::slice::from_ref(&color_target),
         );
-        let ssr_targets = [color_target, gbuf_mask_target];
+        let ssr_targets = [color_target, gbuf_preserve_target];
         let ssr_pipeline = make_pipeline(
             "lights (ssr)",
             "fs_main_ssr",

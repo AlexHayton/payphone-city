@@ -827,10 +827,10 @@ impl SpriteRenderer {
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         });
-        let gbuf_mask_target = Some(wgpu::ColorTargetState {
+        let gbuf_preserve_target = Some(wgpu::ColorTargetState {
             format: SSR_GBUF_FORMAT,
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-            write_mask: wgpu::ColorWrites::empty(),
+            write_mask: wgpu::ColorWrites::ALL,
         });
         let pipeline = make_pipeline(
             "sprites",
@@ -857,7 +857,7 @@ impl SpriteRenderer {
             std::slice::from_ref(&color_target),
         );
         let ssr_targets = [color_target.clone(), gbuf_write_target];
-        let ssr_shadow_targets = [color_target, gbuf_mask_target];
+        let ssr_shadow_targets = [color_target, gbuf_preserve_target];
         let ssr_pipeline = make_pipeline(
             "sprites (ssr)",
             "fs_main_ssr",
@@ -872,7 +872,7 @@ impl SpriteRenderer {
         );
         let ssr_shadow_pipeline = make_pipeline(
             "sprites (ssr shadow)",
-            "fs_main_ssr",
+            "fs_main_ssr_shadow",
             wgpu::StencilState::default(),
             &ssr_shadow_targets,
         );
