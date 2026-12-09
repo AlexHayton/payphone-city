@@ -381,7 +381,7 @@ impl LightRenderer {
         });
         let gbuf_mask_target = Some(wgpu::ColorTargetState {
             format: SSR_GBUF_FORMAT,
-            blend: None,
+            blend: Some(additive),
             write_mask: wgpu::ColorWrites::empty(),
         });
         let pipeline = make_pipeline(

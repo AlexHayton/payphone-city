@@ -822,12 +822,14 @@ impl SpriteRenderer {
         });
         let gbuf_write_target = Some(wgpu::ColorTargetState {
             format: SSR_GBUF_FORMAT,
-            blend: None,
+            // Match the color target to avoid requiring independent blending.
+            // SSR G-buffer output has alpha 1, so alpha blending writes it unchanged.
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         });
         let gbuf_mask_target = Some(wgpu::ColorTargetState {
             format: SSR_GBUF_FORMAT,
-            blend: None,
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::empty(),
         });
         let pipeline = make_pipeline(
