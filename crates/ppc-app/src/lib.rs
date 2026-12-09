@@ -229,6 +229,16 @@ impl App {
         } else {
             ppc_audio::Audio::new()
         };
+        if config.screenshot.is_none() {
+            match save::audio_volumes() {
+                Ok(Some((sound, music))) => {
+                    audio.set_sound_volume(sound);
+                    audio.set_music_volume(music);
+                }
+                Ok(None) => {}
+                Err(e) => log::warn!("could not load saved audio volumes: {e}"),
+            }
+        }
         #[cfg(not(target_arch = "wasm32"))]
         let in_launcher = config.data.is_none() && config.setup.is_some();
         #[cfg(target_arch = "wasm32")]

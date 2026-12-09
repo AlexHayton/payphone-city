@@ -108,6 +108,32 @@ impl SaveStore {
         self.edit(career, |_| Ok(()))
     }
 
+    fn audio_volumes(&self) -> Result<Option<(u8, u8)>> {
+        let has_career: bool = self
+            .db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='career')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(message)?;
+        if !has_career {
+            return Ok(None);
+        }
+        let (sound, music): (i64, i64) = self
+            .db
+            .query_row(
+                "SELECT sound_volume, music_volume FROM career WHERE id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(message)?;
+        if !(0..=7).contains(&sound) || !(0..=7).contains(&music) {
+            return Err("invalid saved audio volumes".into());
+        }
+        Ok(Some((sound as u8, music as u8)))
+    }
+
     fn edit(
         &mut self,
         career: &Career,
@@ -420,6 +446,19 @@ pub(crate) fn platform_store() -> Result<SaveStore> {
     Ok(SaveStore { db, revision: 0 })
 }
 
+pub(crate) fn audio_volumes() -> Result<Option<(u8, u8)>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let Some(dir) = ppc_assets::datapath::settings_dir() else {
+            return Ok(None);
+        };
+        if !dir.join("career.sqlite3").is_file() {
+            return Ok(None);
+        }
+    }
+    platform_store()?.audio_volumes()
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod browser {
     use wasm_bindgen::prelude::*;
@@ -481,6 +520,7 @@ mod tests {
     #[test]
     fn migrates_old_career_then_reloads_new_options_and_scores() {
         let mut s = version_one();
+        assert_eq!(s.audio_volumes().unwrap(), Some((5, 3)));
         let mut c = s.open(|| panic!("existing profile must survive")).unwrap();
         assert_eq!(c.current_slot, 4);
         assert_eq!(c.players[4].name, "Player 4");
@@ -492,14 +532,22 @@ mod tests {
         c.options.keybindings.insert(Action::Fire, KeyCode::KeyG);
         c.options.hud_filter = ppc_render::hud::HudFilter::Epx;
         c.options.water_reflections = false;
+        c.options.sound_volume = 2;
+        c.options.music_volume = 6;
         c.record_result(2, 12000, false);
         s.commit(&c).unwrap();
+        assert_eq!(s.audio_volumes().unwrap(), Some((2, 6)));
         let reloaded = s.open(|| panic!()).unwrap();
         assert_eq!(reloaded.options.keybindings[&Action::Fire], KeyCode::KeyG);
         assert_eq!(reloaded.options.hud_filter, ppc_render::hud::HudFilter::Epx);
         assert!(!reloaded.options.water_reflections);
         assert_eq!(reloaded.players[4].best[&102], 12000);
         assert_eq!(reloaded.high_scores[2][2].name, "Player 4");
+    }
+
+    #[test]
+    fn no_saved_career_has_no_audio_preferences() {
+        assert_eq!(SaveStore::memory().unwrap().audio_volumes().unwrap(), None);
     }
 
     #[test]
