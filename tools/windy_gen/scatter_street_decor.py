@@ -43,23 +43,35 @@ def rasterise(zones: list[dict]) -> dict[tuple[int, int], dict]:
         for y in range(z["y0"], z["y1"] + 1):
             for x in range(z["x0"], z["x1"] + 1):
                 if kind in ("pavement", "alley"):
-                    plain = (
+                    default_lid = "sidewalk" if kind == "pavement" else "alley_cobble"
+                    lid = z.get("lid", default_lid)
+                    clean_attrs = (
                         z.get("layer") in (None, 3)
                         and not z.get("slope")
                         and not z.get("side")
-                        and z.get("lid", "sidewalk" if kind == "pavement" else "alley_cobble")
-                        == ("sidewalk" if kind == "pavement" else "alley_cobble")
                         and not z.get("remap")
                         and not z.get("lid_rotation")
                     )
-                    cells[(x, y)] = {"kind": kind, "plain": plain}
+                    plain = clean_attrs and lid == default_lid
+                    plain_grass = clean_attrs and kind == "pavement" and lid == "grass"
+                    cells[(x, y)] = {
+                        "kind": kind,
+                        "plain": plain,
+                        "plain_grass": plain_grass,
+                        "ground": z.get("ground"),
+                    }
                 elif kind == "road":
                     # Roads merge with earlier roads; either way the cell is a road.
-                    cells[(x, y)] = {"kind": "road", "plain": False}
+                    cells[(x, y)] = {"kind": "road", "plain": False, "plain_grass": False}
                 elif kind == "water":
-                    cells[(x, y)] = {"kind": "water", "plain": False}
+                    cells[(x, y)] = {"kind": "water", "plain": False, "plain_grass": False}
                 else:
-                    cells[(x, y)] = {"kind": "building", "plain": False, "floors": z.get("floors", 2)}
+                    cells[(x, y)] = {
+                        "kind": "building",
+                        "plain": False,
+                        "plain_grass": False,
+                        "floors": z.get("floors", 2),
+                    }
     return cells
 
 
@@ -70,8 +82,29 @@ DIRS = [((0, 1), 0), ((-1, 0), 1), ((0, -1), 2), ((1, 0), 3)]
 
 def decide(x: int, y: int, cell: dict, cells: dict) -> tuple[str, int] | None:
     if cell["kind"] == "alley":
-        return ("alley_puddles", 0) if pct(x, y, 11, 160) else None
-    if not cell["plain"]:
+        if not cell["plain"]:
+            return None
+        r = h(x, y, 11) % 1000
+        if r < 140:
+            return ("alley_puddles", 0)
+        if r < 210:
+            return ("alley_dumpster", 0)
+        if r < 280:
+            return ("alley_grate", 0)
+        return None
+    if cell.get("plain_grass"):
+        r = h(x, y, 15) % 1000
+        rot = h(x, y, 16) & 3
+        if r < 140:
+            return ("grass_flowers", rot)
+        if r < 240:
+            return ("grass_trees", rot)
+        if r < 265:
+            return ("grass_picnic", rot)
+        if r < 280:
+            return ("flowerbed", 0)
+        return None
+    if not cell["plain"] or cell.get("ground") == "field":
         return None
 
     def at(dx: int, dy: int) -> dict:
@@ -88,6 +121,10 @@ def decide(x: int, y: int, cell: dict, cells: dict) -> tuple[str, int] | None:
             return ("storm_grate", 0)
         if pct(x, y, 23, 20) and not near_bldg:
             return ("pavement_bench", 0)
+        if pct(x, y, 24, 15):
+            return ("pavement_busstop", road_rot)
+        if pct(x, y, 25, 35):
+            return ("pavement_planter_long", road_rot)
         return ("kerb_gutter", road_rot)
 
     if near_bldg:
@@ -101,6 +138,10 @@ def decide(x: int, y: int, cell: dict, cells: dict) -> tuple[str, int] | None:
             return ("cellar_hatch", 0)
         if pct(x, y, 33, 25):
             return ("pavement_newsstand", 0)
+        if in_brick and pct(x, y, 36, 40):
+            return ("pavement_cafe", 0)
+        if pct(x, y, 37, 12):
+            return ("pavement_construction", 0)
         if in_brick:
             return ("pavement_brick_herringbone", 0)
         if pct(x, y, 34, 160):
@@ -124,11 +165,11 @@ def main() -> int:
     zones = tomllib.loads(text)["zone"]
     cells = rasterise(zones)
 
-    picks: dict[tuple[int, int], tuple[str, int, str]] = {}
+    picks: dict[tuple[int, int], tuple[str, int, str, str | None]] = {}
     for (x, y), cell in cells.items():
         d = decide(x, y, cell, cells)
         if d:
-            picks[(x, y)] = (d[0], d[1], cell["kind"])
+            picks[(x, y)] = (d[0], d[1], cell["kind"], cell.get("ground"))
 
     # merge horizontal runs
     out: list[str] = [BEGIN, ""]
@@ -153,6 +194,8 @@ def main() -> int:
                 f"y1 = {y}",
                 f'lid = "{p[0]}"',
             ]
+            if p[3] is not None:
+                out.append(f'ground = "{p[3]}"')
             if p[1]:
                 out.append(f"lid_rotation = {p[1]}")
             out.append("")

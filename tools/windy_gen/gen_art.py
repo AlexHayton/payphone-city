@@ -17,9 +17,37 @@ SRC_DIR = ROOT / "campaigns" / "windy_city" / "src"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from art_menu import generate_fonts, generate_menu_art
-from art_sprites import generate_cars, generate_objects, generate_peds
-from art_tiles import generate_tiles
+from art_sprites import generate_objects
 from png_io import read_png, write_text_file
+
+
+def verify_manifest_tiles(tiles_dir: Path) -> list[str]:
+    """Read existing Nano Banana tile PNG paths from tiles/manifest.json."""
+    manifest = json.loads((tiles_dir / "manifest.json").read_text())
+    return [
+        str(tiles_dir / entry["file"])
+        for bank in ("side", "lid", "aux")
+        for entry in manifest[bank]
+    ]
+
+
+def verify_manifest_cars(cars_dir: Path) -> list[str]:
+    """Read existing Nano Banana car, delta, and El train PNG paths."""
+    manifest = json.loads((cars_dir / "manifest.json").read_text())
+    out: list[str] = []
+    for v in manifest["vehicles"]:
+        out.append(str(cars_dir / v["file"]))
+        for df in v["deltas"]:
+            out.append(str(cars_dir / df))
+    for t in manifest["train"]:
+        out.append(str(cars_dir / t["file"]))
+    return out
+
+
+def verify_manifest_peds(peds_dir: Path) -> list[str]:
+    """Read existing Nano Banana ped PNG paths from peds/manifest.json."""
+    manifest = json.loads((peds_dir / "manifest.json").read_text())
+    return [str(peds_dir / fr["file"]) for fr in manifest["frames"]]
 
 EXPECTED_MENU_FILES = (
     [f"F_LOGO{i}.png" for i in range(8)]
@@ -54,14 +82,18 @@ def main() -> int:
     else:
         menu_files = generate_menu_art(menu_dir, overwrite=force_menu)
     font_files = generate_fonts(SRC_DIR / "fonts", overwrite=force_all)
-    tile_files = generate_tiles(SRC_DIR / "tiles", overwrite=force_all)
-    car_files = generate_cars(SRC_DIR / "sprites" / "cars", overwrite=force_all)
-    ped_files = generate_peds(SRC_DIR / "sprites" / "peds", overwrite=force_all)
+    tile_files = verify_manifest_tiles(SRC_DIR / "tiles")
+    car_files = verify_manifest_cars(SRC_DIR / "sprites" / "cars")
+    ped_files = verify_manifest_peds(SRC_DIR / "sprites" / "peds")
     obj_files = generate_objects(SRC_DIR / "sprites" / "objects", overwrite=force_all)
 
     all_pngs = menu_files + font_files + tile_files + car_files + ped_files + obj_files
     created = [p for p in all_pngs if p not in existing_before]
-    written_set = set(all_pngs) if force_all else set(created) | (set(menu_files) if force_menu else set())
+    preserved_assets = set(tile_files) | set(car_files) | set(ped_files)
+    if force_all:
+        written_set = set(all_pngs) - preserved_assets
+    else:
+        written_set = set(created) | (set(menu_files) if force_menu else set())
     preserved_count = len(all_pngs) - len(written_set)
 
     for p in all_pngs:
@@ -93,10 +125,19 @@ def main() -> int:
         },
         "manifests": manifests,
     }
+    art_manifest_path = SRC_DIR / "art_manifest.json"
+    existing_counts = None
+    if art_manifest_path.is_file():
+        try:
+            existing_counts = json.loads(art_manifest_path.read_text()).get("counts")
+        except Exception:
+            existing_counts = None
     write_text_file(
-        SRC_DIR / "art_manifest.json",
+        art_manifest_path,
         json.dumps(summary, indent=2) + "\n",
-        overwrite=bool(force_all or force_menu or created),
+        overwrite=bool(
+            force_all or force_menu or created or existing_counts != summary["counts"]
+        ),
     )
     print(
         f"Generated {len(written_set)} PNGs and preserved {preserved_count} existing PNGs "

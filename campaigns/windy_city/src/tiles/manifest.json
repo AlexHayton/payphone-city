@@ -325,6 +325,21 @@
       "index": 64,
       "file": "side_container_green.png",
       "has_alpha": false
+    },
+    {
+      "index": 65,
+      "file": "side_post_office.png",
+      "has_alpha": false
+    },
+    {
+      "index": 66,
+      "file": "side_monadnock.png",
+      "has_alpha": false
+    },
+    {
+      "index": 67,
+      "file": "side_dearborn_station.png",
+      "has_alpha": false
     }
   ],
   "lid": [
@@ -726,6 +741,196 @@
     {
       "index": 79,
       "file": "lid_roof_container_green.png",
+      "has_alpha": false
+    },
+    {
+      "index": 80,
+      "file": "lid_roof_tar_patched.png",
+      "has_alpha": false
+    },
+    {
+      "index": 81,
+      "file": "lid_roof_skylight.png",
+      "has_alpha": false
+    },
+    {
+      "index": 82,
+      "file": "lid_roof_stairhead.png",
+      "has_alpha": false
+    },
+    {
+      "index": 83,
+      "file": "lid_roof_chiller.png",
+      "has_alpha": false
+    },
+    {
+      "index": 84,
+      "file": "lid_roof_ductwork.png",
+      "has_alpha": false
+    },
+    {
+      "index": 85,
+      "file": "lid_roof_satellite.png",
+      "has_alpha": false
+    },
+    {
+      "index": 86,
+      "file": "lid_roof_garden.png",
+      "has_alpha": false
+    },
+    {
+      "index": 87,
+      "file": "lid_roof_billboard.png",
+      "has_alpha": false
+    },
+    {
+      "index": 88,
+      "file": "lid_roof_solar_vents.png",
+      "has_alpha": false
+    },
+    {
+      "index": 89,
+      "file": "lid_roof_slate_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 90,
+      "file": "lid_roof_slate_dormer.png",
+      "has_alpha": false
+    },
+    {
+      "index": 91,
+      "file": "lid_road_lane.png",
+      "has_alpha": false
+    },
+    {
+      "index": 92,
+      "file": "lid_road_lane_patched.png",
+      "has_alpha": false
+    },
+    {
+      "index": 93,
+      "file": "lid_road_lane_manhole.png",
+      "has_alpha": false
+    },
+    {
+      "index": 94,
+      "file": "lid_road_lane_arrow.png",
+      "has_alpha": false
+    },
+    {
+      "index": 95,
+      "file": "lid_road_oneway_r.png",
+      "has_alpha": false
+    },
+    {
+      "index": 96,
+      "file": "lid_road_oneway_l.png",
+      "has_alpha": false
+    },
+    {
+      "index": 97,
+      "file": "lid_road_median_lane.png",
+      "has_alpha": false
+    },
+    {
+      "index": 98,
+      "file": "lid_road_intersection.png",
+      "has_alpha": false
+    },
+    {
+      "index": 99,
+      "file": "lid_road_intersection_manhole.png",
+      "has_alpha": false
+    },
+    {
+      "index": 100,
+      "file": "lid_road_crosswalk_stop.png",
+      "has_alpha": false
+    },
+    {
+      "index": 101,
+      "file": "lid_road_crosswalk_exit.png",
+      "has_alpha": false
+    },
+    {
+      "index": 102,
+      "file": "lid_road_plate.png",
+      "has_alpha": false
+    },
+    {
+      "index": 103,
+      "file": "lid_pavement_cafe.png",
+      "has_alpha": false
+    },
+    {
+      "index": 104,
+      "file": "lid_pavement_busstop.png",
+      "has_alpha": false
+    },
+    {
+      "index": 105,
+      "file": "lid_pavement_construction.png",
+      "has_alpha": false
+    },
+    {
+      "index": 106,
+      "file": "lid_pavement_planter_long.png",
+      "has_alpha": false
+    },
+    {
+      "index": 107,
+      "file": "lid_alley_dumpster.png",
+      "has_alpha": false
+    },
+    {
+      "index": 108,
+      "file": "lid_alley_grate.png",
+      "has_alpha": false
+    },
+    {
+      "index": 109,
+      "file": "lid_grass_flowers.png",
+      "has_alpha": false
+    },
+    {
+      "index": 110,
+      "file": "lid_grass_picnic.png",
+      "has_alpha": false
+    },
+    {
+      "index": 111,
+      "file": "lid_roof_tar_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 112,
+      "file": "lid_roof_dark_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 113,
+      "file": "lid_roof_concrete_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 114,
+      "file": "lid_roof_white_plain.png",
+      "has_alpha": false
+    },
+    {
+      "index": 115,
+      "file": "lid_roof_diamond.png",
+      "has_alpha": false
+    },
+    {
+      "index": 116,
+      "file": "lid_roof_chevron.png",
+      "has_alpha": false
+    },
+    {
+      "index": 117,
+      "file": "lid_roof_drake_sign.png",
       "has_alpha": false
     }
   ],

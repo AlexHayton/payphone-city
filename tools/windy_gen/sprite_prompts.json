@@ -1,0 +1,106 @@
+{
+  "style_preamble": "1993-1997 Chicago retro PC game sprite sheet in the style of classic Grand Theft Auto 1 (1997). Strictly 90-degree orthographic top-down overhead view (camera pointing straight down from directly above — no isometric tilt, no side-view perspective). Crisp 24-bit pixel-art / painted arcade sprite art with subtle directional bevel shading from the top-left, crisp dark 1px silhouette outline around each sprite, ZERO drop shadows on the background, isolated on a completely flat uniform #FF00FF bright magenta background. Evenly spaced in a clean invisible grid with generous margin inside each cell and ZERO grid lines, ZERO dividing lines, ZERO borders, ZERO text labels, and ZERO numbers.",
+  "sheets": [
+    {
+      "id": "sheet_cars_civilian",
+      "kind": "cars",
+      "cols": 3,
+      "rows": 2,
+      "aspect_ratio": "3:2",
+      "inset": 0.02,
+      "chroma_key": true,
+      "sprites": [
+        {"file": "muscle.png", "width": 32, "height": 64, "remappable": true},
+        {"file": "sedan.png", "width": 30, "height": 60, "remappable": true},
+        {"file": "towncar.png", "width": 32, "height": 68, "remappable": true},
+        {"file": "boxtruck.png", "width": 38, "height": 96, "remappable": true},
+        {"file": "fedvan.png", "width": 32, "height": 66, "remappable": true},
+        {"file": "el_body.png", "width": 40, "height": 104, "remappable": false}
+      ],
+      "prompt": "Strict 90-degree orthographic top-down 3x2 grid (6 vertical sprites centered in 6 invisible cells on a solid flat #FF00FF magenta background, NO grid lines, NO borders, NO shadows). Every vehicle is oriented strictly VERTICALLY and facing STRAIGHT DOWN (SOUTH): front bumper, grille, and bright headlights at the BOTTOM edge; rear bumper and red taillights at the TOP edge. Row 1: (1,1) 1990s American muscle car painted bright crimson red (#CC202C) with twin subtle racing crease lines, black hood intake scoop, dark slate windshield and rear window, chrome bumpers; (1,2) 1993 boxy 4-door Chicago sedan painted bright crimson red (#CC202C) with dark windshield, dark rear glass, black side mirrors and rubber trim; (1,3) long luxury executive sedan (1993 Lincoln Town Car) painted bright crimson red (#CC202C) with formal dark-tinted rear cabin glass, long sculpted hood toward bottom, chrome front/rear bumpers. Row 2: (2,1) commercial delivery box truck with a bright crimson red (#CC202C) stubby front cab at the BOTTOM and a long white/light-silver ribbed rectangular cargo box behind it extending upward; (2,2) 1990s full-size cargo van painted bright crimson red (#CC202C) with ribbed flat metal roof, dark front windshield at bottom, vertical rear double-door seam at top; (2,3) CTA 2400-series elevated train passenger car seen from directly above: brushed silver fluted stainless steel roof with dark grey ribbed longitudinal bands, twin rectangular rooftop HVAC air-conditioning pods, narrow dark-green and brown accent pinstripes along the left and right edges, tiny dark passenger door window slots."
+    },
+    {
+      "id": "sheet_cars_fleet",
+      "kind": "cars",
+      "cols": 3,
+      "rows": 2,
+      "aspect_ratio": "3:2",
+      "inset": 0.02,
+      "chroma_key": true,
+      "sprites": [
+        {"file": "cpd.png", "width": 30, "height": 62, "remappable": false},
+        {"file": "taxi.png", "width": 30, "height": 60, "remappable": false},
+        {"file": "bus.png", "width": 38, "height": 104, "remappable": false},
+        {"file": "ambulance.png", "width": 32, "height": 70, "remappable": false},
+        {"file": "fireengine.png", "width": 38, "height": 104, "remappable": false},
+        {"file": "el_engine.png", "width": 40, "height": 104, "remappable": false}
+      ],
+      "prompt": "Strict 90-degree orthographic top-down 3x2 grid (6 vertical sprites centered in 6 invisible cells on a solid flat #FF00FF magenta background, NO grid lines, NO borders, NO shadows). Every vehicle is oriented strictly VERTICALLY and facing STRAIGHT DOWN (SOUTH): front bumper and headlights at the BOTTOM edge; rear bumper and taillights at the TOP edge. Row 1: (1,1) 1993 Chicago Police Department cruiser: clean white sedan body with classic Chicago baby-blue racing stripes on hood and trunk, dark navy push-bumper at bottom, red-and-blue emergency roof lightbar, dark tinted front/rear glass; (1,2) Chicago yellow taxicab: vibrant taxi-yellow 4-door sedan with tiny black-and-white checkered trim along left and right fenders, small illuminated yellow roof taxi sign, dark glass; (1,3) long 1993 CTA city transit bus: brushed silver-white rectangular roof with twin white rooftop AC pods, green and red CTA side edge stripes, wide dark panoramic front windshield at the bottom. Row 2: (2,1) Chicago Fire Dept ambulance: white front cab at bottom, boxy white medical module at rear with bold crimson-red cross emblem centered on roof, red side stripes, red-and-white roof lightbar; (2,2) Chicago Fire Dept hook-and-ladder fire engine: bright crimson-red front cab at bottom with chrome bumper and red lightbar, long brushed steel hose bed and detailed silver aluminum extendable ladder rack running lengthwise along the rear deck; (2,3) lead CTA 2400-series elevated train motor car seen from directly above: brushed stainless steel fluted roof with twin HVAC pods, green/brown edge pinstripes, dark grey cab cowl and glowing amber destination board at the bottom front."
+    },
+    {
+      "id": "sheet_peds_locomotion",
+      "kind": "peds",
+      "cols": 4,
+      "rows": 4,
+      "aspect_ratio": "1:1",
+      "inset": 0.02,
+      "chroma_key": true,
+      "poses": [
+        "walk_0", "walk_1", "walk_2", "walk_3",
+        "walk_4", "walk_5", "walk_6", "walk_7",
+        "run_0", "run_1", "run_2", "run_3",
+        "run_4", "run_5", "run_6", "run_7"
+      ],
+      "prompt": "Strict 90-degree orthographic top-down overhead view (camera directly overhead looking straight down at head and shoulders, NOT 3/4 view) 4x4 grid (16 cells on solid flat #FF00FF magenta background, NO grid lines, NO borders, NO shadows). Every cell shows the EXACT same 1990s Chicago pedestrian character seen from directly above, facing STRAIGHT DOWN (SOUTH, toes/nose/eyes pointing toward the bottom of each cell), wearing a bright cyan-blue winter jacket (#38A8E0), dark navy-indigo trousers (#445480), brown hair on top of head, light peach skin hands/face edge, dark shoes, crisp 1px black pixel outline, kept compact near the center of each cell. Rows 1 and 2 (8 frames, top-left to row 2 right): smooth 8-frame top-down walk cycle (1-3: left foot steps south while right arm swings forward south; 4: passing neutral stance; 5-7: right foot steps south while left arm swings forward south; 8: passing neutral stance). Rows 3 and 4 (8 frames): smooth 8-frame top-down running sprint cycle with wider extended foot stride forward/back, vigorous bent-elbow arm pumping, and slight forward shoulder twist."
+    },
+    {
+      "id": "sheet_peds_actions",
+      "kind": "peds",
+      "cols": 4,
+      "rows": 4,
+      "aspect_ratio": "1:1",
+      "inset": 0.02,
+      "chroma_key": true,
+      "poses": [
+        "stand", "armed_stand", "armed_walk_l", "armed_walk_r",
+        "punch_windup", "punch_strike", "punch_follow", "vault",
+        "fall_1", "fall_2", "body_faceup", "body_facedown",
+        "enter_car_1", "enter_car_2", "sit_in_car", "bike_sit"
+      ],
+      "prompt": "Strict 90-degree orthographic top-down overhead view (camera directly overhead looking straight down) 4x4 grid (16 cells on solid flat #FF00FF magenta background, NO grid lines, NO borders, NO shadows). Exact same pedestrian character as sheet_peds_locomotion: bright cyan-blue jacket (#38A8E0), dark navy-indigo trousers (#445480), brown hair, light peach skin, black shoes, crisp 1px dark outline, facing STRAIGHT DOWN (SOUTH). Row 1: (1,1) idle standing neutral top-down shoulders square; (1,2) aiming two-handed pistol straight down (south) with arms extended south holding a small dark handgun; (1,3) walking while aiming pistol straight down, left foot forward; (1,4) walking while aiming pistol straight down, right foot forward. Row 2: (2,1) punch wind-up twisting right shoulder back; (2,2) full right fist punch extended straight down (south); (2,3) punch follow-through twisting left; (2,4) vaulting/jumping crouched low with both arms outstretched forward. Row 3: (3,1) stumbling/reeling backward with arms thrown wide; (3,2) mid-fall leaning horizontal; (3,3) lying completely flat on back face-up (visible peach face, jacket torso, arms and navy legs sprawled vertically); (3,4) lying completely flat face-down (back of brown head, cyan jacket back, navy legs sprawled). Row 4: (4,1) stepping sideways right reaching out to grab a car door handle; (4,2) twisting shoulder sideways slipping into a car seat; (4,3) seated top-down pose with knees tucked forward/south; (4,4) motorcycle riding pose leaning forward with both hands gripping handlebars ahead."
+    },
+    {
+      "id": "sheet_objects_props",
+      "kind": "objects",
+      "cols": 3,
+      "rows": 2,
+      "aspect_ratio": "3:2",
+      "inset": 0.03,
+      "chroma_key": true,
+      "sprites": [
+        {"file": "trashcan.png", "width": 16, "height": 16},
+        {"file": "trashcan_knocked.png", "width": 16, "height": 16},
+        {"file": "trashcan_lid.png", "width": 16, "height": 16},
+        {"file": "dumpster.png", "width": 28, "height": 44},
+        {"file": "barrel.png", "width": 16, "height": 16},
+        {"file": "crane_gantry.png", "width": 64, "height": 64}
+      ],
+      "prompt": "Strict 90-degree orthographic top-down overhead view 3x2 grid (6 street prop sprites centered in 6 invisible cells on a solid flat #FF00FF magenta background, NO grid lines, NO borders, NO drop shadows). Crisp 1990s pixel-art / arcade sprite style with 1px dark silhouette outlines. Row 1: (1,1) round galvanized steel Chicago street trash can seen straight from above: circular corrugated metal rim and dark interior/closed metal top; (1,2) knocked-over galvanized steel trash can lying sideways horizontally from above, open rim on one end with tiny crumpled paper/trash spilling slightly; (1,3) round corrugated galvanized metal trash can lid seen straight from above with a small riveted center loop handle. Row 2: (2,1) vertical dark-green industrial alley dumpster seen from above with heavy steel corner bumpers, black twin plastic hinged flip lids, and lifting pockets; (2,2) upright industrial 55-gallon rusted blue-and-orange steel drum barrel seen from above with circular rim and two small metal bung caps; (2,3) dockside heavy industrial yellow-and-black lattice steel export crane gantry trolley boom and hook assembly seen from straight above, pointing straight down (south)."
+    },
+    {
+      "id": "sheet_payphone",
+      "kind": "objects",
+      "cols": 3,
+      "rows": 1,
+      "aspect_ratio": "16:9",
+      "inset": 0.03,
+      "chroma_key": true,
+      "sprites": [
+        {"file": "payphone_0.png", "width": 28, "height": 28},
+        {"file": "payphone_1.png", "width": 28, "height": 28},
+        {"file": "payphone_2.png", "width": 28, "height": 28}
+      ],
+      "prompt": "Strict 90-degree orthographic top-down overhead view 3x1 horizontal row (3 square street payphone booth sprites evenly spaced left, center, and right on a solid flat #FF00FF magenta background, NO grid lines, NO borders, NO shadows, identical outer booth dimensions across all 3 cells). Each cell shows the EXACT same 1990s Chicago Illinois-Bell street payphone booth seen from straight above (overhead canopy roof in brushed silver aluminum steel frame with deep royal-blue top roof panel, crisp 1px dark outline): (1) Left cell (Idle/silent): brushed silver-steel frame, deep royal-blue roof panel with a crisp white top-down telephone handset icon centered on top, clean silver corner trim; (2) Center cell (Ringing gold pulse): the exact same top-down silver-and-blue payphone booth with the top telephone handset emblem and roof trim glowing bright warm gold-yellow plus crisp golden sound-wave ring arcs radiating slightly off the left and right edges; (3) Right cell (Ringing bright amber-orange pulse): the exact same top-down payphone booth glowing vivid bright amber-orange on top with bold wider orange-yellow sound-wave ring arcs radiating slightly farther off the left and right sides."
+    }
+  ]
+}

@@ -3356,19 +3356,106 @@ fn wasted_card_respawns_at_hospital_and_last_life_is_game_over() {
     w.step(press(Buttons::NONE));
     assert_eq!(w.card, Card::Wasted);
     assert_eq!(w.bust_timer, BUST_TICKS);
+    assert_eq!(
+        w.player_frame(),
+        Some(ppc_sim::peds::frame::BODY),
+        "wasted player lies as a body"
+    );
     run(&mut w, Buttons::NONE, BUST_TICKS as u32);
     assert_eq!(w.card, Card::None);
     assert_eq!(w.lives, 1);
     assert_eq!(w.player.block(), (25, 25), "respawned at the hospital");
+    assert_eq!(
+        w.player_frame(),
+        Some(ppc_sim::player::frames::STAND),
+        "respawned player stands"
+    );
 
     // Losing the last life triggers GAME OVER.
     w.hurt(100);
     w.step(press(Buttons::NONE));
     assert_eq!(w.card, Card::Wasted);
+    assert_eq!(w.player_frame(), Some(ppc_sim::peds::frame::BODY));
     run(&mut w, Buttons::NONE, BUST_TICKS as u32);
     assert_eq!(w.lives, 0);
     assert!(w.game_over);
     assert_eq!(w.card, Card::GameOver);
+    assert_eq!(w.player_frame(), Some(ppc_sim::peds::frame::BODY));
+}
+
+#[test]
+fn wasted_while_entering_car_stays_visible_as_body() {
+    use ppc_formats::cmp::BlockPos;
+    use ppc_sim::peds;
+    use ppc_sim::world::{BUST_TICKS, Card};
+
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..35, 5..35);
+    let mut cmp = Cmp::parse(&b.build()).unwrap();
+    cmp.locations[1][0] = BlockPos { x: 25, y: 25, z: 2 };
+    let mut w = World::new(
+        SimMap::new(cmp, WallTiles::gta(1)),
+        vec![saloon()],
+        SimView::GAME,
+        south(10, 10),
+    );
+    w.park(0, -16, 0, 128);
+    w.step(press(Buttons::ENTER));
+    assert!(matches!(w.doing, Doing::Entering(_)));
+
+    w.hurt(100);
+    w.step(press(Buttons::NONE));
+    assert_eq!(w.card, Card::Wasted);
+    assert!(matches!(w.doing, Doing::Entering(_)));
+    assert_eq!(w.player_frame(), Some(peds::frame::BODY));
+
+    run(&mut w, Buttons::NONE, BUST_TICKS as u32 - 1);
+    assert_eq!(w.card, Card::Wasted);
+    assert!(
+        !matches!(w.doing, Doing::Driving),
+        "wasted player must not finish climbing into car and vanish"
+    );
+    assert_eq!(w.player_frame(), Some(peds::frame::BODY));
+
+    w.step(press(Buttons::NONE));
+    assert_eq!(w.card, Card::None);
+    assert_eq!(w.doing, Doing::OnFoot);
+    assert_eq!(w.player.block(), (25, 25));
+}
+
+#[test]
+fn car_burn_near_wall_ejects_onto_walkable_tile() {
+    use ppc_formats::cmp::BlockPos;
+    use ppc_sim::{cars, peds};
+
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..35, 5..35);
+    b.set(16, 15, 2, block(BUILDING));
+    let mut cmp = Cmp::parse(&b.build()).unwrap();
+    cmp.locations[1][0] = BlockPos { x: 25, y: 25, z: 2 };
+    let mut w = World::new(
+        SimMap::new(cmp, WallTiles::gta(1)),
+        vec![saloon()],
+        SimView::GAME,
+        south(15, 15),
+    );
+    // Park near the east edge of block 15 facing north so the right flank (+12 px X)
+    // falls inside the building at block 16.
+    w.park(0, 10, 0, 0);
+    w.step(press(Buttons::ENTER));
+    run(&mut w, Buttons::NONE, 60);
+    assert_eq!(w.doing, Doing::Driving);
+
+    w.driven.as_mut().unwrap().veh.damage = cars::WRECKED;
+    run(&mut w, Buttons::NONE, cars::FUSE as u32 + 2);
+    assert_eq!(w.doing, Doing::OnFoot);
+    let (bx, by) = w.player.block();
+    assert!(
+        w.map.walkable(bx, by, w.player.layer),
+        "ejected player at ({bx},{by}) layer {} must land on a walkable block",
+        w.player.layer
+    );
+    assert_eq!(w.player_frame(), Some(peds::frame::BODY));
 }
 
 #[test]

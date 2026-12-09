@@ -43,11 +43,11 @@ SHOPS = [
     ("bomb", 136, 50, "N", "Near North"),
 ]
 
-# Export dock on the river's south bank.
-QUAY = (26, 81, 45, 82)          # x0, y0, x1, y1 of the timber quay
-CRANE_BLOCK = (35, 81)           # gantry rail, at the water's edge
-BAY = (35, 83)                   # export bay, two blocks south of the gantry
-STACKS = [(27, 83, 30, 85, 2), (40, 83, 44, 85, 3)]  # container stacks: x0, y0, x1, y1, floors
+# Export dock on the south bank of the Sanitary & Ship Canal.
+QUAY = (26, 227, 45, 228)          # x0, y0, x1, y1 of the timber quay
+CRANE_BLOCK = (35, 227)            # gantry rail, at the water's edge
+BAY = (35, 229)                    # export bay, two blocks south of the gantry
+STACKS = [(27, 229, 30, 231, 2), (40, 229, 44, 231, 3)]  # container stacks: x0, y0, x1, y1, floors
 
 # The Gold Coast garage (job 1's finish): a 5x4 shell on the lot at 147..151, 102..108, its doorway on
 # the north face at (149, 103), the road to the north. The interior is 3x2 blocks behind the door.
@@ -75,7 +75,7 @@ def shop_zones() -> tuple[list[str], list[tuple[str, int, int]]]:
             by0, fy = y, y + 3          # building rows y..y+2, forecourt y+3
         else:
             by0, fy = y + 2, y + 1      # building rows y+2..y+4, forecourt y+1
-        out.append(zone("building", x, by0, x + 5, by0 + 2, side=wall, floors=1, lid="roof_white"))
+        out.append(zone("building", x, by0, x + 5, by0 + 2, side=wall, floors=1, lid="roof_white_plain"))
         out.append(zone("pavement", x + 2, fy, x + 3, fy, lid=bay_lid))
         bays.append((kind, x + 2, fy))
     return out, bays
@@ -85,7 +85,7 @@ def garage_zones() -> list[str]:
     x0, y0, x1, y1 = GARAGE
     dx, dy = GARAGE_DOOR
     return [
-        zone("building", x0, y0, x1, y1, side="parking_garage", floors=1, lid="roof_white"),
+        zone("building", x0, y0, x1, y1, side="parking_garage", floors=1, lid="roof_white_plain"),
         zone("pavement", x0 + 1, y0 + 1, x1 - 1, y1 - 1, lid="respray_bay"),
         zone("pavement", dx, dy, dx, dy, lid="respray_bay"),
     ]
@@ -93,8 +93,8 @@ def garage_zones() -> list[str]:
 
 def dock_zones() -> list[str]:
     out = [
-        zone("pavement", *QUAY, lid="quay"),
-        zone("pavement", BAY[0], BAY[1], BAY[0], BAY[1], lid="export_bay"),
+        zone("pavement", *QUAY, lid="quay", ground="field"),
+        zone("pavement", BAY[0], BAY[1], BAY[0], BAY[1], lid="export_bay", ground="field"),
     ]
     names = ["red", "blue", "green"]
     for (x0, y0, x1, y1, floors) in STACKS:

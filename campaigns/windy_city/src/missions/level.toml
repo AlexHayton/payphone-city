@@ -54,6 +54,73 @@ nums = [1500000, 0]
 # ring), points the arrow at the first phone, then waits for the points target: SCORE_CHECK
 # loops on itself until the score is there, and END 1 completes the chapter (so does the last job).
 
+# >>> BEGIN generated services (tools/windy_gen/place_services.py) >>>
+
+[[decl]]
+id = 9020
+flag = 1
+pos = [114, 51, 3]
+kind = "SPRAY"
+nums = [0]
+
+[[decl]]
+id = 9021
+flag = 1
+pos = [138, 84, 3]
+kind = "SPRAY"
+nums = [0]
+
+[[decl]]
+id = 9022
+flag = 1
+pos = [88, 214, 3]
+kind = "SPRAY"
+nums = [0]
+
+[[decl]]
+id = 9023
+flag = 1
+pos = [158, 84, 3]
+kind = "BOMBSHOP"
+nums = [0]
+
+[[decl]]
+id = 9024
+flag = 1
+pos = [96, 214, 3]
+kind = "BOMBSHOP"
+nums = [0]
+
+[[decl]]
+id = 9025
+flag = 1
+pos = [138, 51, 3]
+kind = "BOMBSHOP"
+nums = [0]
+
+[[decl]]
+id = 9010
+flag = 1
+pos = [2272, 14560, 192]
+kind = "CRANE"
+nums = [-1, 0]
+
+[[decl]]
+id = 9011
+flag = 1
+pos = [35, 229, 3]
+kind = "DUMMY"
+nums = [0, 0]
+
+[[decl]]
+id = 9012
+flag = 1
+pos = [35, 229, 3]
+kind = "TRIGGER"
+nums = [9100, 14]
+
+# <<< END generated services <<<
+
 [[cmd]]
 id = 1
 op = "DISABLE"
@@ -178,7 +245,6 @@ nums = [1500000, 102, 101, 0, 0]
 id = 102
 op = "END"
 nums = [1, 0, 0, 0, 0]
-
 
 # >>> BEGIN generated service commands (tools/windy_gen/place_service commands.py) >>>
 

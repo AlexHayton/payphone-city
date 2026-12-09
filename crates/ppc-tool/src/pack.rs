@@ -1226,6 +1226,15 @@ fn add_tile_bank(
     Ok(())
 }
 
+/// Per-vehicle specifications packed into `STYLE001.G24`.
+///
+/// In `ppc_sim::vehicle::Veh`, `tyre_adhesion_x`, `tyre_adhesion_y`,
+/// `handbrake_friction`, and `thrust` are divided by `mass`, while `moment`
+/// resists rotational torque (`mass * length²`). As a result, `adh_x`, `adh_y`,
+/// `handbrake`, and `thrust_tenths` must scale with `mass_kg`, and `moment`
+/// must scale with `mass_kg * length²` so heavier vehicles handle heavier and
+/// slower rather than faster and slipperier. `thrust_tenths` encodes Q16 thrust
+/// in tenths (`(thrust_tenths << 16) / 10`).
 struct VehicleSpec {
     model: u8,
     vtype: u8,
@@ -1234,7 +1243,7 @@ struct VehicleSpec {
     min_speed: i16,
     mass_kg: i32,
     moment: i32,
-    thrust: i32,
+    thrust_tenths: i32,
     adh_x: i32,
     adh_y: i32,
     handbrake: i32,
@@ -1256,16 +1265,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 31,
             vtype: 4,
             vert: 11,
-            max_speed: 36,
+            max_speed: 38,
             min_speed: -12,
-            mass_kg: 11,
-            moment: 1400,
-            thrust: 22,
-            adh_x: 9500,
-            adh_y: 62000,
-            handbrake: 28000,
-            turn_ratio: 13,
-            cy: -4,
+            mass_kg: 12,
+            moment: 2100,
+            thrust_tenths: 156,
+            adh_x: 10800,
+            adh_y: 56000,
+            handbrake: 36000,
+            turn_ratio: 11,
+            cy: -5,
             value: 3500,
             engine: 0,
             horn: 0,
@@ -1276,16 +1285,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 22,
             vtype: 4,
             vert: 10,
-            max_speed: 30,
-            min_speed: -10,
-            mass_kg: 10,
-            moment: 1360,
-            thrust: 16,
-            adh_x: 9175,
-            adh_y: 60000,
-            handbrake: 30000,
-            turn_ratio: 12,
-            cy: -4,
+            max_speed: 25,
+            min_speed: -9,
+            mass_kg: 11,
+            moment: 1850,
+            thrust_tenths: 94,
+            adh_x: 9800,
+            adh_y: 64000,
+            handbrake: 34000,
+            turn_ratio: 9,
+            cy: -1,
             value: 1500,
             engine: 1,
             horn: 1,
@@ -1296,16 +1305,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 18,
             vtype: 4,
             vert: 11,
-            max_speed: 32,
+            max_speed: 30,
             min_speed: -10,
-            mass_kg: 12,
-            moment: 1600,
-            thrust: 18,
-            adh_x: 9000,
+            mass_kg: 14,
+            moment: 3100,
+            thrust_tenths: 112,
+            adh_x: 9600,
             adh_y: 58000,
-            handbrake: 29000,
-            turn_ratio: 11,
-            cy: -5,
+            handbrake: 32000,
+            turn_ratio: 8,
+            cy: -3,
             value: 2500,
             engine: 2,
             horn: 2,
@@ -1316,16 +1325,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 4,
             vtype: 4,
             vert: 11,
-            max_speed: 35,
-            min_speed: -12,
-            mass_kg: 11,
-            moment: 1380,
-            thrust: 21,
-            adh_x: 9600,
-            adh_y: 65000,
-            handbrake: 32000,
-            turn_ratio: 13,
-            cy: -4,
+            max_speed: 34,
+            min_speed: -11,
+            mass_kg: 12,
+            moment: 1900,
+            thrust_tenths: 144,
+            adh_x: 11000,
+            adh_y: 86000,
+            handbrake: 48000,
+            turn_ratio: 11,
+            cy: -2,
             value: 2000,
             engine: 1,
             horn: 0,
@@ -1336,16 +1345,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 70,
             vtype: 4,
             vert: 10,
-            max_speed: 30,
+            max_speed: 28,
             min_speed: -10,
             mass_kg: 10,
-            moment: 1360,
-            thrust: 16,
-            adh_x: 9175,
-            adh_y: 60000,
-            handbrake: 30000,
-            turn_ratio: 12,
-            cy: -4,
+            moment: 1450,
+            thrust_tenths: 102,
+            adh_x: 9700,
+            adh_y: 70000,
+            handbrake: 40000,
+            turn_ratio: 11,
+            cy: -3,
             value: 1400,
             engine: 1,
             horn: 3,
@@ -1356,16 +1365,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 29,
             vtype: 4,
             vert: 16,
-            max_speed: 28,
-            min_speed: -9,
-            mass_kg: 16,
-            moment: 2400,
-            thrust: 21,
-            adh_x: 9000,
-            adh_y: 58000,
-            handbrake: 28000,
-            turn_ratio: 10,
-            cy: -5,
+            max_speed: 23,
+            min_speed: -8,
+            mass_kg: 18,
+            moment: 4800,
+            thrust_tenths: 124,
+            adh_x: 14000,
+            adh_y: 88000,
+            handbrake: 48000,
+            turn_ratio: 7,
+            cy: 0,
             value: 2400,
             engine: 2,
             horn: 2,
@@ -1376,16 +1385,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 1,
             vtype: 4,
             vert: 24,
-            max_speed: 22,
-            min_speed: -7,
+            max_speed: 18,
+            min_speed: -6,
             mass_kg: 26,
-            moment: 4200,
-            thrust: 26,
-            adh_x: 8400,
-            adh_y: 54000,
-            handbrake: 25000,
-            turn_ratio: 8,
-            cy: -6,
+            moment: 22000,
+            thrust_tenths: 116,
+            adh_x: 17600,
+            adh_y: 140000,
+            handbrake: 72000,
+            turn_ratio: 5,
+            cy: 2,
             value: 2600,
             engine: 3,
             horn: 4,
@@ -1396,16 +1405,16 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 5,
             vtype: 4,
             vert: 16,
-            max_speed: 33,
-            min_speed: -10,
-            mass_kg: 15,
-            moment: 2100,
-            thrust: 23,
-            adh_x: 9400,
-            adh_y: 62000,
-            handbrake: 30000,
-            turn_ratio: 11,
-            cy: -5,
+            max_speed: 29,
+            min_speed: -9,
+            mass_kg: 16,
+            moment: 4200,
+            thrust_tenths: 144,
+            adh_x: 13000,
+            adh_y: 88000,
+            handbrake: 46000,
+            turn_ratio: 8,
+            cy: -1,
             value: 2500,
             engine: 1,
             horn: 0,
@@ -1416,42 +1425,43 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             model: 42,
             vtype: 4,
             vert: 22,
-            max_speed: 27,
+            max_speed: 24,
             min_speed: -8,
             mass_kg: 24,
-            moment: 3900,
-            thrust: 27,
-            adh_x: 8600,
-            adh_y: 56000,
-            handbrake: 26000,
-            turn_ratio: 9,
-            cy: -6,
+            moment: 18000,
+            thrust_tenths: 160,
+            adh_x: 17500,
+            adh_y: 122000,
+            handbrake: 66000,
+            turn_ratio: 6,
+            cy: 1,
             value: 3000,
             engine: 3,
             horn: 4,
             radio: 4,
             sound_fn: 1,
         },
-        _ => VehicleSpec {
+        "boxtruck" => VehicleSpec {
             model: 3,
             vtype: 4,
             vert: 22,
-            max_speed: 24,
-            min_speed: -8,
+            max_speed: 21,
+            min_speed: -7,
             mass_kg: 22,
-            moment: 3600,
-            thrust: 24,
-            adh_x: 8500,
-            adh_y: 55000,
-            handbrake: 26000,
-            turn_ratio: 9,
-            cy: -6,
+            moment: 14500,
+            thrust_tenths: 124,
+            adh_x: 15800,
+            adh_y: 108000,
+            handbrake: 58000,
+            turn_ratio: 6,
+            cy: 2,
             value: 2200,
             engine: 3,
             horn: 4,
             radio: 1,
             sound_fn: 1,
         },
+        _ => vehicle_spec("boxtruck"),
     }
 }
 
@@ -1610,7 +1620,7 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
             cy: spec.cy,
             moment: spec.moment,
             mass: spec.mass_kg << 16,
-            thrust: spec.thrust << 16,
+            thrust: (spec.thrust_tenths << 16) / 10,
             tyre_adhesion_x: spec.adh_x,
             tyre_adhesion_y: spec.adh_y,
             handbrake_friction: spec.handbrake,
@@ -1656,7 +1666,7 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         add_quantized_sprite(&mut b, SpriteCategory::WreckedCar, &charred)?;
     }
 
-    // 3. Peds (189 frames + 64 PED_REMAPS right after car remaps)
+    // 3. Peds (189 civilian frames + 189 cop frames + 64 PED_REMAPS right after car remaps)
     let peds_dir = src_dir.join("sprites").join("peds");
     let peds_manifest = read_json(&peds_dir.join("manifest.json"))?;
     let bands = peds_manifest.get("colour_bands_rgba")?;
@@ -1689,11 +1699,12 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
     for fr in peds_manifest.get("frames")?.as_arr()? {
         ped_imgs.push(read_png_rgba(&peds_dir.join(fr.get("file")?.as_str()?))?);
     }
-    let ped_refs: Vec<&RgbaImage> = ped_imgs.iter().collect();
+    let civ_count = ped_imgs.len().min(189);
+    let ped_refs: Vec<&RgbaImage> = ped_imgs[..civ_count].iter().collect();
     let (ped_clut, ped_end) = build_clut_with_reserved(&ped_refs, &ped_reserved, true);
     let ped_phys = b.add_clut(ped_clut);
     let ped_sp_clut = b.add_sprite_clut(ped_phys);
-    for img in &ped_imgs {
+    for img in &ped_imgs[..civ_count] {
         let px = quantize_image(img, &ped_clut, ped_end, true, &ped_reserved);
         b.add_sprite(
             SpriteCategory::Ped,
@@ -1702,6 +1713,22 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
             ped_sp_clut,
             px,
         )?;
+    }
+    if ped_imgs.len() > civ_count {
+        let cop_refs: Vec<&RgbaImage> = ped_imgs[civ_count..].iter().collect();
+        let (cop_clut, cop_end) = build_clut_with_reserved(&cop_refs, &[], true);
+        let cop_phys = b.add_clut(cop_clut);
+        let cop_sp_clut = b.add_sprite_clut(cop_phys);
+        for img in &ped_imgs[civ_count..] {
+            let px = quantize_image(img, &cop_clut, cop_end, true, &[]);
+            b.add_sprite(
+                SpriteCategory::Ped,
+                img.width as u8,
+                img.height as u8,
+                cop_sp_clut,
+                px,
+            )?;
+        }
     }
 
     // 64 ped remaps matching PED_REMAP_TABLES
@@ -1854,8 +1881,25 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
     };
 
     let (sp_briefcase, bw, bh) = add_obj_seq(&["briefcase.png"])?;
-    let (sp_trashcan, tw, th) = add_obj_seq(&["trashcan.png"])?;
     let (sp_dumpster, dw, dh) = add_obj_seq(&["dumpster.png"])?;
+    let (sp_bin_lid, blw, blh) = add_obj_seq(&[
+        "trashcan_lid.png",
+        "trashcan_lid_tumble_1.png",
+        "trashcan_lid_tumble_2.png",
+        "trashcan_lid_tumble_3.png",
+        "trashcan_lid_tumble_4.png",
+        "trashcan_lid_tumble_5.png",
+        "trashcan_lid_tumble_6.png",
+    ])?;
+    let (sp_bin, tw, th) = add_obj_seq(&[
+        "trashcan.png",
+        "trashcan_tumble_1.png",
+        "trashcan_tumble_2.png",
+        "trashcan_tumble_3.png",
+        "trashcan_tumble_4.png",
+        "trashcan_tumble_5.png",
+        "trashcan_tumble_6.png",
+    ])?;
     let (sp_cone, cw, ch) = add_obj_seq(&[
         "traffic_cone.png",
         "traffic_cone.png",
@@ -1863,8 +1907,35 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         "traffic_cone.png",
         "traffic_cone.png",
     ])?;
+    let (sp_lump, lw, lh) = add_obj_seq(&["lump_0.png", "lump_1.png", "lump_2.png"])?;
     let (sp_barricade, barw, barh) = add_obj_seq(&["barricade.png"; 12])?;
-    let (sp_splat, sw, sh) = add_obj_seq(&["splat.png"])?;
+    let (sp_smoke, smw, smh) = add_obj_seq(&[
+        "tyre_smoke_0.png",
+        "tyre_smoke_1.png",
+        "tyre_smoke_2.png",
+        "tyre_smoke_3.png",
+        "tyre_smoke_4.png",
+        "tyre_smoke_5.png",
+        "tyre_smoke_6.png",
+        "tyre_smoke_7.png",
+        "tyre_smoke_8.png",
+        "tyre_smoke_9.png",
+        "tyre_smoke_10.png",
+    ])?;
+    let (sp_mark, mkw, mkh) = add_obj_seq(&[
+        "skid_mark_0.png",
+        "skid_mark_1.png",
+        "skid_mark_2.png",
+        "skid_mark_3.png",
+    ])?;
+    let (sp_bloody, bmw, bmh) = add_obj_seq(&[
+        "bloody_mark_0.png",
+        "bloody_mark_1.png",
+        "bloody_mark_2.png",
+        "bloody_mark_3.png",
+    ])?;
+    let (sp_spark, spkw, spkh) = add_obj_seq(&["spark.png"])?;
+    let (sp_crane, crnw, crnh) = add_obj_seq(&["crane_gantry.png"])?;
     let (sp_rocket, rw, rh) = add_obj_seq(&["rocket_0.png", "rocket_1.png"])?;
     let (sp_phone, pw, ph) = add_obj_seq(&[
         "payphone_0.png",
@@ -1872,6 +1943,9 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         "payphone_1.png",
         "payphone_2.png",
     ])?;
+    let (sp_rubble_0, rb0w, rb0h) = add_obj_seq(&["rubble_0.png"])?;
+    let (sp_rubble_1, rb1w, rb1h) = add_obj_seq(&["rubble_1.png"])?;
+    let (sp_rubble_2, rb2w, rb2h) = add_obj_seq(&["rubble_2.png"])?;
     let (sp_fire, fw, fh) = add_obj_seq(&[
         "fire_0.png",
         "fire_1.png",
@@ -1882,6 +1956,60 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         "fire_6.png",
         "fire_7.png",
     ])?;
+    let (sp_water_jet, wjw, wjh) = add_obj_seq(&["water_jet_0.png"])?;
+    let (sp_water_jet_end, wjew, wjeh) = add_obj_seq(&["water_jet_1.png"])?;
+    let (sp_cloud, clw, clh) = add_obj_seq(&[
+        "explosion_cloud_0.png",
+        "explosion_cloud_1.png",
+        "explosion_cloud_2.png",
+        "explosion_cloud_3.png",
+        "explosion_cloud_4.png",
+        "explosion_cloud_5.png",
+        "explosion_cloud_6.png",
+        "explosion_cloud_7.png",
+        "explosion_cloud_8.png",
+        "explosion_cloud_9.png",
+        "explosion_cloud_10.png",
+        "explosion_cloud_11.png",
+    ])?;
+    let (sp_splash, splw, splh) = add_obj_seq(&[
+        "water_splash_0.png",
+        "water_splash_1.png",
+        "water_splash_2.png",
+        "water_splash_3.png",
+        "water_splash_4.png",
+        "water_splash_5.png",
+        "water_splash_6.png",
+        "water_splash_7.png",
+        "water_splash_8.png",
+        "water_splash_9.png",
+        "water_splash_10.png",
+        "water_splash_11.png",
+    ])?;
+    let (sp_pool, plw, plh) = add_obj_seq(&[
+        "blood_pool_0.png",
+        "blood_pool_1.png",
+        "blood_pool_2.png",
+        "blood_pool_3.png",
+        "blood_pool_4.png",
+        "blood_pool_5.png",
+        "blood_pool_6.png",
+        "blood_pool_7.png",
+        "blood_pool_8.png",
+        "blood_pool_9.png",
+        "blood_pool_10.png",
+        "blood_pool_11.png",
+    ])?;
+    let (sp_splat, sw, sh) = add_obj_seq(&["splat.png"])?;
+    let (sp_barrel, brlw, brlh) = add_obj_seq(&[
+        "barrel.png",
+        "barrel_tumble_1.png",
+        "barrel_tumble_2.png",
+        "barrel_tumble_3.png",
+        "barrel_tumble_4.png",
+        "barrel_tumble_5.png",
+        "barrel_tumble_6.png",
+    ])?;
     let (sp_bullet, bulw, bulh) = add_obj_seq(&["bullet.png"])?;
     let (sp_flame, flw, flh) = add_obj_seq(&[
         "flame_jet_0.png",
@@ -1889,6 +2017,11 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         "flame_jet_2.png",
         "flame_jet_3.png",
     ])?;
+    let (sp_trail, trw, trh) = add_obj_seq(&["blood_trail.png"])?;
+    let (sp_wep0, w0w, w0h) = add_obj_seq(&["hud_weapon_0.png"])?;
+    let (sp_wep1, w1w, w1h) = add_obj_seq(&["hud_weapon_1.png"])?;
+    let (sp_wep2, w2w, w2h) = add_obj_seq(&["hud_weapon_2.png"])?;
+    let (sp_wep3, w3w, w3h) = add_obj_seq(&["hud_weapon_3.png"])?;
     let (sp_crate, crw, crh) = add_obj_seq(&["crate.png"])?;
     let (sp_crate_open, _, _) = add_obj_seq(&[
         "crate.png",
@@ -1905,6 +2038,22 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         "crate_smash_10.png",
         "crate_smash_11.png",
     ])?;
+    let (sp_frenzy, fzw, fzh) = add_obj_seq(&["hud_brief_icon_5.png"])?;
+    let (sp_armour, arw, arh) = add_obj_seq(&["hud_armour_on.png"])?;
+    let (sp_speed, spw, sph) = add_obj_seq(&["hud_speed_on.png"])?;
+    let (sp_jailfree, jfw, jfh) = add_obj_seq(&["hud_jailfree_on.png"])?;
+    let (sp_life, lfw, lfh) = add_obj_seq(&["hud_cop_on.png"])?;
+    let (sp_mult, mlw, mlh) = add_obj_seq(&["hud_brief_icon_3.png"])?;
+    let (sp_bribe, brbw, brbh) = add_obj_seq(&["hud_cop_off.png"])?;
+    let sp_blank = add_quantized_sprite(
+        &mut b,
+        SpriteCategory::Object,
+        &RgbaImage {
+            width: 4,
+            height: 4,
+            pixels: vec![[0, 0, 0, 0]; 16],
+        },
+    )?;
 
     for obj_idx in 0..=101usize {
         let info = match obj_idx {
@@ -1919,16 +2068,6 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 into: vec![],
             },
             1 => ObjectInfo {
-                width: tw,
-                height: th,
-                depth: 14,
-                sprite: sp_trashcan,
-                weight: 12,
-                aux: 0,
-                status: 2,
-                into: vec![],
-            },
-            2 => ObjectInfo {
                 width: dw,
                 height: dh,
                 depth: 24,
@@ -1936,6 +2075,26 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 weight: 100,
                 aux: 0,
                 status: 8,
+                into: vec![],
+            },
+            2 => ObjectInfo {
+                width: blw,
+                height: blh,
+                depth: 6,
+                sprite: sp_bin_lid,
+                weight: 6,
+                aux: 0,
+                status: 2,
+                into: vec![],
+            },
+            3 => ObjectInfo {
+                width: tw,
+                height: th,
+                depth: 14,
+                sprite: sp_bin,
+                weight: 12,
+                aux: 0,
+                status: 2,
                 into: vec![],
             },
             4 => ObjectInfo {
@@ -1948,6 +2107,16 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 status: 2,
                 into: vec![],
             },
+            5 => ObjectInfo {
+                width: lw,
+                height: lh,
+                depth: 4,
+                sprite: sp_lump,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
             6 | 24 => ObjectInfo {
                 width: barw,
                 height: barh,
@@ -1958,11 +2127,51 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 status: 2,
                 into: vec![],
             },
-            0x0d | 0x40 => ObjectInfo {
-                width: sw,
-                height: sh,
+            0x0a => ObjectInfo {
+                width: smw,
+                height: smh,
+                depth: 4,
+                sprite: sp_smoke,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x0b => ObjectInfo {
+                width: mkw,
+                height: mkh,
                 depth: 2,
-                sprite: sp_splat,
+                sprite: sp_mark,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x0c => ObjectInfo {
+                width: bmw,
+                height: bmh,
+                depth: 2,
+                sprite: sp_bloody,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x0d => ObjectInfo {
+                width: spkw,
+                height: spkh,
+                depth: 4,
+                sprite: sp_spark,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x1e => ObjectInfo {
+                width: crnw,
+                height: crnh,
+                depth: 32,
+                sprite: sp_crane,
                 weight: 0,
                 aux: 0,
                 status: 5,
@@ -1988,6 +2197,36 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 status: 0,
                 into: vec![],
             },
+            0x2b => ObjectInfo {
+                width: rb2w,
+                height: rb2h,
+                depth: 6,
+                sprite: sp_rubble_2,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x2c => ObjectInfo {
+                width: rb0w,
+                height: rb0h,
+                depth: 6,
+                sprite: sp_rubble_0,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x2d => ObjectInfo {
+                width: rb1w,
+                height: rb1h,
+                depth: 6,
+                sprite: sp_rubble_1,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
             0x2e => ObjectInfo {
                 width: fw,
                 height: fh,
@@ -1996,6 +2235,76 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 weight: 0,
                 aux: 0,
                 status: 5,
+                into: vec![],
+            },
+            0x30 => ObjectInfo {
+                width: wjw,
+                height: wjh,
+                depth: 8,
+                sprite: sp_water_jet,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x31 => ObjectInfo {
+                width: wjew,
+                height: wjeh,
+                depth: 8,
+                sprite: sp_water_jet_end,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x33 => ObjectInfo {
+                width: clw,
+                height: clh,
+                depth: 8,
+                sprite: sp_cloud,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x36 => ObjectInfo {
+                width: splw,
+                height: splh,
+                depth: 8,
+                sprite: sp_splash,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x3f => ObjectInfo {
+                width: plw,
+                height: plh,
+                depth: 2,
+                sprite: sp_pool,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x40 => ObjectInfo {
+                width: sw,
+                height: sh,
+                depth: 2,
+                sprite: sp_splat,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x45 => ObjectInfo {
+                width: brlw,
+                height: brlh,
+                depth: 16,
+                sprite: sp_barrel,
+                weight: 16,
+                aux: 0,
+                status: 2,
                 into: vec![],
             },
             0x4a => ObjectInfo {
@@ -2013,6 +2322,56 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 height: flh,
                 depth: 8,
                 sprite: sp_flame,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x4d => ObjectInfo {
+                width: trw,
+                height: trh,
+                depth: 2,
+                sprite: sp_trail,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x4e => ObjectInfo {
+                width: w0w,
+                height: w0h,
+                depth: 8,
+                sprite: sp_wep0,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x4f => ObjectInfo {
+                width: w1w,
+                height: w1h,
+                depth: 8,
+                sprite: sp_wep1,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x50 => ObjectInfo {
+                width: w2w,
+                height: w2h,
+                depth: 8,
+                sprite: sp_wep2,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x51 => ObjectInfo {
+                width: w3w,
+                height: w3h,
+                depth: 8,
+                sprite: sp_wep3,
                 weight: 0,
                 aux: 0,
                 status: 5,
@@ -2038,21 +2397,91 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 status: 5,
                 into: vec![],
             },
+            0x5f => ObjectInfo {
+                width: fzw,
+                height: fzh,
+                depth: 8,
+                sprite: sp_frenzy,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x60 => ObjectInfo {
+                width: arw,
+                height: arh,
+                depth: 8,
+                sprite: sp_armour,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x61 => ObjectInfo {
+                width: spw,
+                height: sph,
+                depth: 8,
+                sprite: sp_speed,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x62 => ObjectInfo {
+                width: jfw,
+                height: jfh,
+                depth: 8,
+                sprite: sp_jailfree,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x63 => ObjectInfo {
+                width: lfw,
+                height: lfh,
+                depth: 8,
+                sprite: sp_life,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x64 => ObjectInfo {
+                width: mlw,
+                height: mlh,
+                depth: 8,
+                sprite: sp_mult,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
+            0x65 => ObjectInfo {
+                width: brbw,
+                height: brbh,
+                depth: 8,
+                sprite: sp_bribe,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
             65 | 66 | 68 | 71 | 72 | 73 => ObjectInfo {
                 width: 8,
                 height: 8,
                 depth: 8,
-                sprite: sp_splat,
+                sprite: sp_blank,
                 weight: 0,
                 aux: 0,
                 status: 3, // invisible
                 into: vec![],
             },
             _ => ObjectInfo {
-                width: crw,
-                height: crh,
-                depth: 10,
-                sprite: sp_briefcase,
+                width: 4,
+                height: 4,
+                depth: 4,
+                sprite: sp_blank,
                 weight: 0,
                 aux: 0,
                 status: 3,
@@ -2349,10 +2778,13 @@ fn object_kind_and_is_car(v: &toml::Value) -> Result<(u8, bool)> {
         .context("object kind must be string or integer")?;
     Ok(match s {
         "briefcase" => (0, false),
-        "trashcan" => (1, false),
-        "dumpster" => (2, false),
+        "dumpster" => (1, false),
+        "trashcan_lid" => (2, false),
+        "trashcan" => (3, false),
         "traffic_cone" | "cone" => (4, false),
         "barricade" => (6, false),
+        "barrel" => (69, false),
+        "tree_trunk" => (68, false),
         "crate" => (0x54, false),
         "bus" => (1, true),
         "boxtruck" => (3, true),
@@ -2382,7 +2814,7 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
     let idx = |x: u8, y: u8| usize::from(y) * 256 + usize::from(x);
 
     let base_side = tiles.side_id(&spec.base_fill)?;
-    let base_roof = tiles.lid_id("roof_tar_gravel")?;
+    let base_roof = tiles.lid_id("roof_tar_plain")?;
     let sidewalk_lid = tiles.lid_id("sidewalk")?;
     let floor_base = Block {
         faces: [0, 0, 0, 0, sidewalk_lid],
@@ -2919,6 +3351,60 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         });
     }
 
+    // Emit static tree trunk colliders (kind == 68) aligned to the canopy centers
+    // of walkable `sidewalk_tree`, `grass_trees`, and `tree_canopy` tiles.
+    type TreeLidOffsets = &'static [(i16, i16)];
+    let tree_lids: [(Option<u8>, TreeLidOffsets); 3] = [
+        (tiles.lid.get("sidewalk_tree").copied(), &[(30, 30)]),
+        (
+            tiles.lid.get("grass_trees").copied(),
+            &[(16, 12), (46, 26), (20, 46)],
+        ),
+        (
+            tiles.lid.get("tree_canopy").copied(),
+            &[(16, 16), (48, 16), (16, 48), (48, 48)],
+        ),
+    ];
+    for y in 0..=255u8 {
+        for x in 0..=255u8 {
+            for z in 1..6usize {
+                let block = grid[idx(x, y)][z];
+                let g = (block.type_map >> 4) & 7;
+                if !(2..=4).contains(&g) || block.slope() != 0 {
+                    continue;
+                }
+                let floor = grid[idx(x, y)][z - 1];
+                let lid_t = floor.faces[4];
+                if lid_t == 0 {
+                    continue;
+                }
+                let Some((_, offsets)) = tree_lids.iter().find(|(id, _)| *id == Some(lid_t)) else {
+                    continue;
+                };
+                let rot = (floor.type_map >> 14) & 3;
+                let oz = 6 * 64 - 1 - (z as i16) * 64;
+                for &(u, v) in *offsets {
+                    let (dx, dy) = match rot {
+                        0 => (u, v),
+                        1 => (64 - v, u),
+                        2 => (64 - u, 64 - v),
+                        _ => (v, 64 - u),
+                    };
+                    b.object(StartupObject {
+                        x: i16::from(x) * 64 + dx,
+                        y: i16::from(y) * 64 + dy,
+                        z: oz,
+                        kind: 68,
+                        remap: 0,
+                        rotation: 0,
+                        pitch: 0,
+                        roll: 0,
+                    });
+                }
+            }
+        }
+    }
+
     let bytes = b.build();
     let cmp = Cmp::parse(&bytes).context("validating generated WINDY.CMP")?;
     let block_count = cmp.blocks.len();
@@ -3173,6 +3659,140 @@ mod tests {
     }
 
     #[test]
+    fn packed_windy_city_trees_collide_with_vehicles() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let cmp = Cmp::parse(&src.read("GTADATA/WINDY.CMP").unwrap()).unwrap();
+        let trunk_count = cmp
+            .objects
+            .iter()
+            .filter(|o| o.kind == 68 && o.remap < 128)
+            .count();
+        assert!(
+            trunk_count > 1000,
+            "expected >1000 tree trunk colliders, got {trunk_count}"
+        );
+
+        let map = ppc_sim::map::SimMap::new(cmp, ppc_sim::map::WallTiles::NONE);
+        // Block (48, 136) has `sidewalk_tree` (rot=0, trunk at offset (30, 30) on layer 3).
+        let tx = (48 * 64 + 30) << 15;
+        let ty = (136 * 64 + 30) << 15;
+        assert!(
+            map.trunk_hit_obb(3, tx, ty, (0, -16384), (16384, 0), 12, 6),
+            "vehicle OBB should hit sidewalk_tree trunk at (48, 136)"
+        );
+
+        // Open road block (134, 141) on layer 3 has no trees.
+        let rx = (134 * 64 + 32) << 15;
+        let ry = (141 * 64 + 32) << 15;
+        assert!(
+            !map.trunk_hit_obb(3, rx, ry, (0, -16384), (16384, 0), 12, 6),
+            "open road at (134, 141) should not hit a tree trunk"
+        );
+    }
+
+    #[test]
+    fn packed_windy_city_object_sprites_and_skid_marks_are_valid() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
+        let cmp = Cmp::parse(&src.read("GTADATA/WINDY.CMP").unwrap()).unwrap();
+
+        let assert_span = |obj_id: usize, expected_frames: usize| -> std::ops::Range<usize> {
+            let info = &style.objects[obj_id];
+            let base = style
+                .object_sprite(info)
+                .unwrap_or_else(|| panic!("missing sprite for object {obj_id:#x}"));
+            base..(base + expected_frames)
+        };
+
+        let r_briefcase = assert_span(0x00, 1);
+        let r_dumpster = assert_span(0x01, 1);
+        let r_bin_lid = assert_span(0x02, 7);
+        let r_bin = assert_span(0x03, 7);
+        let r_cone = assert_span(0x04, 5);
+        let r_lump = assert_span(0x05, 3);
+        let r_barricade = assert_span(0x06, 12);
+        let r_smoke = assert_span(0x0a, 11);
+        let r_mark = assert_span(0x0b, 4);
+        let r_bloody = assert_span(0x0c, 4);
+        let r_cloud = assert_span(0x33, 12);
+        let r_splash = assert_span(0x36, 12);
+        let r_pool = assert_span(0x3f, 12);
+        let r_barrel = assert_span(0x45, 7);
+
+        let ranges = [
+            r_briefcase.clone(),
+            r_dumpster,
+            r_bin_lid.clone(),
+            r_bin.clone(),
+            r_cone,
+            r_lump,
+            r_barricade,
+            r_smoke,
+            r_mark.clone(),
+            r_bloody,
+            r_cloud,
+            r_splash,
+            r_pool,
+            r_barrel,
+        ];
+        for (i, a) in ranges.iter().enumerate() {
+            for (j, b) in ranges.iter().enumerate() {
+                if i < j {
+                    assert!(
+                        a.end <= b.start || b.end <= a.start,
+                        "object sprite ranges {a:?} and {b:?} overlap!"
+                    );
+                }
+            }
+        }
+
+        // Skid mark frame 0 must be dark charcoal, not a yellow briefcase or trash can.
+        let ppc_formats::style::Colour::G24(colour) = &style.colour else {
+            panic!("expected G24 colour data");
+        };
+        let skid_sp = &style.sprites[r_mark.start];
+        let paged = style.sprite(r_mark.start).unwrap();
+        let pal_idx = colour.sprite_palette(skid_sp.clut.unwrap()).unwrap() as usize;
+        let pal = &colour.cluts[pal_idx];
+        let opaque: Vec<[u8; 4]> = paged
+            .to_vec()
+            .into_iter()
+            .filter(|&px| px != 0)
+            .map(|px| pal[px as usize])
+            .collect();
+        assert!(!opaque.is_empty(), "skid mark sprite has no opaque pixels");
+        let avg_luma: f32 = opaque
+            .iter()
+            .map(|c| (f32::from(c[0]) + f32::from(c[1]) + f32::from(c[2])) / 3.0)
+            .sum::<f32>()
+            / opaque.len() as f32;
+        assert!(
+            avg_luma < 64.0,
+            "skid mark should be dark charcoal, got avg_luma={avg_luma}"
+        );
+
+        // Startup trashcans in WINDY.CMP must have kind == 3 (OBJ_BIN) and dumpsters kind == 1.
+        let bins = cmp
+            .objects
+            .iter()
+            .filter(|o| o.kind == 3 && o.remap < 128)
+            .count();
+        let dumpsters = cmp
+            .objects
+            .iter()
+            .filter(|o| o.kind == 1 && o.remap < 128)
+            .count();
+        assert!(bins > 0, "expected startup trashcans with kind == 3");
+        assert!(dumpsters > 0, "expected startup dumpsters with kind == 1");
+    }
+
+    #[test]
     fn windy_city_campaign_script_passes_deterministically() {
         let Some(dist) = find_windy_city_dir() else {
             return;
@@ -3211,6 +3831,434 @@ mod tests {
             first.failures
         );
         assert_eq!(first.hashes, second.hashes);
+    }
+
+    #[test]
+    fn packed_windy_city_cars_have_distinct_balanced_handling() {
+        use ppc_sim::vehicle::{Pedals, Veh};
+
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
+        assert_eq!(style.cars.len(), 10);
+
+        struct Stats {
+            model: u8,
+            max_speed_meta: i16,
+            vmax_bps: f64,
+            v1s_bps: f64,
+            circle_blocks: f64,
+        }
+
+        let to_bps = |spd_q16: i64| (spd_q16 as f64 / 65536.0) * (70.0 / 3.0) / 32.0;
+        let mut by_model: HashMap<u8, (CarInfo, Stats)> = HashMap::new();
+
+        for (idx, ci) in style.cars.iter().enumerate() {
+            // 1. Straight-line acceleration and terminal speed.
+            let mut v = Veh::new(ci, idx, 0, 0, 0);
+            let throttle = Pedals {
+                throttle: true,
+                brake: false,
+                steer: 0,
+                handbrake: false,
+            };
+            let mut v1s_bps = 0.0;
+            for step in 1..=400 {
+                v.step(throttle, false, true);
+                assert!(v.omega.abs() < (40 << 16) && v.speed() < (40 << 16));
+                if step == 23 {
+                    v1s_bps = to_bps(v.speed());
+                }
+            }
+            let vmax_bps = to_bps(v.speed());
+
+            // 2. Full-throttle full-lock turning circle.
+            let mut vc = Veh::new(ci, idx, 0, 0, 0);
+            let turn = Pedals {
+                throttle: true,
+                brake: false,
+                steer: 1,
+                handbrake: false,
+            };
+            let (mut min_x, mut max_x) = (i64::MAX, i64::MIN);
+            let (mut min_y, mut max_y) = (i64::MAX, i64::MIN);
+            for step in 1..=250 {
+                vc.step(turn, false, true);
+                assert!(
+                    vc.omega.abs() < (40 << 16) && vc.speed() < (40 << 16),
+                    "model {} unstable during full-lock turn at step {step}",
+                    ci.model
+                );
+                if step > 80 {
+                    min_x = min_x.min(vc.x);
+                    max_x = max_x.max(vc.x);
+                    min_y = min_y.min(vc.y);
+                    max_y = max_y.max(vc.y);
+                }
+            }
+            let circle_blocks = ((max_x - min_x + max_y - min_y) as f64 / 2.0) / (32.0 * 65536.0);
+
+            // 3. High-speed cornering and handbrake turn stability.
+            let mut vh = Veh::new(ci, idx, 0, 0, 0);
+            for _ in 0..47 {
+                vh.step(throttle, false, true);
+            }
+            let hb_turn = Pedals {
+                throttle: true,
+                brake: false,
+                steer: 1,
+                handbrake: true,
+            };
+            for step in 1..=120 {
+                vh.step(hb_turn, false, true);
+                assert!(
+                    vh.omega.abs() < (40 << 16) && vh.speed() < (40 << 16),
+                    "model {} unstable during handbrake turn at step {step}",
+                    ci.model
+                );
+            }
+
+            let stats = Stats {
+                model: ci.model,
+                max_speed_meta: ci.max_speed,
+                vmax_bps,
+                v1s_bps,
+                circle_blocks,
+            };
+            by_model.insert(ci.model, (ci.clone(), stats));
+        }
+
+        // Strict top-speed hierarchy:
+        // bus (1) < boxtruck (3) < fedvan (29) < fireengine (42) < sedan (22)
+        // < taxi (70) < ambulance (5) < towncar (18) < cpd (4) < muscle (31).
+        let order = [1u8, 3, 29, 42, 22, 70, 5, 18, 4, 31];
+        for win in order.windows(2) {
+            let lo = &by_model[&win[0]].1;
+            let hi = &by_model[&win[1]].1;
+            assert!(
+                lo.vmax_bps < hi.vmax_bps,
+                "expected model {} ({:.2} b/s) < model {} ({:.2} b/s)",
+                lo.model,
+                lo.vmax_bps,
+                hi.model,
+                hi.vmax_bps
+            );
+            assert!(
+                lo.max_speed_meta < hi.max_speed_meta,
+                "expected max_speed {} ({}) < {} ({})",
+                lo.model,
+                lo.max_speed_meta,
+                hi.model,
+                hi.max_speed_meta
+            );
+        }
+
+        let bus = &by_model[&1].1;
+        let boxtruck = &by_model[&3].1;
+        let sedan = &by_model[&22].1;
+        let taxi = &by_model[&70].1;
+        let towncar = &by_model[&18].1;
+        let cpd = &by_model[&4].1;
+        let muscle = &by_model[&31].1;
+
+        assert!(bus.vmax_bps <= 7.0, "bus too fast: {:.2} b/s", bus.vmax_bps);
+        assert!(
+            (8.0..=10.5).contains(&sedan.vmax_bps),
+            "sedan out of range: {:.2} b/s",
+            sedan.vmax_bps
+        );
+        assert!(
+            (12.5..=15.0).contains(&muscle.vmax_bps),
+            "muscle out of range: {:.2} b/s",
+            muscle.vmax_bps
+        );
+        assert!(
+            muscle.vmax_bps >= 2.0 * bus.vmax_bps,
+            "expected >=2x speed spread between muscle ({:.2}) and bus ({:.2})",
+            muscle.vmax_bps,
+            bus.vmax_bps
+        );
+        assert!(
+            muscle.v1s_bps > sedan.v1s_bps && sedan.v1s_bps > bus.v1s_bps,
+            "expected distinct 1s launch speeds: muscle={:.2}, sedan={:.2}, bus={:.2}",
+            muscle.v1s_bps,
+            sedan.v1s_bps,
+            bus.v1s_bps
+        );
+
+        // Distinct cornering feel.
+        assert!(
+            taxi.circle_blocks < sedan.circle_blocks,
+            "taxi ({:.2}) should turn tighter than sedan ({:.2})",
+            taxi.circle_blocks,
+            sedan.circle_blocks
+        );
+        assert!(
+            sedan.circle_blocks < towncar.circle_blocks
+                && sedan.circle_blocks < boxtruck.circle_blocks,
+            "sedan ({:.2}) should turn tighter than towncar ({:.2}) and boxtruck ({:.2})",
+            sedan.circle_blocks,
+            towncar.circle_blocks,
+            boxtruck.circle_blocks
+        );
+        assert!(
+            cpd.circle_blocks < muscle.circle_blocks,
+            "cpd ({:.2}) should turn tighter than muscle ({:.2})",
+            cpd.circle_blocks,
+            muscle.circle_blocks
+        );
+
+        // Sedan and taxi must not share identical handling parameters.
+        let sedan_ci = &by_model[&22].0;
+        let taxi_ci = &by_model[&70].0;
+        assert_ne!(sedan_ci.thrust, taxi_ci.thrust);
+        assert_ne!(sedan_ci.turn_ratio, taxi_ci.turn_ratio);
+        assert_ne!(sedan_ci.tyre_adhesion_y, taxi_ci.tyre_adhesion_y);
+    }
+
+    #[test]
+    fn packed_windy_city_ped_sprites_have_consistent_size() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
+        assert_eq!(style.sprite_count(SpriteCategory::Ped), 378);
+
+        #[derive(Clone, Copy)]
+        struct PedMetrics {
+            opaque_px: usize,
+            bbox_w: usize,
+            bbox_h: usize,
+            cx: f64,
+            cy: f64,
+            jacket_w: usize,
+            jacket_px: usize,
+            hair_px: usize,
+            hair_cx: f64,
+            hair_cy: f64,
+            trouser_px: usize,
+        }
+
+        let measure = |frame: usize| -> PedMetrics {
+            let sp_idx = style
+                .sprite_index(SpriteCategory::Ped, frame)
+                .unwrap_or_else(|| panic!("missing ped frame {frame}"));
+            let sp = &style.sprites[sp_idx];
+            assert_eq!(
+                (sp.width, sp.height),
+                (20, 20),
+                "ped frame {frame} dimensions must be 20x20"
+            );
+            let pixels = style.sprite(sp_idx).unwrap().to_vec();
+            assert_eq!(pixels.len(), 400);
+
+            let (mut min_x, mut max_x, mut min_y, mut max_y) = (20, 0, 20, 0);
+            let (mut sum_x, mut sum_y, mut opaque_px) = (0usize, 0usize, 0usize);
+            let (mut j_min_x, mut j_max_x, mut jacket_px) = (20, 0, 0usize);
+            let (mut h_sum_x, mut h_sum_y, mut hair_px) = (0usize, 0usize, 0usize);
+            let mut trouser_px = 0usize;
+
+            for y in 0..20usize {
+                for x in 0..20usize {
+                    let idx = pixels[y * 20 + x];
+                    if idx == 0 {
+                        continue;
+                    }
+                    opaque_px += 1;
+                    sum_x += x;
+                    sum_y += y;
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                    min_y = min_y.min(y);
+                    max_y = max_y.max(y);
+                    match idx {
+                        3..=4 => {
+                            hair_px += 1;
+                            h_sum_x += x;
+                            h_sum_y += y;
+                        }
+                        5..=7 => {
+                            jacket_px += 1;
+                            j_min_x = j_min_x.min(x);
+                            j_max_x = j_max_x.max(x);
+                        }
+                        8..=9 => trouser_px += 1,
+                        _ => {}
+                    }
+                }
+            }
+            assert!(opaque_px > 0, "ped frame {frame} is empty");
+            PedMetrics {
+                opaque_px,
+                bbox_w: max_x - min_x + 1,
+                bbox_h: max_y - min_y + 1,
+                cx: sum_x as f64 / opaque_px as f64,
+                cy: sum_y as f64 / opaque_px as f64,
+                jacket_w: if jacket_px > 0 {
+                    j_max_x - j_min_x + 1
+                } else {
+                    0
+                },
+                jacket_px,
+                hair_px,
+                hair_cx: if hair_px > 0 {
+                    h_sum_x as f64 / hair_px as f64
+                } else {
+                    0.0
+                },
+                hair_cy: if hair_px > 0 {
+                    h_sum_y as f64 / hair_px as f64
+                } else {
+                    0.0
+                },
+                trouser_px,
+            }
+        };
+
+        for frame in 0..189usize {
+            let m = measure(frame);
+            assert!(
+                m.hair_px > 0 && m.jacket_px > 0,
+                "ped frame {frame} must contain both hair and jacket remap indices"
+            );
+        }
+
+        let stand = measure(98);
+        let check_upright_group = |name: &str, frames: &[usize], cyclic: bool| {
+            let ms: Vec<PedMetrics> = frames.iter().map(|&f| measure(f)).collect();
+            for (&f, m) in frames.iter().zip(&ms) {
+                assert!(
+                    (11..=15).contains(&m.bbox_w),
+                    "{name} frame {f} opaque width {} outside 11..=15",
+                    m.bbox_w
+                );
+                assert!(
+                    (10..=14).contains(&m.jacket_w),
+                    "{name} frame {f} jacket width {} outside 10..=14",
+                    m.jacket_w
+                );
+                let j_rel = m.jacket_px as f64 / stand.jacket_px as f64;
+                assert!(
+                    (0.70..=1.30).contains(&j_rel),
+                    "{name} frame {f} jacket px {} ({j_rel:.2}x stand {}) out of +-30% bounds",
+                    m.jacket_px,
+                    stand.jacket_px
+                );
+                let h_rel = m.hair_px as f64 / stand.hair_px as f64;
+                assert!(
+                    (0.70..=1.30).contains(&h_rel),
+                    "{name} frame {f} hair px {} ({h_rel:.2}x stand {}) out of +-30% bounds",
+                    m.hair_px,
+                    stand.hair_px
+                );
+                assert!(
+                    (m.hair_cx - stand.hair_cx).abs() <= 1.8
+                        && (m.hair_cy - stand.hair_cy).abs() <= 1.8,
+                    "{name} frame {f} hair centroid ({:.2}, {:.2}) drifted from stand ({:.2}, {:.2})",
+                    m.hair_cx,
+                    m.hair_cy,
+                    stand.hair_cx,
+                    stand.hair_cy
+                );
+                assert!(
+                    (m.cx - 9.5).abs() <= 1.5 && (m.cy - 9.5).abs() <= 2.0,
+                    "{name} frame {f} opaque centroid ({:.2}, {:.2}) off-center",
+                    m.cx,
+                    m.cy
+                );
+            }
+            let pairs = if cyclic {
+                ms.len()
+            } else {
+                ms.len().saturating_sub(1)
+            };
+            for i in 0..pairs {
+                let a = ms[i];
+                let b = ms[(i + 1) % ms.len()];
+                let px_diff = a.opaque_px.abs_diff(b.opaque_px) as f64
+                    / (a.opaque_px.max(b.opaque_px) as f64);
+                assert!(
+                    px_diff <= 0.25,
+                    "{name} frames {}->{} pixel delta {:.2} > 0.25",
+                    frames[i],
+                    frames[(i + 1) % frames.len()],
+                    px_diff
+                );
+                assert!(
+                    a.bbox_w.abs_diff(b.bbox_w) <= 2 && a.bbox_h.abs_diff(b.bbox_h) <= 3,
+                    "{name} frames {}->{} bbox jump {}x{} -> {}x{}",
+                    frames[i],
+                    frames[(i + 1) % frames.len()],
+                    a.bbox_w,
+                    a.bbox_h,
+                    b.bbox_w,
+                    b.bbox_h
+                );
+            }
+        };
+
+        let walk: Vec<usize> = (0..8).collect();
+        let run: Vec<usize> = (8..16).collect();
+        let armed_walk: Vec<usize> = (99..107).collect();
+        let armed_run: Vec<usize> = (107..115).collect();
+        let punch: Vec<usize> = (50..56).collect();
+        let run_punch: Vec<usize> = (181..189).collect();
+
+        check_upright_group("stand", &[98], false);
+        check_upright_group("walk", &walk, true);
+        check_upright_group("run", &run, true);
+        check_upright_group("armed_stand", &[89], false);
+        check_upright_group("armed_walk", &armed_walk, true);
+        check_upright_group("armed_run", &armed_run, true);
+        check_upright_group("punch", &punch, false);
+        check_upright_group("run_punch", &run_punch, true);
+
+        for frame in 41..=44 {
+            let m = measure(frame);
+            assert!(
+                m.hair_px > 0 && m.jacket_px > 0 && m.trouser_px > 0,
+                "lying frame {frame} must contain hair, jacket, and trousers"
+            );
+            assert!(
+                (10..=14).contains(&m.bbox_w),
+                "lying frame {frame} width {} outside 10..=14",
+                m.bbox_w
+            );
+        }
+
+        let civ_clut = style.sprites[style.sprite_index(SpriteCategory::Ped, 98).unwrap()].clut;
+        for f in 0..189usize {
+            let civ_m = measure(f);
+            let cop_frame = 189 + f;
+            let cop_sp_idx = style
+                .sprite_index(SpriteCategory::Ped, cop_frame)
+                .unwrap_or_else(|| panic!("missing cop ped frame {cop_frame}"));
+            let cop_sp = &style.sprites[cop_sp_idx];
+            assert_ne!(
+                cop_sp.clut, civ_clut,
+                "cop ped frame {cop_frame} should use dedicated CPD CLUT"
+            );
+            let cop_m = measure(cop_frame);
+            assert!(cop_m.opaque_px > 0, "cop ped frame {cop_frame} is empty");
+            assert!(
+                cop_m.bbox_w.abs_diff(civ_m.bbox_w) <= 1
+                    && cop_m.bbox_h.abs_diff(civ_m.bbox_h) <= 1,
+                "cop frame {cop_frame} bbox {}x{} diverges from civ frame {f} {}x{}",
+                cop_m.bbox_w,
+                cop_m.bbox_h,
+                civ_m.bbox_w,
+                civ_m.bbox_h
+            );
+            assert!(
+                (cop_m.cx - 9.5).abs() <= 1.5 && (cop_m.cy - 9.5).abs() <= 2.0,
+                "cop frame {cop_frame} opaque centroid ({:.2}, {:.2}) off-center",
+                cop_m.cx,
+                cop_m.cy
+            );
+        }
     }
 
     struct TempTestDir(PathBuf);
