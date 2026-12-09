@@ -8,6 +8,7 @@
 //! DOS game-frame beat (the player's car and the DOS camera) interpolate
 //! linearly across their exact 2-tick window.
 
+use crate::impact::{ImpactParticles, ImpactSprite};
 use ppc_assets::Dataset;
 use ppc_assets::level::Level;
 use ppc_render::glam::Vec3;
@@ -219,6 +220,8 @@ pub struct Game {
     prev_traffic: Vec<(u64, ([i32; 3], i32))>,
     /// The crowd before the last tick, by slot.
     prev_peds: Vec<Option<([i32; 3], i32)>>,
+    /// Cosmetic impact particles, kept outside the authoritative simulation.
+    impact_particles: ImpactParticles,
     /// The `23.333 Hz` DOS-frame state before and at the last DOS frame, for
     /// exact 2-tick interpolation of the driven car and camera.
     prev_dos: DosSnapshot,
@@ -269,6 +272,7 @@ impl Game {
             prev: Snapshot::of(&world),
             prev_traffic: traffic_poses(&world),
             prev_peds: ped_poses(&world),
+            impact_particles: ImpactParticles::new(),
             lamps: world.traffic.lamps(&world.map),
             world,
             pacer: Pacer::default(),
@@ -310,8 +314,17 @@ impl Game {
             self.prev = Snapshot::of(&self.world);
             self.prev_traffic = traffic_poses(&self.world);
             self.prev_peds = ped_poses(&self.world);
+            let impact_before = ImpactParticles::snapshot(&self.world);
+            let audio_start = self.world.pending_audio().len();
             self.recording.record(self.world.tick, input);
             self.world.step(input);
+            let new_audio = self
+                .world
+                .pending_audio()
+                .get(audio_start..)
+                .unwrap_or_default();
+            self.impact_particles
+                .after_tick(&self.world, &impact_before, new_audio);
             let cur_dos = DosSnapshot::of(&self.world);
             if is_dos_frame(self.world.tick) {
                 self.prev_dos = self.now_dos;
@@ -338,6 +351,11 @@ impl Game {
             }
         }
         n
+    }
+
+    /// Visible impact particles interpolated between simulation ticks.
+    pub(crate) fn impact_sprites(&self) -> Vec<ImpactSprite> {
+        self.impact_particles.sprites(self.pacer.alpha())
     }
 
     /// Horizontal velocity of the player's driven car in world pixels per second

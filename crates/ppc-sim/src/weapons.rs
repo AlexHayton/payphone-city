@@ -1144,8 +1144,8 @@ impl Weapons {
             }
         } else if s.owner.is_some()
             && s.kind != Kind::Flame
-            && !friends_bullet
             && self.hits_target(&s, ox, oy)
+            && (!friends_bullet || self.target.is_some_and(|t| t.car.is_some()))
         {
             // Somebody else's shot on the player: on foot it hits him, in
             // a car the car.

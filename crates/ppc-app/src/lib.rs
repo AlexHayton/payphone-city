@@ -11,6 +11,7 @@ mod controls;
 mod game;
 mod gamepad;
 mod hud;
+mod impact;
 mod launcher;
 mod map_view;
 mod menu;

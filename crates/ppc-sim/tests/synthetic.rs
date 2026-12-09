@@ -790,6 +790,37 @@ fn a_friends_bullets_pass_through_the_player_to_kill_his_goal() {
 }
 
 #[test]
+fn a_friends_bullet_hits_the_players_car_before_his_goal() {
+    let mut w = ped_scene(
+        &format!(
+            "300 1 ({},{},256) FUTUREPED 0 0\n301 1 ({},{},256) FUTUREPED 0 0\n",
+            px(29),
+            px(29),
+            px(25),
+            px(29)
+        ),
+        "10 PED_ON 300 0 -1 0 0\n11 PED_ON 301 0 -1 0 0\n\
+         12 CHANGE_PED_TYPE 301 0 -1 0 0\n13 CHANGE_PED_TYPE 300 0 -1 43 301\n\
+         14 DONOWT 0 0 0 0 0\n",
+    );
+    w.put_in_car(0, 27, 29, 0);
+    run(&mut w, Buttons::NONE, 20);
+    let (guard, man) = (
+        w.peds.p[ped_slot(&w, 300)].serial,
+        w.peds.p[ped_slot(&w, 301)].serial,
+    );
+    assert_eq!(w.peds.aims.get(&guard), Some(&ppc_sim::peds::Aim::Ped(man)));
+
+    let damage = w.driven.as_ref().unwrap().veh.damage;
+    assert!(count_shots(&mut w, 400) > 0);
+    assert!(
+        w.driven.as_ref().unwrap().veh.damage > damage,
+        "the shot damages the car"
+    );
+    assert_eq!(w.peds.killers.get(&man), None, "the car blocks the shot");
+}
+
+#[test]
 fn a_type_12_guard_shoots_at_his_car_across_a_checkpoint() {
     // `CHANGE_PED_TYPE <ped> 0 -1 12 <car>`: "Enemy Guard, shoots at
     // vehicle TARGET" (Carnage3D's `docs/ped.txt`). He stands two blocks

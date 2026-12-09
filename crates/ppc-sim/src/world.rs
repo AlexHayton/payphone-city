@@ -864,6 +864,11 @@ impl World {
         std::mem::take(&mut self.audio)
     }
 
+    /// Read pending audio events without consuming them.
+    pub fn pending_audio(&self) -> &[crate::audio::AudioEvent] {
+        &self.audio
+    }
+
     /// Drain one-shot HUD events emitted since the last call.
     pub fn drain_hud(&mut self) -> Vec<crate::hud::HudEvent> {
         std::mem::take(&mut self.hud)

@@ -804,6 +804,23 @@ impl Scene {
                 0.0,
             ));
         }
+        for particle in game.impact_sprites() {
+            let z = world.map.ground_z(particle.x, particle.y, particle.layer);
+            let pos = from_sim([particle.x, particle.y, z.saturating_add(particle.height)]);
+            let sprites = object_sprite(
+                style,
+                &self.atlas,
+                particle.object,
+                particle.frame,
+                pos,
+                sim_angle(particle.angle + 128),
+            );
+            if particle.spark {
+                out.extend(sprites.map(unlit));
+            } else {
+                out.extend(sprites);
+            }
+        }
         out
     }
 
