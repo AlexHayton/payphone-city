@@ -651,7 +651,6 @@ pub struct SpriteRenderer {
     car_stencil_pipeline: wgpu::RenderPipeline,
     ssr_pipeline: wgpu::RenderPipeline,
     ssr_car_stencil_pipeline: wgpu::RenderPipeline,
-    ssr_shadow_pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     globals: wgpu::Buffer,
     instances: wgpu::Buffer,
@@ -827,11 +826,6 @@ impl SpriteRenderer {
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         });
-        let gbuf_preserve_target = Some(wgpu::ColorTargetState {
-            format: SSR_GBUF_FORMAT,
-            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-            write_mask: wgpu::ColorWrites::ALL,
-        });
         let pipeline = make_pipeline(
             "sprites",
             "fs_main",
@@ -857,7 +851,6 @@ impl SpriteRenderer {
             std::slice::from_ref(&color_target),
         );
         let ssr_targets = [color_target.clone(), gbuf_write_target];
-        let ssr_shadow_targets = [color_target, gbuf_preserve_target];
         let ssr_pipeline = make_pipeline(
             "sprites (ssr)",
             "fs_main_ssr",
@@ -870,19 +863,12 @@ impl SpriteRenderer {
             car_stencil,
             &ssr_targets,
         );
-        let ssr_shadow_pipeline = make_pipeline(
-            "sprites (ssr shadow)",
-            "fs_main_ssr_shadow",
-            wgpu::StencilState::default(),
-            &ssr_shadow_targets,
-        );
         let capacity = 1024;
         SpriteRenderer {
             pipeline,
             car_stencil_pipeline,
             ssr_pipeline,
             ssr_car_stencil_pipeline,
-            ssr_shadow_pipeline,
             bind_group,
             globals,
             instances: Self::instance_buffer(device, capacity),
@@ -973,8 +959,7 @@ impl SpriteRenderer {
         for &(kind, ref range) in &self.runs {
             pass.set_pipeline(match kind {
                 SpriteRunKind::Car => &self.ssr_car_stencil_pipeline,
-                SpriteRunKind::Shadow => &self.ssr_shadow_pipeline,
-                SpriteRunKind::Normal => &self.ssr_pipeline,
+                SpriteRunKind::Normal | SpriteRunKind::Shadow => &self.ssr_pipeline,
             });
             pass.draw(0..6, range.clone());
         }

@@ -34,6 +34,8 @@ jobs:
         with:
           key: web
           cache-on-failure: true
+      - name: Set build commit
+        run: echo "PPC_COMMIT_HASH=$(git rev-parse --short=7 "$GITHUB_SHA")" >> "$GITHUB_ENV"
       - name: Build the bundle
         run: sh tools/web/build.sh
         env:

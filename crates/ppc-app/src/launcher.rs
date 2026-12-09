@@ -15,6 +15,8 @@ use ppc_audio::MenuSfx;
 
 use preview::PackPreview;
 
+const BUILD_COMMIT: Option<&str> = option_env!("PPC_COMMIT_HASH");
+
 pub const IMPORT_DISCLAIMER: &str = "Select a local folder or archive containing a Payphone City mod pack, or user-supplied data files from the 1997 PC release of Grand Theft Auto and its 1969/1961 mission packs. No third-party game files are included; Payphone City is an independent project not affiliated with Take-Two Interactive or Rockstar Games.";
 
 /// Exact layout mode chosen from the current viewport dimensions.
@@ -765,7 +767,8 @@ impl Launcher {
         }
 
         // Bottom hints / status / remove pointer button
-        let info_y = footer.max.y - 16.0;
+        let show_commit = self.is_web && BUILD_COMMIT.is_some_and(|s| !s.is_empty());
+        let info_y = footer.max.y - if show_commit { 24.0 } else { 16.0 };
         let selected_removable = match self.cards.get(self.selected) {
             Some(LauncherCard {
                 kind:
@@ -809,6 +812,16 @@ impl Launcher {
                 hint,
                 FontId::proportional(12.0),
                 Color32::from_rgb(140, 148, 168),
+            );
+        }
+
+        if show_commit && let Some(commit) = BUILD_COMMIT {
+            painter.text(
+                pos2(footer.center().x, footer.max.y - 7.0),
+                Align2::CENTER_CENTER,
+                format!("BUILD {commit}"),
+                FontId::proportional(9.5),
+                Color32::from_rgb(112, 121, 142),
             );
         }
 
