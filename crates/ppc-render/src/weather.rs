@@ -13,21 +13,27 @@ pub fn puddle_at(x: f32, y: f32, wetness: f32) -> f32 {
     if wetness <= 0.14 {
         return 0.0;
     }
-    let hash2 = |px: f32, py: f32| -> f32 {
-        let h = px * 127.1 + py * 311.7;
-        (h.sin() * 43_758.547).fract().rem_euclid(1.0)
+    let hash2 = |ix: i32, iy: i32| -> f32 {
+        let mut h = (ix as u32)
+            .wrapping_mul(374_761_393)
+            .wrapping_add((iy as u32).wrapping_mul(668_265_263));
+        h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+        h ^= h >> 16;
+        (h >> 8) as f32 * (1.0 / 16_777_216.0)
     };
     let value_noise = |px: f32, py: f32| -> f32 {
-        let ix = px.floor();
-        let iy = py.floor();
-        let fx = px - ix;
-        let fy = py - iy;
+        let ix_f = px.floor();
+        let iy_f = py.floor();
+        let fx = px - ix_f;
+        let fy = py - iy_f;
+        let ix = ix_f as i32;
+        let iy = iy_f as i32;
         let ux = fx * fx * (3.0 - 2.0 * fx);
         let uy = fy * fy * (3.0 - 2.0 * fy);
         let a = hash2(ix, iy);
-        let b = hash2(ix + 1.0, iy);
-        let c = hash2(ix, iy + 1.0);
-        let d = hash2(ix + 1.0, iy + 1.0);
+        let b = hash2(ix + 1, iy);
+        let c = hash2(ix, iy + 1);
+        let d = hash2(ix + 1, iy + 1);
         let ab = a + (b - a) * ux;
         let cd = c + (d - c) * ux;
         ab + (cd - ab) * uy

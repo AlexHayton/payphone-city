@@ -52,29 +52,33 @@ fn decode_depth16(rg: vec2<f32>) -> f32 {
     return (q / 65535.0) * u.ssr_params.y;
 }
 
-fn hash2(p: vec2<f32>) -> f32 {
-    let h = dot(p, vec2<f32>(127.1, 311.7));
-    return fract(sin(h) * 43758.5453123);
+fn hash2(p: vec2<i32>) -> f32 {
+    var h = bitcast<u32>(p.x) * 374761393u + bitcast<u32>(p.y) * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    h = h ^ (h >> 16u);
+    return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 
 fn value_noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
+    let i_f = floor(p);
+    let f = p - i_f;
+    let i = vec2<i32>(i_f);
     let uv = f * f * (3.0 - 2.0 * f);
     let a = hash2(i);
-    let b = hash2(i + vec2<f32>(1.0, 0.0));
-    let c = hash2(i + vec2<f32>(0.0, 1.0));
-    let d = hash2(i + vec2<f32>(1.0, 1.0));
+    let b = hash2(i + vec2<i32>(1, 0));
+    let c = hash2(i + vec2<i32>(0, 1));
+    let d = hash2(i + vec2<i32>(1, 1));
     return mix(mix(a, b, uv.x), mix(c, d, uv.x), uv.y);
 }
 
 fn rain_ripples(world_xy: vec2<f32>, time: f32, cell_size: f32, seed_off: vec2<f32>) -> vec3<f32> {
     let p = world_xy / cell_size + seed_off;
-    let cell = floor(p);
-    let f = fract(p);
+    let cell_f = floor(p);
+    let f = p - cell_f;
+    let cell = vec2<i32>(cell_f);
     let h1 = hash2(cell);
-    let h2 = hash2(cell + vec2<f32>(19.7, 47.3));
-    let h3 = hash2(cell + vec2<f32>(73.1, 11.9));
+    let h2 = hash2(cell + vec2<i32>(19, 47));
+    let h3 = hash2(cell + vec2<i32>(73, 11));
     let center = vec2<f32>(0.24 + h1 * 0.52, 0.24 + h2 * 0.52);
     let age = fract(time * 1.15 + h3);
     let delta = f - center;
