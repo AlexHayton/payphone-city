@@ -373,6 +373,23 @@ missions.
     `3921 UNLOCK_DOOR 1020`), whose second number is the car. What the
     original reads from a trigger's record there is unknown; the VM
     unlocks nothing.
+- **`SET_NO_COLLIDE`** keeps the car `p1` names from harm, and
+  **`SET_COLLIDE`** (in no stock section) undoes it; each pays `p5` and
+  takes `p2`. The name misleads: AmiGTA1 reads it as "cannot be damaged"
+  (the original's `car+0x11f = 99`), so the car still collides, but a ram,
+  a bullet or a fire does it no damage, while a burst, `EXPLODE_CAR` or a
+  blast still wrecks it. Of the 15 stock uses, five guard a `FUTURECAR`
+  just made and locked (`4320 PARKED_ON 1200`, `4322 LOCK_DOOR 1200`,
+  `4330 SET_NO_COLLIDE 1200`), and most of the rest follow a `DESTROY` of
+  the same car, where the wreck takes no more harm anyway. These are
+  guesses:
+  - **An unmade car**, or a name that is no car, changes nothing, and the
+    command still pays and takes `p2` (AmiGTA1).
+  - **A released car keeps the guard.** `RESET` and `FREEUP_CAR` clear
+    the lock but not this, as in AmiGTA1; the flag goes only when the
+    fleet slot is reused.
+  - **The car he drives** is not in the fleet, so the guard does not
+    follow him into it; every stock guarded car is locked or wrecked.
 - **`DUMMY_DRIVE_ON`** waits for a type-2 pedestrian to board car p1.
   Boarding happens independently of this process: [202] lines 259–262 poll
   `IS_PED_IN_CAR` before issuing the command. Once the driver has boarded,

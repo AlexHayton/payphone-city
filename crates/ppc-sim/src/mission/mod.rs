@@ -381,6 +381,8 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::ExplNoFire,
     Op::KillPed,
     Op::UnlockDoor,
+    Op::SetNoCollide,
+    Op::SetCollide,
     Op::FreezeTimed,
     Op::FreezeEnter,
     Op::UnfreezeEnter,

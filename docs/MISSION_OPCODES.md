@@ -229,6 +229,11 @@ them.
     outside, closes the door, and pays the reward.
     `LOCK_DOOR` and `UNLOCK_DOOR` lock and unlock the named car; beside a
     locked car the player's Enter does nothing. Both pay p5 and take p2.
+    `SET_NO_COLLIDE` keeps the named car from harm: a ram, a bullet or a
+    fire does it no damage, though a burst, `EXPLODE_CAR` or a blast still
+    wrecks it (AmiGTA1; "cannot be damaged", not "no collision").
+    `SET_COLLIDE` undoes it. Both pay p5 and take p2. A car `RESET` or
+    `FREEUP_CAR` lets go keeps the guard, as in AmiGTA1 (a guess).
     `DUMMYON` gives the named car a driver, and it drives off as traffic,
     setting off the way its block's road runs nearest its heading. It
     drops a `SENDTO` destination, leaves a wreck or the player's car
@@ -364,7 +369,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 124 of them, 19710 of the 20130 lines (97.9%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 125 of them, 19725 of the 20130 lines (97.9%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 38 of them, 4400 of the 4568 lines (96.3%).
 
@@ -456,7 +461,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  40 | `PED_BACK`                 |    18 |   4 |   4 |     2 |     0 |     4 |     4 | yes     |
 |  81 | `BANK_ALARM_OFF`           |    16 |   9 |   1 |     1 |     0 |     5 |     0 | yes     |
 |  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 | yes     |
-| 113 | `SET_NO_COLLIDE`           |    15 |   0 |   0 |     0 |     5 |     5 |     5 |         |
+| 113 | `SET_NO_COLLIDE`           |    15 |   0 |   0 |     0 |     5 |     5 |     5 | yes     |
 |  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 | yes     |
 | 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 | yes     |
 |  99 | `SET_KILLTRIG`             |    14 |   0 |   0 |     3 |     0 |     7 |     4 | yes     |

@@ -307,6 +307,11 @@ pub trait ScriptWorld {
     /// The player's Enter beside a locked car does nothing.
     fn car_lock(&mut self, _car: u64, _locked: bool) {}
 
+    /// `SET_NO_COLLIDE` / `SET_COLLIDE`: car `car` takes no damage, or takes
+    /// it again. A ram, a bullet or a fire does it no harm; a burst,
+    /// `EXPLODE_CAR` or a blast still wrecks it (AmiGTA1).
+    fn car_invuln(&mut self, _car: u64, _on: bool) {}
+
     /// `DUMMYON`: car `car` gets a driver and drives off as traffic,
     /// dropping any `SENDTO` destination. A wreck, or the car he drives,
     /// is left alone.
@@ -943,6 +948,10 @@ impl ScriptWorld for World {
 
     fn car_lock(&mut self, car: u64, locked: bool) {
         self.traffic.set_locked(car, locked);
+    }
+
+    fn car_invuln(&mut self, car: u64, on: bool) {
+        self.traffic.set_invuln(car, on);
     }
 
     /// The car he drives or is getting into is not in the fleet, so

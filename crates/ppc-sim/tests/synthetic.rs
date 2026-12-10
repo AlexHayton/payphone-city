@@ -1212,6 +1212,50 @@ fn enter_does_nothing_at_a_locked_car_until_unlock_door_across_a_checkpoint() {
 }
 
 #[test]
+fn set_no_collide_guards_the_scripts_car_until_set_collide_across_a_checkpoint() {
+    // [202]'s `4320 PARKED_ON 1200` / `4322 LOCK_DOOR 1200` /
+    // `4330 SET_NO_COLLIDE 1200`: the script's car takes no damage, which
+    // the traffic's rams, bullets and fire already respect (`invuln`).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (16,15,4) FUTURECAR 0 512\n2 1 (15,15,4) PLAYER 1 256\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 SET_NO_COLLIDE 1 0 -1 -1 0\n\
+         12 SURVIVE 0 0 0 100 0\n13 SET_COLLIDE 1 0 -1 -1 0\n\
+         14 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || {
+        let mut w = world(&b, south(15, 15));
+        w.park(0, -40, 0, 128);
+        w.load_section(section);
+        assert!(w.start_mission());
+        w.drain_log();
+        w
+    };
+    let mut w = fresh();
+    run(&mut w, Buttons::NONE, 4);
+    assert!(log_has(&mut w, "mission: car 1 cannot be damaged"));
+    assert_eq!(
+        w.traffic.standing().filter(|c| c.invuln).count(),
+        1,
+        "the script's car, and only it"
+    );
+    // Saved while it is guarded, it is still guarded.
+    let saved = w.checkpoint().unwrap();
+    let mut w = fresh();
+    w.restore_checkpoint(&saved).unwrap();
+    assert_eq!(w.traffic.standing().filter(|c| c.invuln).count(), 1);
+    w.drain_log();
+    let mut ticks = 0;
+    while !log_has(&mut w, "mission: car 1 can be damaged again") {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 400, "SET_COLLIDE never ran");
+    }
+    assert_eq!(w.traffic.standing().filter(|c| c.invuln).count(), 0);
+}
+
+#[test]
 fn dummyon_drives_the_parked_car_off_the_way_its_road_runs_and_get_driver_info_finds_him() {
     // [202]'s `4810 CAR_ON 1272` / `4820 DUMMYON 1272` / `4830
     // GET_DRIVER_INFO 1272 0 4830 1274`, which waits for a driver. The car

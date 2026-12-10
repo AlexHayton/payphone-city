@@ -2751,6 +2751,28 @@ impl Vm {
                 self.log.push(format!("mission: car {p1} {what}"));
                 self.paid(slot, w)
             }
+            // SET_NO_COLLIDE / SET_COLLIDE: p1's car takes no damage, or
+            // takes it again. It is "cannot be damaged", not "no collision"
+            // (AmiGTA1's `car_invuln`, the original's `car+0x11f = 99`): a
+            // ram, a bullet or a fire does it no harm, but a burst,
+            // `EXPLODE_CAR` or a blast still wrecks it. [202]'s `4320
+            // PARKED_ON 1200` / `4322 LOCK_DOOR 1200` / `4330 SET_NO_COLLIDE
+            // 1200`; most other stock uses follow a `DESTROY` of the same car.
+            // An unmade car, or a name that is no car, changes nothing. Pays
+            // p5, takes p2.
+            Op::SetNoCollide | Op::SetCollide => {
+                let on = op == Op::SetNoCollide;
+                if let Some(i) = self.bound_car(self.decl_index(p1)) {
+                    w.car_invuln(self.cars[i], on);
+                }
+                let what = if on {
+                    "cannot be damaged"
+                } else {
+                    "can be damaged again"
+                };
+                self.log.push(format!("mission: car {p1} {what}"));
+                self.paid(slot, w)
+            }
             // DUMMYON: p1's car gets a driver and drives off as traffic,
             // dropping any SENDTO destination (AmiGTA1's
             // `gta_traffic_wake`; not probed). [202]'s `4820 DUMMYON 1272`
@@ -4777,6 +4799,8 @@ mod tests {
         robberies: usize,
         /// What `car_lock` was asked, in order.
         locks: Vec<(u64, bool)>,
+        /// What `car_invuln` was asked, in order.
+        invulns: Vec<(u64, bool)>,
         /// The cars `car_explode` blew up, in order.
         exploded: Vec<u64>,
         /// The cars `car_dummy_on` sent off as traffic, in order.
@@ -5059,6 +5083,9 @@ mod tests {
         fn car_lock(&mut self, car: u64, locked: bool) {
             self.locks.push((car, locked));
         }
+        fn car_invuln(&mut self, car: u64, on: bool) {
+            self.invulns.push((car, on));
+        }
         fn ped_explode(&mut self, _serial: Option<u64>) {}
         fn car_explode(&mut self, car: u64) {
             self.exploded.push(car);
@@ -5206,9 +5233,9 @@ mod tests {
         );
 
         let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
-            100 SET_NO_COLLIDE 0 0 0 0 0\n-1\n");
+            100 HUNTON 0 0 0 0 0\n-1\n");
         frames(&mut v, &mut w, 3);
-        assert_eq!(jobs(&v), vec![(4, 100, "SET_NO_COLLIDE")], "it waits on it");
+        assert_eq!(jobs(&v), vec![(4, 100, "HUNTON")], "it waits on it");
         let log = v.drain_log();
         assert_eq!(
             log.iter().filter(|l| l.contains("waits")).count(),
@@ -6542,6 +6569,44 @@ mod tests {
         let mut w = Fake::default();
         frames(&mut v, &mut w, 1);
         assert!(w.locks.is_empty());
+        assert_eq!(w.paid, vec![5]);
+        assert_eq!(on(&v), (2, "DONOWT"));
+    }
+
+    #[test]
+    fn set_no_collide_and_set_collide_guard_the_made_car_pay_and_take_p2() {
+        // [202]'s `4320 PARKED_ON 1200` / `4322 LOCK_DOOR 1200` /
+        // `4330 SET_NO_COLLIDE 1200 0 0 0 0`. SET_COLLIDE is in no stock
+        // section; it undoes it (AmiGTA1).
+        let mut v = vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 SET_NO_COLLIDE 189 3 -1 -1 20\n\
+             2 DONOWT 0 0 0 0 0\n3 SET_COLLIDE 189 4 -1 -1 40\n4 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 3);
+        assert_eq!(w.invulns, vec![(7000, true), (7000, false)]);
+        assert_eq!(w.paid, vec![20, 40]);
+        assert_eq!(on(&v), (4, "DONOWT"), "each takes p2");
+        assert!(
+            v.log
+                .iter()
+                .any(|l| l == "mission: car 189 cannot be damaged")
+        );
+        assert!(
+            v.log
+                .iter()
+                .any(|l| l == "mission: car 189 can be damaged again")
+        );
+    }
+
+    #[test]
+    fn set_no_collide_of_an_unmade_car_changes_nothing_and_takes_p2() {
+        let mut v = vm(&format!(
+            "{CAR_189}0 SET_NO_COLLIDE 189 2 1 0 5\n1 DONOWT 0 0 0 0 0\n2 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert!(w.invulns.is_empty());
         assert_eq!(w.paid, vec![5]);
         assert_eq!(on(&v), (2, "DONOWT"));
     }
