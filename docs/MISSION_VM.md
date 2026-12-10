@@ -1218,6 +1218,20 @@ trigger it checks every player:
   own trigger. Not measured: the two starting states differ only if he
   drives the car into the square before its `ENABLE`.
 
+**`CARDESTROY_TRIG` (type 28):**
+- Its line is its first number and its radius its second. Its third names
+  the car (record +0xc), a `FUTURECAR` in every stock one; most stand on
+  the same square as a `CORRECT_CAR_TRIG` for the same car ([202]'s 290
+  and 291 on bomb truck 283).
+- It fires when that car is written off with its own block in its square,
+  edge included, and the player is not at its wheel; where he stands plays
+  no part. A wreck he is still in fires once he is out of it. It starts its
+  line as `TRIGGER` does, ends its `SET_KILLTRIG` process, and a process
+  that ends on `-1` puts it back (AmiGTA1's `watch_tick`). Before the car
+  exists, or once it is gone, it waits.
+- It starts disabled, as AmiGTA1 has it; every stock one is `ENABLE`d
+  before its job needs it. Not measured.
+
 **`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
 - Its line is its first number and its radius its second.
 - It latches on to the car he drives when that car comes within its radius
@@ -1240,9 +1254,8 @@ trigger it checks every player:
   shots from a car. ppc-sim counts any gun he fires on foot.
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
-`CORRECT_CAR_TRIG`, `SPRAY` and `COUNTER`, `ENABLE` simply re-arms the
-trigger. Doors/gates and watch
-triggers have additional per-kind behavior.
+`CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`, `SPRAY` and `COUNTER`, `ENABLE`
+simply re-arms the trigger. Doors/gates and watch triggers have additional per-kind behavior.
 
 ## Crates
 

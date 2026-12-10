@@ -112,8 +112,8 @@ them.
     `KEEP_THIS_PROC`, `KILL_PROCESS`, `KILL_SIDE_PROC`, `KILL_SPEC_PROC`;
   - `SET_KILLTRIG` links a trigger to one recorded child process slot.
     The trigger ends that slot's occupant when it fires, except for
-    `ALT_DAMAGE_TRIG`. Twelve of the fourteen stock calls target
-    `CARDESTROY_TRIG`, whose firing condition is still unimplemented.
+    `ALT_DAMAGE_TRIG`. Twelve of the fourteen stock calls target a
+    `CARDESTROY_TRIG`.
   - triggers and counters: `ENABLE`, `DISABLE`, `COMPARE`, `INCCOUNT`, `DECCOUNT`;
   - player score and pursuit: `SCORE_CHECK` tests the current score against
     p1. As in AmiGTA1, the separate flag for having passed the threshold
@@ -344,7 +344,9 @@ them.
     `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s (once `ENABLE`d, when the car he
     drove into their square, a model car included, is wrecked there),
     `CORRECT_CAR_TRIG`s (once `ENABLE`d, when he drives the car their
-    third number names into their square) and `GUN_TRIG`s (when he fires a
+    third number names into their square), `CARDESTROY_TRIG`s (once
+    `ENABLE`d, when the car their third number names is a wreck in their
+    square and he is not at its wheel) and `GUN_TRIG`s (when he fires a
     gun with his own block in their square,
     edge included; a punch, or a shot into the square from outside, does
     not count: DOSBox-X, `M6B_PROBES.md`), counts
@@ -388,7 +390,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 39 of them, 4455 of the 4568 lines (97.5%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 40 of them, 4478 of the 4568 lines (98.0%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -546,7 +548,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  11 | `FUTURE`                 |    25 |   3 |   4 |    10 |     2 |     5 |     1 | yes     |
 |  17 | `BARRIER`                |    24 |   0 |   8 |     8 |     8 |     0 |     0 | yes     |
 |  13 | `CRANE`                  |    24 |   4 |   4 |     4 |     4 |     4 |     4 | yes     |
-|  59 | `CARDESTROY_TRIG`        |    23 |   0 |   0 |     1 |     4 |     9 |     9 |         |
+|  59 | `CARDESTROY_TRIG`        |    23 |   0 |   0 |     1 |     4 |     9 |     9 | yes     |
 |  58 | `GUN_SCREEN_TRIG`        |    23 |   0 |   0 |     3 |     6 |     2 |    12 |         |
 |  60 | `CARWAIT_TRIG`           |    22 |   0 |   0 |     6 |     8 |     2 |     6 |         |
 |  57 | `GUN_TRIG`               |    20 |   3 |   3 |     0 |     0 |     5 |     9 | yes     |
