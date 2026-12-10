@@ -171,7 +171,11 @@ them.
     leaves the current marker alone when its target has no car.
     `ARROWPED` reads a pedestrian slot from the named declaration and follows
     its current occupant each frame. A handle of -1 preserves the marker.
-    `PED_ON` supports spawning a `FUTUREPED` at its declared pixel coordinates.
+    `PED_ON` makes a `FUTUREPED`'s man at its declared pixel coordinates,
+    dressed in p4's remap. He takes the declaration's first number as his
+    type, after the goal p5 names (the `PLAYER` in 81 stock uses), as
+    `CHANGE_PED_TYPE` gives one (DOSBox-X, `M6B_PROBES.md`, PED_ON types).
+    It takes p2 without pay, and p3 when the pool has no room.
     `REMAP_PED` applies p4 as that pedestrian’s palette and takes paid success
     even if the pedestrian is gone or p4 is negative. Of its 24 uses, 19 name
     a `DUMMY` declaration.
@@ -380,7 +384,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 128 of them, 19738 of the 20130 lines (98.0%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 38 of them, 4400 of the 4568 lines (96.3%).
 
@@ -401,7 +405,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  20 | `DECCOUNT`                 |   435 |  39 |  35 |    59 |    62 |    87 |   153 | yes     |
 | 101 | `KILL_SPEC_PROC`           |   418 |  16 |  20 |    85 |    47 |   160 |    90 | yes     |
 |  26 | `ARROW`                    |   393 |  72 |  93 |    91 |    62 |    39 |    36 | yes     |
-|  31 | `PED_ON`                   |   392 |  23 |  39 |    54 |    98 |    85 |    93 | part    |
+|  31 | `PED_ON`                   |   392 |  23 |  39 |    54 |    98 |    85 |    93 | yes     |
 | 128 | `COMPARE`                  |   331 |  64 |  67 |    11 |    12 |    65 |   112 | yes     |
 | 110 | `SPEECH_BRIEF`             |   313 |  36 |  54 |    49 |    30 |    57 |    87 | yes     |
 | 142 | `RESET_KF`                 |   280 |  21 |  21 |    34 |    34 |    80 |    90 | yes     |

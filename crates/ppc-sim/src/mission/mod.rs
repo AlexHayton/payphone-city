@@ -449,10 +449,11 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::SetupRepo,
     Op::DoRepo,
     Op::HellOn,
+    Op::PedOn,
 ];
 
 /// Commands the VM carries out for only some of their uses.
-pub const PARTIAL_OPS: &[Op] = &[Op::PedOn];
+pub const PARTIAL_OPS: &[Op] = &[];
 
 /// The declarations ppc-sim reads. The world loads the start, crates and
 /// shops with the level (`World::load_section`, `Pickups::from_section`);

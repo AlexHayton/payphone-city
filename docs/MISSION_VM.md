@@ -612,6 +612,14 @@ missions.
   serial of each temporary spawn for cleanup. `PED_BACK` puts one into
   a car as a passenger.
 
+  He takes the declaration's first number as his type, after the goal
+  `p5` names, renumbered and acting as `CHANGE_PED_TYPE`'s (below). In 81
+  stock uses `p5` is the `PLAYER`, and 102 make a man of a type other than
+  0: [103]'s 770–775 are type 46, the player's gunmen, who walk to him. A
+  DOSBox-X probe read types 0, 7, 9, 23 and 46 so made (docs/M6B_PROBES.md,
+  _PED_ON types_). A type 7 with no goal runs from the player, and a type 9
+  reads AI type 34 and stands. `p5` pays nothing.
+
   The declaration's height counts down from the map's top. At the stock
   `256` the pedestrian stands on the floor of layer 2, the street, where
   the player walks: GTA8.EXE's record holds 254 for a `PED` standing on the

@@ -171,9 +171,14 @@ impl Report {
         let (cd, cn, cld, cl) = self.cmd_coverage();
         let (cp, clp) = self.cmd_partial();
         let (dd, dn, dld, dl) = self.decl_coverage();
+        let part = if cp == 0 {
+            String::new()
+        } else {
+            format!(", and {cp} more in part ({clp} lines)")
+        };
         format!(
             "Commands: {cn} of the original's {} in use, on {cl} lines. ppc-sim runs {cd} of them, \
-             {cld} of the {cl} lines ({}), and {cp} more in part ({clp} lines).\n\
+             {cld} of the {cl} lines ({}){part}.\n\
              Declarations: {dn} of the original's {} kinds in use, on {dl} lines. ppc-sim reads {dd} \
              of them, {dld} of the {dl} lines ({}).\n",
             Op::ALL.len(),

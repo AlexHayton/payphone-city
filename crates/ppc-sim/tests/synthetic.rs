@@ -570,6 +570,74 @@ fn ped_declarations_stand_from_the_start_as_the_originals_do() {
 }
 
 #[test]
+fn ped_on_gives_the_futureped_type_after_its_goal_as_the_original_does() {
+    use ppc_sim::peds::mode;
+    use ppc_sim::score::kind;
+
+    // The `ped_on_types` probe level (ppc-tool probe-overlay ped_on_types),
+    // 100 blocks nearer the corner, and what GTA8.EXE did with it
+    // (docs/M6B_PROBES.md, PED_ON types): each FUTUREPED's first number is
+    // his type, after the goal PED_ON's p5 names (2, the PLAYER, or none).
+    let text = format!(
+        "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         2 1 (27,29,4) PLAYER 1 256\n9 1 (27,29,4) TRIGGER 100 1\n\
+         40 1 ({},{},256) FUTUREPED 0 0\n\
+         41 1 ({},{},256) FUTUREPED 7 0\n\
+         42 1 ({},{},256) FUTUREPED 7 0\n\
+         43 1 ({},{},256) FUTUREPED 23 0\n\
+         44 1 ({},{},256) FUTUREPED 46 0\n\
+         45 1 ({},{},256) FUTUREPED 9 0\n-1\n\
+         0 DONOWT 0 0 0 0 0\n100 DISABLE 9 0 0 0 0\n\
+         101 PED_ON 40 0 0 147 2\n102 PED_ON 41 0 0 145 2\n\
+         103 PED_ON 42 0 0 146 0\n104 PED_ON 43 0 0 144 2\n\
+         105 PED_ON 44 0 0 150 2\n106 PED_ON 45 0 0 151 0\n\
+         107 DONOWT 0 0 0 0 0\n-1\n",
+        px(21),
+        px(29),
+        px(33),
+        px(29),
+        px(27),
+        px(23),
+        px(19),
+        px(21),
+        px(35),
+        px(36),
+        px(19),
+        px(36),
+    );
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut w = world(&ped_arena(), south(27, 29));
+    w.load_section(section);
+    assert!(w.start_mission());
+    // The script runs a line every other tick.
+    run(&mut w, Buttons::NONE, 20);
+    for (label, remap) in (40..=45).zip([147, 145, 146, 144, 150, 151]) {
+        assert_eq!(w.peds.p[ped_slot(&w, label)].remap, remap, "{label}");
+    }
+    // Renumbered as CHANGE_PED_TYPE's are: 23 is 27 and 46 is 47; 9 is 34,
+    // which pays as a passer-by.
+    assert_eq!(w.peds.kill_kind(ped_slot(&w, 43)), kind::TYPE_9);
+    assert_eq!(w.peds.kill_kind(ped_slot(&w, 44)), kind::UNPAID);
+    assert_eq!(w.peds.kill_kind(ped_slot(&w, 45)), kind::CIVILIAN);
+    let near = |(x, y): (f64, f64)| (x - 27.5).abs().max((y - 29.5).abs());
+    let start = [41, 42, 44].map(|l| near(ped_block(&w, l)));
+    run(&mut w, Buttons::NONE, 300);
+    // Type 0 and type 9 with no goal stand where they were made.
+    assert_eq!(ped_block(&w, 40), (21.5, 29.5));
+    assert_eq!(ped_block(&w, 45), (19.5, 36.5));
+    // Type 7 runs from the player, with the player as goal or none.
+    for (label, from) in [(41, start[0]), (42, start[1])] {
+        let p = &w.peds.p[ped_slot(&w, label)];
+        assert_eq!(p.mode, mode::FLEE, "{label}");
+        let at = ped_block(&w, label);
+        assert!(near(at) > from + 2.0, "{label} runs: {at:?}");
+    }
+    // The player's gunman (46) walks to him.
+    let at = ped_block(&w, 44);
+    assert!(near(at) < start[2] - 2.0, "44 closes in: {at:?}");
+}
+
+#[test]
 fn change_ped_type_makes_gunmen_and_fleers_and_keeps_them_across_a_checkpoint() {
     use ppc_sim::peds::mode;
     use ppc_sim::score::kind;

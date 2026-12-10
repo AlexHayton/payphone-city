@@ -776,6 +776,51 @@ fn build_ped_decls() -> Result<GeneratedOverlay> {
     })
 }
 
+/// Whether `PED_ON` gives its man the `FUTUREPED`'s first number as his
+/// type, with `p5` as his goal (docs/M6B_PROBES.md, PED_ON types): 81 stock
+/// `PED_ON`s name the `PLAYER` in `p5`, and 102 make a `FUTUREPED` whose
+/// first number is not 0. Six are made at once, each in its own remap and
+/// far enough from the player that a guard does not reach him by the first
+/// RAM read; `gta8.py peds` reads each one's AI type and mode.
+fn build_ped_on_types() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|_, _| Cell::Pavement);
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe PED_ON Types")?;
+    let decls = [
+        "2 1 (127,129,4) PLAYER 1 256".to_string(),
+        "9 1 (127,129,4) TRIGGER 100 1".to_string(),
+        // Type 0 with the player as goal: the control (PED_ON gives 25).
+        format!("40 1 ({},{},256) FUTUREPED 0 0", px(121), px(129)),
+        // Type 7, from the player and from nothing.
+        format!("41 1 ({},{},256) FUTUREPED 7 0", px(133), px(129)),
+        format!("42 1 ({},{},256) FUTUREPED 7 0", px(127), px(123)),
+        // [102]'s and [203]'s guard (23), [103]'s 770 (46), [102]'s 168 (9).
+        format!("43 1 ({},{},256) FUTUREPED 23 0", px(119), px(121)),
+        format!("44 1 ({},{},256) FUTUREPED 46 0", px(135), px(136)),
+        format!("45 1 ({},{},256) FUTUREPED 9 0", px(119), px(136)),
+    ];
+    let decls: Vec<&str> = decls.iter().map(String::as_str).collect();
+    let ini_bytes = build_mission_ini_with_cmds(
+        "Probe PED_ON Types",
+        &decls,
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            "101 PED_ON 40 0 0 147 2",
+            "102 PED_ON 41 0 0 145 2",
+            "103 PED_ON 42 0 0 146 0",
+            "104 PED_ON 43 0 0 144 2",
+            "105 PED_ON 44 0 0 150 2",
+            "106 PED_ON 45 0 0 151 0",
+            "107 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
 /// What `PED_BACK` does (docs/M6B_PROBES.md, PED_BACK): `getin`'s layout,
 /// so `mission_incar.probe`'s boarding times hold, with a taxi for its
 /// Bulldog and a pedestrian two blocks east of it. Once the player is in it the script orders
@@ -1534,6 +1579,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         "tank_turn" => build_tank_turn()?,
         "camera_runway" => build_camera_runway()?,
         "ped_decls" => build_ped_decls()?,
+        "ped_on_types" => build_ped_on_types()?,
         "ped_back" => build_ped_back()?,
         "explode_car" => build_explode_car(Boarded::Inside)?,
         "explode_car_parked" => build_explode_car(Boarded::Never)?,
@@ -1543,7 +1589,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         _ => match ped_score_preset(preset) {
             Some(built) => built?,
             None => bail!(
-                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, ped_decls, ped_back, explode_car, explode_car_parked, explode_car_left, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
+                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
             ),
         },
     };

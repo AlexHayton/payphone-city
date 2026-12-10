@@ -1,0 +1,27 @@
+# Whether GTA8.EXE's PED_ON gives its man the FUTUREPED's first number as his
+# type, with p5 as his goal (the `ped_on_types` overlay; docs/M6B_PROBES.md,
+# PED_ON types). The player stands still.
+#
+#     cargo run -p ppc-tool -- probe-overlay ped_on_types --out tools/dosprobe/build/overlays/ped_on_types
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/ped_on_types \
+#         --script tools/dosprobe/scripts/ped_on_types.probe --out tools/dosprobe/out/ped_on_types \
+#         --cycles 150000 --fast
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/ped_on_types/*.bin
+#
+# The dumps read each made ped's AI type, mode and place: 40 (type 0, goal
+# the player), 41 (7, the player), 42 (7, nothing), 43 (23, the player),
+# 44 (46, the player) and 45 (9, nothing), told apart by their remaps
+# 147, 145, 146, 144, 150 and 151.
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+13000 burst t 16 500
+15000 memdump d15 0 a00000
+17000 memdump d17 0 a00000
+19000 memdump d19 0 a00000
+22000 shot s22
+25000 shot s25
+31000 memdump d31 0 a00000
+31001 shot s31
+31500 quit

@@ -3055,6 +3055,12 @@ impl Vm {
                 if d.flag == 0 {
                     self.temporary_peds.push(serial);
                 }
+                // He takes the declaration's first number as his type, after
+                // the goal p5 names, as CHANGE_PED_TYPE gives one
+                // (`ped_on_types.probe`; docs/M6B_PROBES.md, PED_ON types).
+                let ty = d.nums.first().copied().unwrap_or(0);
+                let goal = self.ped_goal(ty, p5, w);
+                w.ped_type(serial, ty, goal);
                 self.log.push(format!("mission: pedestrian {p1} spawned"));
                 self.success(slot)
             }
@@ -8103,7 +8109,12 @@ mod tests {
             frames(&mut v, &mut w, 4);
             assert_eq!(on(&v), (2, "DONOWT"), "{args}");
             let ty = args.split(' ').nth(3).unwrap().parse().unwrap();
-            assert_eq!(w.ped_types, vec![(9001, ty, goal)], "{args}");
+            // PED_ON gives him the FUTUREPED's type 0 first.
+            assert_eq!(
+                w.ped_types,
+                vec![(9001, 0, PedGoal::None), (9001, ty, goal)],
+                "{args}"
+            );
             assert!(w.paid.is_empty(), "{args}");
             assert!(
                 v.drain_log()
@@ -8122,7 +8133,10 @@ mod tests {
         };
         v.place_parked(&mut w);
         frames(&mut v, &mut w, 4);
-        assert_eq!(w.ped_types, vec![(9001, 2, PedGoal::None)]);
+        assert_eq!(
+            w.ped_types,
+            vec![(9001, 0, PedGoal::None), (9001, 2, PedGoal::None)]
+        );
         // A ped never made is left alone, and the process still goes on.
         let mut v = vm(&format!(
             "{decls}1 CHANGE_PED_TYPE 268 0 -1 22 2\n2 DONOWT 0 0 0 0 0\n-1\n"
@@ -8133,7 +8147,8 @@ mod tests {
         };
         frames(&mut v, &mut w, 4);
         assert_eq!(on(&v), (2, "DONOWT"));
-        assert!(w.ped_types.is_empty());
+        // Only PED_ON's 267 takes a type.
+        assert_eq!(w.ped_types, vec![(9001, 0, PedGoal::None)]);
     }
 
     #[test]

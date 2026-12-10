@@ -451,8 +451,9 @@ pub enum Killer {
 pub const TYPE_FLEE: u8 = 7;
 
 /// The original's AI type for a script's ped type (`CHANGE_PED_TYPE`'s
-/// `p4`, or a `PED` declaration's first number), as GTA8.EXE's RAM shows it
-/// for every type the stock scripts use (`ped_score.sh`, `ped_decls.probe`;
+/// `p4`, or a `PED` or `FUTUREPED` declaration's first number), as
+/// GTA8.EXE's RAM shows it for every type the stock scripts use
+/// (`ped_score.sh`, `ped_decls.probe`, `ped_on_types.probe`;
 /// docs/M6B_PROBES.md, CHANGE_PED_TYPE numbering and score). Any other
 /// keeps a passer-by's 25.
 pub fn ai_type(script_type: u8) -> u8 {
@@ -461,6 +462,8 @@ pub fn ai_type(script_type: u8) -> u8 {
         2 => 53,
         6 => 36,
         8 | 24 => 28,
+        // Only a `FUTUREPED`'s ([102]'s 168-170, retyped at once).
+        9 => 34,
         10 => 35,
         11 => 49,
         12 => 48,
@@ -3512,6 +3515,9 @@ mod tests {
             assert_eq!(ai_type(ty), ai, "{ty}");
             assert_eq!(ai_score_kind(ai_type(ty)), k, "{ty}");
         }
+        // ped_on_types.probe: a FUTUREPED of type 9 reads 34. What a kill
+        // of one pays is not measured; 34 pays as a passer-by.
+        assert_eq!(ai_type(9), 34);
         // The Krishna types themselves cannot be reached by a script.
         assert!((0..=255).all(|t| ai_score_kind(ai_type(t)) != kind::KRISHNA));
     }

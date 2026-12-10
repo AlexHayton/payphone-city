@@ -454,6 +454,24 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - **Height:** a ped on the pavement reads z = 254 px at record +0x8b (`/0x400000`, as x and y): 2 px above the floor of layer 2 counted from the bottom, the layer ppc-sim's player walks in. The stock `256` means that floor.
   - **ppc-sim:** `Vm::place_peds` makes them at the mission's start, after the `PARKED` cars, then gives each his type (a follower his leader). `PED_ON`'s height was off by one layer (`256` gave layer 1, under the street), so script peds could not walk; it now gives layer 2, and `ped_pos` reads 254 there. A script ped put in the water goes under, and the script counts him dead from then. Synthetic test `ped_declarations_stand_from_the_start_as_the_originals_do` replays this level.
 
+- [x] **PED_ON types**
+  - What `PED_ON` does with a `FUTUREPED`'s first number and its own `p5`. In the stock scripts, 102 of the 392 `PED_ON`s make a `FUTUREPED` whose first number is not 0 (9, 12, 21, 23, 24, 46…), and 44 of those men never get a `CHANGE_PED_TYPE` ([103]'s 770–775, type 46 with machine guns; [203]'s 11100, type 21). 81 name the `PLAYER` in `p5`, as `CHANGE_PED_TYPE` names its goal.
+  - **Overlay:** `cargo run -p ppc-tool -- probe-overlay ped_on_types --out tools/dosprobe/build/overlays/ped_on_types`. An all-pavement arena with the player at block `(127,129)`. Six `FUTUREPED`s 6–9 blocks from him, all made by `PED_ON` at once, each in its own remap: 40 type 0 (goal the player, `p5` 2), 41 type 7 (the player), 42 type 7 (`p5` 0), 43 type 23 (the player), 44 type 46 (the player), 45 type 9 (`p5` 0).
+  - **Probe:** `tools/dosprobe/scripts/ped_on_types.probe` (the player stands still): RAM dumps at 15, 17, 19 and 31 s, read with `gta8.py peds`.
+  - **Measured:**
+
+    | Ped | Type, goal | AI type | Mode | What he did |
+    | --: | --- | --: | --: | --- |
+    | 40 | 0, the player | 25 | 3 | stood |
+    | 41 | 7, the player | 25 | 1 | ran from the player, east to the arena's edge |
+    | 42 | 7, none | 25 | 1 | ran from the player too, north |
+    | 43 | 23, the player | 27 | 3 | stood with a gun (weapon 1) |
+    | 44 | 46, the player | 47 | 4 | walked to the player with a gun (weapon 1) |
+    | 45 | 9, none | 34 | 3 | stood |
+
+    So `PED_ON` gives its man the declaration's first number as his type, renumbered and acting as `CHANGE_PED_TYPE`'s (below), after the goal `p5` names. A type 7 with no goal runs from the player. Type 9 reads AI type 34, which no `CHANGE_PED_TYPE` probe had read. Score 0: `p5` names a goal and pays nothing.
+  - **ppc-sim:** `Op::PedOn` calls `Vm::ped_goal` and `ScriptWorld::ped_type` as `CHANGE_PED_TYPE` does, and `peds::ai_type` maps 9 to 34. Synthetic test `ped_on_gives_the_futureped_type_after_its_goal_as_the_original_does` replays this level.
+
 - [x] **PED_BACK**
   - What the original does with `PED_BACK <car> <p2> <p3> <ped>`, NYC job 2's `333 PED_BACK 253 0 400 252` (Jimmy and the cab outside the bank). Every stock use is followed by an `IS_PED_IN_CAR` poll on the ped.
   - **Overlay:** `cargo run -p ppc-tool -- probe-overlay ped_back --out tools/dosprobe/build/overlays/ped_back`. The `getin` layout, so `mission_incar.probe`'s boarding times hold, with a taxi (model 22) east of the player and a `FUTUREPED` (remap 147) two blocks east of it. Once the player is in, the script orders the ped into the taxi. The score keeps bits: 10 for `p2`, 100 for `p3`, 1,000 once `IS_PED_IN_CAR` sees him in, and 10,000 if it still does two seconds after the player got out.
