@@ -20,6 +20,40 @@ pub const SHADOW_MAP_SIZE: u32 = 2048;
 /// Duration of one full day/night cycle in seconds (10 minutes).
 pub const DAY_CYCLE_SECONDS: f64 = 600.0;
 
+/// The player's effects setting for the enhanced look. Mist, puddles and
+/// sun shadows stay at every level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EffectsQuality {
+    /// No dynamic lights (nor the shadows they cast).
+    Low,
+    /// Dynamic lights and their shadows; no screen-space reflections.
+    Medium,
+    /// Everything, screen-space reflections included.
+    #[default]
+    High,
+}
+
+impl EffectsQuality {
+    pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+        }
+    }
+
+    /// The stored number: 0 low, 1 medium, 2 high.
+    pub fn index(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_index(i: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(i)).copied()
+    }
+}
+
 /// Top-level visual style toggle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VisualMode {
@@ -569,6 +603,12 @@ impl AtmosphereSettings {
 
     pub fn reflections_active(&self) -> bool {
         self.is_enhanced() && self.reflections
+    }
+
+    /// Sets the toggles an effects level governs.
+    pub fn set_quality(&mut self, quality: EffectsQuality) {
+        self.reflections = quality == EffectsQuality::High;
+        self.dynamic_lights = quality != EffectsQuality::Low;
     }
 }
 
@@ -1311,6 +1351,21 @@ mod tests {
             diffs > 20,
             "expected different seeds to produce distinct timelines"
         );
+    }
+
+    #[test]
+    fn effects_quality_sets_reflections_and_lights() {
+        let mut s = AtmosphereSettings::enhanced();
+        s.set_quality(EffectsQuality::Medium);
+        assert!(!s.reflections_active() && s.lights_active() && s.shadows_active());
+        s.set_quality(EffectsQuality::Low);
+        assert!(!s.reflections_active() && !s.lights_active() && s.shadows_active());
+        s.set_quality(EffectsQuality::High);
+        assert!(s.reflections_active() && s.lights_active());
+        for q in EffectsQuality::ALL {
+            assert_eq!(EffectsQuality::from_index(q.index()), Some(q));
+        }
+        assert_eq!(EffectsQuality::from_index(3), None);
     }
 
     #[test]

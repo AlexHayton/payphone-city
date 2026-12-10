@@ -31,6 +31,8 @@ pub struct Scene {
     lights: LightRenderer,
     weather_fx: WeatherRenderer,
     post: PostProcessor,
+    /// Screen-space reflections were drawn in the last frame.
+    ssr_drawn: bool,
     /// Pre-scanned streetlight positions along pavement/road edges.
     streetlights: Vec<[f32; 3]>,
     /// Streetlights within camera range this frame (for fast dynamic ped/car shadow projection).
@@ -222,6 +224,7 @@ impl Scene {
             lights,
             weather_fx,
             post,
+            ssr_drawn: false,
             streetlights,
             nearby_streetlights: Vec::new(),
             active_headlights: Vec::new(),
@@ -244,6 +247,11 @@ impl Scene {
             door_faces: faces,
             map_revision: world.map.revision(),
         }
+    }
+
+    /// Whether the last frame drew screen-space reflections.
+    pub fn ssr_drawn(&self) -> bool {
+        self.ssr_drawn
     }
 
     pub fn set_hud_filter(&mut self, gpu: &Gpu, filter: HudFilter) {
@@ -1380,6 +1388,7 @@ impl Scene {
         let ssr_active = self.atmosphere.reflections_active()
             && self.last_atmo.wetness > 0.14
             && self.city.debug_view == DebugView::Normal;
+        self.ssr_drawn = ssr_active;
         if use_bloom || ssr_active {
             self.post.fit(&gpu.device, size);
         }

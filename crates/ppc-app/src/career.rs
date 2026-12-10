@@ -47,7 +47,7 @@ pub struct Options {
     pub keybindings: Bindings,
     pub hud_filter: ppc_render::hud::HudFilter,
     pub classic_controls: bool,
-    pub water_reflections: bool,
+    pub effects: ppc_render::atmosphere::EffectsQuality,
 }
 
 #[derive(Clone)]
@@ -118,7 +118,7 @@ impl Career {
                 keybindings: Default::default(),
                 hud_filter: Default::default(),
                 classic_controls: false,
-                water_reflections: true,
+                effects: Default::default(),
             },
         }
     }

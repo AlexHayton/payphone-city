@@ -219,6 +219,7 @@ struct App {
     /// platform never says it is visible again.
     occluded: bool,
     stats: FrameStats,
+    ssr_governor: SsrGovernor,
 }
 
 impl App {
@@ -299,6 +300,7 @@ impl App {
             last_frame: Instant::now(),
             occluded: false,
             stats: FrameStats::new(),
+            ssr_governor: SsrGovernor::default(),
         };
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -645,7 +647,7 @@ impl App {
         self.audio.set_music_volume(options.music_volume);
         if let Some(overlay) = &mut self.overlay {
             overlay.hud_filter = options.hud_filter;
-            overlay.atmosphere.reflections = options.water_reflections;
+            overlay.atmosphere.set_quality(options.effects);
         }
     }
 
@@ -1180,6 +1182,8 @@ impl App {
         if let (Some(scene), Some(o)) = (scene.as_mut(), overlay.as_ref()) {
             scene.city.debug_view = o.debug_view;
             scene.atmosphere = o.atmosphere;
+            // The saved option stays as the player set it; only this session's drawing drops it.
+            scene.atmosphere.reflections = self.ssr_governor.allow(o.atmosphere.reflections);
             scene.set_hud_filter(gpu, o.hud_filter);
         }
         let inspect = match (scene.as_ref(), self.controls.cursor) {
@@ -1424,10 +1428,6 @@ impl App {
                 save.career.options.hud_filter = overlay.hud_filter;
                 changed = true;
             }
-            if overlay.atmosphere.reflections != save.career.options.water_reflections {
-                save.career.options.water_reflections = overlay.atmosphere.reflections;
-                changed = true;
-            }
             if changed {
                 save.commit();
                 if !save.error.is_empty() {
@@ -1492,7 +1492,14 @@ impl App {
             self.controls.tap(Buttons::ALL_WEAPONS);
         }
         match outcome {
-            FrameOutcome::Presented => self.stats.frame(),
+            FrameOutcome::Presented => {
+                self.stats.frame();
+                let ssr = self.scene.as_ref().is_some_and(Scene::ssr_drawn);
+                if self.ssr_governor.frame(elapsed, ssr) {
+                    log::info!("reflections below 30 fps for a while; turning them off");
+                    self.notify("Reflections off: frame rate too low", false);
+                }
+            }
             FrameOutcome::Skipped => {}
             FrameOutcome::Occluded => {
                 if !self.occluded {
@@ -1641,7 +1648,7 @@ impl ApplicationHandler<UserEvent> for App {
                             .or(self.playing_career.as_ref())
                         {
                             overlay.hud_filter = save.career.options.hud_filter;
-                            overlay.atmosphere.reflections = save.career.options.water_reflections;
+                            overlay.atmosphere.set_quality(save.career.options.effects);
                         }
                         self.overlay = Some(overlay);
                         w.request_redraw();
@@ -1912,6 +1919,68 @@ impl ApplicationHandler<UserEvent> for App {
     }
 }
 
+/// Turns screen-space reflections off for the session once frames drawing
+/// them have stayed under 30 fps for a while. Turning reflections back on in
+/// the options gives them another chance.
+#[derive(Default)]
+struct SsrGovernor {
+    /// The player's setting last frame, to see it turned back on.
+    wanted: bool,
+    /// Reflections are off for now.
+    tripped: bool,
+    window: Duration,
+    frames: u32,
+    /// How long the reflections have been slow without a break.
+    slow_for: Duration,
+}
+
+impl SsrGovernor {
+    const MIN_FPS: f64 = 30.0;
+    const WINDOW: Duration = Duration::from_millis(500);
+    const PATIENCE: Duration = Duration::from_secs(5);
+    /// A frame this long is a hitch (loading, a hidden window), not a rate.
+    const STALL: Duration = Duration::from_millis(500);
+
+    /// Whether to draw reflections this frame, given the player's setting.
+    fn allow(&mut self, wanted: bool) -> bool {
+        if wanted && !self.wanted {
+            *self = Self::default();
+        }
+        self.wanted = wanted;
+        wanted && !self.tripped
+    }
+
+    /// Counts a presented frame that took `dt`. True on the frame that
+    /// turns reflections off.
+    fn frame(&mut self, dt: Duration, ssr: bool) -> bool {
+        if self.tripped || dt >= Self::STALL {
+            return false;
+        }
+        if !ssr {
+            // Only an unbroken slow stretch with reflections on counts.
+            self.window = Duration::ZERO;
+            self.frames = 0;
+            self.slow_for = Duration::ZERO;
+            return false;
+        }
+        self.window += dt;
+        self.frames += 1;
+        if self.window < Self::WINDOW {
+            return false;
+        }
+        let fps = f64::from(self.frames) / self.window.as_secs_f64();
+        if fps < Self::MIN_FPS {
+            self.slow_for += self.window;
+        } else {
+            self.slow_for = Duration::ZERO;
+        }
+        self.window = Duration::ZERO;
+        self.frames = 0;
+        self.tripped = self.slow_for >= Self::PATIENCE;
+        self.tripped
+    }
+}
+
 /// Measures the frame rate.
 struct FrameStats {
     since: Instant,
@@ -2052,4 +2121,59 @@ fn load_window_icon() -> Option<winit::window::Icon> {
         _ => return None,
     };
     winit::window::Icon::from_rgba(rgba, info.width, info.height).ok()
+}
+
+#[cfg(test)]
+mod ssr_governor_tests {
+    use super::SsrGovernor;
+    use web_time::Duration;
+
+    const SLOW: Duration = Duration::from_millis(50); // 20 fps
+    const FAST: Duration = Duration::from_millis(16); // 60 fps
+
+    /// Runs frames of `dt` with reflections drawn for `secs`; true if any tripped.
+    fn run(g: &mut SsrGovernor, dt: Duration, ssr: bool, secs: f32) -> bool {
+        let n = (secs / dt.as_secs_f32()).round() as u32;
+        (0..n).fold(false, |hit, _| g.frame(dt, ssr) | hit)
+    }
+
+    #[test]
+    fn sustained_slow_frames_turn_reflections_off() {
+        let mut g = SsrGovernor::default();
+        assert!(g.allow(true));
+        assert!(!run(&mut g, SLOW, true, 4.0));
+        assert!(g.allow(true));
+        assert!(run(&mut g, SLOW, true, 1.5));
+        assert!(!g.allow(true));
+    }
+
+    #[test]
+    fn a_fast_stretch_or_dry_weather_restarts_the_count() {
+        let mut g = SsrGovernor::default();
+        g.allow(true);
+        run(&mut g, SLOW, true, 4.0);
+        run(&mut g, FAST, true, 1.0);
+        assert!(!run(&mut g, SLOW, true, 4.0));
+        run(&mut g, SLOW, false, 1.0);
+        assert!(!run(&mut g, SLOW, true, 4.0));
+        assert!(g.allow(true));
+    }
+
+    #[test]
+    fn hitches_do_not_count() {
+        let mut g = SsrGovernor::default();
+        g.allow(true);
+        assert!(!run(&mut g, Duration::from_secs(1), true, 10.0));
+        assert!(g.allow(true));
+    }
+
+    #[test]
+    fn turning_reflections_back_on_rearms() {
+        let mut g = SsrGovernor::default();
+        g.allow(true);
+        run(&mut g, SLOW, true, 6.0);
+        assert!(!g.allow(true));
+        assert!(!g.allow(false));
+        assert!(g.allow(true));
+    }
 }

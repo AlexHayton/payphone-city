@@ -4,6 +4,7 @@ use art::{Art, Canvas};
 use egui::{Align, Key};
 use ppc_assets::{AssetSource, Dataset, Datasets, level};
 use ppc_audio::MenuSfx;
+use ppc_render::atmosphere::EffectsQuality;
 
 use crate::career::{self, NAMES, WINDY_NAMES};
 use crate::controls::{Action, Bindings};
@@ -39,7 +40,7 @@ pub struct Menu {
     pub options_done: bool,
     draft_filter: ppc_render::hud::HudFilter,
     draft_classic_controls: bool,
-    draft_water_reflections: bool,
+    draft_effects: EffectsQuality,
     pub save: CareerSave,
     city_names: [String; 3],
     chapters: Vec<(u32, String)>,
@@ -147,7 +148,7 @@ impl Menu {
             options_done: false,
             draft_filter: o.hud_filter,
             draft_classic_controls: o.classic_controls,
-            draft_water_reflections: o.water_reflections,
+            draft_effects: o.effects,
             edit_name: String::new(),
             reset_row: 0,
             sounds: Vec::new(),
@@ -184,7 +185,7 @@ impl Menu {
         self.bindings = self.save.career.options.keybindings.clone();
         self.draft_filter = self.save.career.options.hud_filter;
         self.draft_classic_controls = self.save.career.options.classic_controls;
-        self.draft_water_reflections = self.save.career.options.water_reflections;
+        self.draft_effects = self.save.career.options.effects;
     }
     pub fn name(&self) -> String {
         let name = &self.save.career.players[self.player].name;
@@ -302,7 +303,7 @@ impl Menu {
                     self.bindings = self.save.career.options.keybindings.clone();
                     self.draft_filter = self.save.career.options.hud_filter;
                     self.draft_classic_controls = self.save.career.options.classic_controls;
-                    self.draft_water_reflections = self.save.career.options.water_reflections;
+                    self.draft_effects = self.save.career.options.effects;
                 } else if choose && !self.chapters.is_empty() {
                     self.sounds.push(MenuSfx::Confirm);
                     self.page = Page::Player;
@@ -332,14 +333,7 @@ impl Menu {
                             "Off"
                         }
                     ),
-                    format!(
-                        "Water Reflections: {}",
-                        if self.draft_water_reflections {
-                            "On"
-                        } else {
-                            "Off"
-                        }
-                    ),
+                    format!("Effects: {}", self.draft_effects.name()),
                 ];
                 let mut adjust = dx;
                 for (row, label) in labels.iter().enumerate() {
@@ -356,7 +350,8 @@ impl Menu {
                 let row = self.option_row;
                 if row == 6 {
                     if adjust != 0 {
-                        self.draft_water_reflections = !self.draft_water_reflections;
+                        let i = usize::from(self.draft_effects.index());
+                        self.draft_effects = EffectsQuality::ALL[cycle(i, adjust, 3)];
                         self.sounds.push(MenuSfx::Confirm);
                     }
                 } else if row == 5 {
@@ -407,7 +402,7 @@ impl Menu {
                     ] = self.settings;
                     options.hud_filter = self.draft_filter;
                     options.classic_controls = self.draft_classic_controls;
-                    options.water_reflections = self.draft_water_reflections;
+                    options.effects = self.draft_effects;
                     options.keybindings = self.bindings.clone();
                     self.save.commit();
                     self.options_done = self.in_game;
@@ -969,14 +964,14 @@ mod tests {
     }
 
     #[test]
-    fn options_menu_toggles_and_saves_water_reflections() {
+    fn options_menu_cycles_and_saves_effects() {
         let mut source = ppc_assets::MemSource::new();
         source.insert(
             "GTADATA/MISSION.INI",
             b"[1]\nFirst,1,NYC.CMP\n0\n-1\n-1\n".to_vec(),
         );
         let mut menu = Menu::with_store(Box::new(source), SaveStore::memory());
-        assert!(menu.save.career.options.water_reflections);
+        assert_eq!(menu.save.career.options.effects, EffectsQuality::High);
         menu.open_options();
 
         let ctx = egui::Context::default();
@@ -997,13 +992,15 @@ mod tests {
             }
         };
 
-        // Row 0 -> Row 6 (Water Reflections) via ArrowUp wrap, toggle with ArrowRight, save with Enter.
+        // Row 0 -> Row 6 (Effects) via ArrowUp wrap, cycle with the arrows, save with Enter.
         press(&mut menu, Key::ArrowUp);
         assert_eq!(menu.option_row, 6);
         press(&mut menu, Key::ArrowRight);
-        assert!(!menu.draft_water_reflections);
+        assert_eq!(menu.draft_effects, EffectsQuality::Low);
+        press(&mut menu, Key::ArrowRight);
+        assert_eq!(menu.draft_effects, EffectsQuality::Medium);
         press(&mut menu, Key::Enter);
-        assert!(!menu.save.career.options.water_reflections);
+        assert_eq!(menu.save.career.options.effects, EffectsQuality::Medium);
     }
 }
 
