@@ -459,7 +459,7 @@ pub const PARTIAL_OPS: &[Op] = &[];
 /// shops with the level (`World::load_section`, `Pickups::from_section`);
 /// when the mission runs, the crates are the script's `POWERUP_ON`s'. The
 /// VM fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s, `CARTRIGGER`s,
-/// `DUM_MISSION_TRIG`s, `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s and
+/// `DUM_MISSION_TRIG`s, `CORRECT_CAR_TRIG`s, `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s and
 /// `GUN_TRIG`s, counts with the counters, points at `TARGET`s, rings the
 /// `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
 /// `FUTURECAR` cars, puts down the `OBJECT`s, `FUTURE` drop-offs and
@@ -497,6 +497,7 @@ pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::ParkedPixels,
     DeclKind::Cartrigger,
     DeclKind::DumMissionTrig,
+    DeclKind::CorrectCarTrig,
     DeclKind::DamageTrig,
     DeclKind::AltDamageTrig,
     DeclKind::GunTrig,

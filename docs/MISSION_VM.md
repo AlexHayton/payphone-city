@@ -1204,6 +1204,20 @@ trigger it checks every player:
 - It waits before the car is made, once it is gone, and while the player
   drives it (AmiGTA1; not measured).
 
+**`CORRECT_CAR_TRIG` (type 16):**
+- Its line is its first number and its radius its second. Its third names
+  the car (record +0xc): a `FUTURECAR` made by `PARKED_ON`, a `PARKED`, or a
+  `DUMMY` that `GET_CAR_INFO` bound ([102]'s 252 and 253 on `DUMMY` 248).
+- It fires when the player is at the wheel of that car (not while getting
+  in) with his block, which is the car's, in its square, edge included. It
+  starts its line as `TRIGGER` does, and a process that ends on `-1` puts
+  it back, so it can fire again (AmiGTA1's `watch_tick`). Before the car
+  exists, or once it is gone, it waits.
+- It starts disabled, as AmiGTA1 has it. All 55 stock ones are `ENABLE`d
+  just before the job needs them, and each line opens by `DISABLE`-ing its
+  own trigger. Not measured: the two starting states differ only if he
+  drives the car into the square before its `ENABLE`.
+
 **`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
 - Its line is its first number and its radius its second.
 - It latches on to the car he drives when that car comes within its radius
@@ -1225,8 +1239,9 @@ trigger it checks every player:
 - Not measured: whether every gun counts (the probe fired the pistol), and
   shots from a car. ppc-sim counts any gun he fires on foot.
 
-**`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`, `SPRAY`
-and `COUNTER`, `ENABLE` simply re-arms the trigger. Doors/gates and watch
+**`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
+`CORRECT_CAR_TRIG`, `SPRAY` and `COUNTER`, `ENABLE` simply re-arms the
+trigger. Doors/gates and watch
 triggers have additional per-kind behavior.
 
 ## Crates

@@ -342,8 +342,10 @@ them.
   - The interpreter fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s,
     `DUM_MISSION_TRIG`s (once `ENABLE`d, when their car comes near),
     `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s (once `ENABLE`d, when the car he
-    drove into their square, a model car included, is wrecked there) and
-    `GUN_TRIG`s (when he fires a gun with his own block in their square,
+    drove into their square, a model car included, is wrecked there),
+    `CORRECT_CAR_TRIG`s (once `ENABLE`d, when he drives the car their
+    third number names into their square) and `GUN_TRIG`s (when he fires a
+    gun with his own block in their square,
     edge included; a punch, or a shot into the square from outside, does
     not count: DOSBox-X, `M6B_PROBES.md`), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
@@ -386,7 +388,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 38 of them, 4400 of the 4568 lines (96.3%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 39 of them, 4455 of the 4568 lines (97.5%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -537,7 +539,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |   5 | `PARKED`                 |    74 |   9 |  12 |     8 |     9 |    19 |    17 | yes     |
 |  25 | `CARTRIGGER`             |    71 |   7 |  11 |     6 |     9 |    19 |    19 | yes     |
 |  42 | `DUM_MISSION_TRIG`       |    68 |   1 |  38 |     2 |    13 |    11 |     3 | yes     |
-|  44 | `CORRECT_CAR_TRIG`       |    55 |   0 |   0 |    13 |     9 |    26 |     7 |         |
+|  44 | `CORRECT_CAR_TRIG`       |    55 |   0 |   0 |    13 |     9 |    26 |     7 | yes     |
 |  16 | `SPRAY`                  |    50 |  15 |  15 |     5 |     5 |     5 |     5 | yes     |
 |   1 | `PED`                    |    39 |   0 |   0 |     1 |     1 |    14 |    23 | yes     |
 |  20 | `BOMBSHOP`               |    28 |   7 |   7 |     3 |     3 |     4 |     4 | yes     |

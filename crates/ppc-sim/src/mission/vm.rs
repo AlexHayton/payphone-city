@@ -69,6 +69,7 @@ pub const MAX_DOORS: usize = 64;
 const TYPE_TRIGGER: u8 = 4;
 const TYPE_CARTRIGGER: u8 = 9;
 const TYPE_DUM_MISSION_TRIG: u8 = 14;
+const TYPE_CORRECT_CAR_TRIG: u8 = 16;
 const TYPE_MPHONES: u8 = 12;
 const TYPE_PHONE_TOGG: u8 = 13;
 const TYPE_DAMAGE_TRIG: u8 = 25;
@@ -768,8 +769,12 @@ impl Vm {
             // (+0xc) and starts disarmed: DOSBox-X fired none until the
             // script `ENABLE`d them (docs/M6B_PROBES.md, SENDTO), as every
             // stock script does before it sends the car.
-            Some(DeclKind::DumMissionTrig) => {
-                decl.handle = self.make_trigger(TYPE_DUM_MISSION_TRIG, index, &decl, a, b);
+            // A `CORRECT_CAR_TRIG` keeps its car there too, and starts
+            // disarmed as AmiGTA1 has it: all 55 stock ones are `ENABLE`d
+            // before the job needs them (not measured).
+            Some(k @ (DeclKind::DumMissionTrig | DeclKind::CorrectCarTrig)) => {
+                let kind = trigger_type(k).unwrap_or(TYPE_DUM_MISSION_TRIG);
+                decl.handle = self.make_trigger(kind, index, &decl, a, b);
                 if let Some(t) = usize::try_from(decl.handle)
                     .ok()
                     .and_then(|h| self.triggers.get_mut(h))
@@ -1605,6 +1610,7 @@ impl Vm {
                         | TYPE_PHONE_TOGG
                         | TYPE_CARTRIGGER
                         | TYPE_DUM_MISSION_TRIG
+                        | TYPE_CORRECT_CAR_TRIG
                         | TYPE_DAMAGE_TRIG
                         | TYPE_ALT_DAMAGE_TRIG
                         | TYPE_GUN_TRIG
@@ -1638,7 +1644,13 @@ impl Vm {
             // second number names. That number sits in the radius, so the
             // block test that follows reaches across the map from the
             // car's own block (every stock one stands on it).
-            if kind == TYPE_CARTRIGGER && !self.in_trigger_car(t, w) {
+            if kind == TYPE_CARTRIGGER && !self.drives_car(self.triggers[t].radius, w) {
+                continue;
+            }
+            // `CORRECT_CAR_TRIG`'s own check: he is at the wheel of the car
+            // its third number names; the block test that follows is his
+            // block, which is the car's (AmiGTA1's `watch_tick`).
+            if kind == TYPE_CORRECT_CAR_TRIG && !self.drives_car(self.triggers[t].arg, w) {
                 continue;
             }
             // The type's own check. `MPHONES` skips
@@ -1726,6 +1738,7 @@ impl Vm {
             TYPE_TRIGGER
             | TYPE_CARTRIGGER
             | TYPE_DUM_MISSION_TRIG
+            | TYPE_CORRECT_CAR_TRIG
             | TYPE_DAMAGE_TRIG
             | TYPE_ALT_DAMAGE_TRIG
             | TYPE_GUN_TRIG => self.fire_start(t),
@@ -2118,10 +2131,10 @@ impl Vm {
 
     /// Only a CAR's handle is an index into the VM's fleet. Other
     /// declarations can store model numbers or object handles in that field.
-    /// Is he at the wheel of the car `CARTRIGGER` `t` names (in its
-    /// radius)? Not while that car does not exist yet or is gone.
-    fn in_trigger_car(&self, t: usize, w: &dyn ScriptWorld) -> bool {
-        let label = self.triggers[t].radius;
+    /// Is he at the wheel of the car `label` names (a `CARTRIGGER`'s
+    /// radius, a `CORRECT_CAR_TRIG`'s third number)? Not while that car
+    /// does not exist yet or is gone.
+    fn drives_car(&self, label: i32, w: &dyn ScriptWorld) -> bool {
         self.bound_car(self.decl_index(label))
             .is_some_and(|i| w.player_car() == Some(self.cars[i]))
     }
@@ -7047,6 +7060,108 @@ mod tests {
         frames(&mut v, &mut w, 2);
         assert_eq!(jobs(&v), vec![(4, 51, "SURVIVE")]);
         assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+    }
+
+    #[test]
+    fn a_correct_car_trig_waits_for_enable_then_fires_when_he_drives_its_car_into_its_square() {
+        // [102]'s `3040 (59,58,3) CORRECT_CAR_TRIG 257 0 118`, its radius
+        // widened to 2 to test the square's edge. Its line opens by
+        // `DISABLE`-ing it, as `257 DISABLE 3040` does.
+        let mut v = vm("118 (59,58,3) FUTURECAR 55 512\n\
+            3040 (59,58,3) CORRECT_CAR_TRIG 257 2 118\n-1\n\
+            0 PARKED_ON 118 0 0 0 0\n1 SURVIVE 0 0 0 4 0\n\
+            2 ENABLE 3040 0 0 0 0\n3 DONOWT 0 0 0 0 0\n\
+            257 DISABLE 3040 0 0 0 0\n258 SURVIVE 0 -1 0 1000 0\n-1\n");
+        assert_eq!(v.triggers[0].kind, TYPE_CORRECT_CAR_TRIG);
+        assert_eq!(v.triggers[0].arg, 118);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        // Before its car exists, and then at its wheel on its block before
+        // the ENABLE: nothing.
+        let mut w = Fake {
+            block: Some((59, 58)),
+            driving: Some(7000),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 3);
+        assert_eq!(w.made[0].handle, 7000);
+        assert!(jobs(&v).is_empty());
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        // Enabled; on foot in its square: nothing.
+        w.driving = None;
+        frames(&mut v, &mut w, 6);
+        assert_eq!(on(&v), (3, "DONOWT"));
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        assert!(jobs(&v).is_empty());
+        // At the wheel of some other car there: nothing.
+        w.driving = Some(1);
+        frames(&mut v, &mut w, 2);
+        assert!(jobs(&v).is_empty());
+        // At the wheel of its car one block outside the square: nothing.
+        w.driving = Some(7000);
+        w.block = Some((62, 58));
+        frames(&mut v, &mut w, 2);
+        assert!(jobs(&v).is_empty());
+        // On the square's corner: it fires, and its line disables it.
+        w.block = Some((61, 56));
+        frames(&mut v, &mut w, 2);
+        assert_eq!(jobs(&v), vec![(4, 258, "SURVIVE")]);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+    }
+
+    #[test]
+    fn a_correct_car_trig_follows_a_car_bound_to_a_dummy_and_re_arms_when_its_line_ends() {
+        // [102]'s `252 (198,136,4) CORRECT_CAR_TRIG 6910 1 248`: 248 is a
+        // `DUMMY` that `GET_CAR_INFO` binds to the car he drives. Here its
+        // line does not disable it, so it starts again on a later visit.
+        let mut v = vm("2 1 (6,9,4) PLAYER 1 0\n248 (0,0,0) DUMMY 0 0\n\
+            252 (198,136,4) CORRECT_CAR_TRIG 6910 1 248\n-1\n\
+            0 GET_CAR_INFO 2 1 1 248 0\n1 ENABLE 252 0 0 0 0\n2 DONOWT 0 0 0 0 0\n\
+            6910 SURVIVE 0 -1 0 2 0\n-1\n");
+        let mut w = Fake {
+            block: Some((10, 10)),
+            driving: Some(72),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 3);
+        assert_eq!(on(&v), (2, "DONOWT"));
+        assert_eq!(v.bound_car(v.decl_index(248)), Some(0));
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        assert!(jobs(&v).is_empty());
+        // He drives it in, edge included: it fires.
+        w.block = Some((199, 137));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(jobs(&v), vec![(4, 6910, "SURVIVE")]);
+        assert_eq!(v.triggers[0].state, TriggerState::Started);
+        // He drives out; the line ends and puts it back.
+        w.block = Some((200, 136));
+        frames(&mut v, &mut w, 6);
+        assert!(jobs(&v).is_empty());
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        // Back in: it fires again.
+        w.block = Some((198, 136));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(jobs(&v), vec![(4, 6910, "SURVIVE")]);
+    }
+
+    #[test]
+    fn set_killtrig_on_a_correct_car_trig_ends_the_linked_process() {
+        let mut v = vm("118 (5,5,4) FUTURECAR 55 0\n\
+            160 (5,5,4) CORRECT_CAR_TRIG 300 0 118\n-1\n\
+            0 PARKED_ON 118 0 0 0 0\n1 KICKSTART 100 0 0 -1 -1\n\
+            2 SET_KILLTRIG 160 0 0 1 1\n3 ENABLE 160 0 0 0 0\n4 DONOWT 0 0 0 0 0\n\
+            100 DONOWT 0 0 0 0 0\n300 DISABLE 160 -1 0 0 100\n-1\n");
+        let mut w = Fake {
+            block: Some((9, 9)),
+            driving: Some(7000),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 5);
+        assert_eq!(on(&v), (4, "DONOWT"));
+        assert!(v.procs[4].in_use);
+        w.block = Some((5, 5));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.paid, [100]);
+        assert!(!v.procs[4].in_use);
     }
 
     /// [202]'s model car frenzy, cut down: `START_MODEL` with p5 cars,
