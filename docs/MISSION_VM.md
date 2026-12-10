@@ -390,6 +390,39 @@ missions.
     fleet slot is reused.
   - **The car he drives** is not in the fleet, so the guard does not
     follow him into it; every stock guarded car is locked or wrecked.
+- **`HUNTON`** `car next mode target pay` makes car `p1` hunt the player,
+  and **`HUNTOFF`** `car next` makes it drive on as traffic again. Each
+  pays `p5` and takes `p2`. The chase is the traffic port of AmiGTA1's
+  hunter (`Traffic::hunt`): the car routes to his block as a pursuing
+  police car does, and cuts in on him within five blocks. Mode `p3` is 1
+  in every stock use. A mode-1 hunter stops within three blocks of him;
+  mode 3, the kamikaze, starts a 40-tick fuse once it is within three
+  blocks of him, and the fuse keeps running if he gets away. A mode of 0
+  or less counts as 1. `p4` names the target: in every stock use it is
+  the `PLAYER` declaration (209), and it is not read. Stock: [202]'s
+  `3925 PARKED_ON 350` / `3926 DUMMYON 350` / `3927 HUNTON 350 0 1 209` …
+  `3933 SURVIVE 0 0 0 750` / `3934 HUNTOFF 350`, and [203]'s
+  `24250 HUNTON 14010 -1 1 209`. These are guesses (AmiGTA1, unprobed):
+  - **An unmade car**, or a name that is no car, changes nothing, and the
+    command still pays and takes `p2`.
+  - **A parked car** is woken first, as by `DUMMYON`; a car already
+    driving keeps its heading.
+  - **A wreck, or the car he drives**, is left alone: the car he drives is
+    not in the fleet.
+- **`MODEL_HUNT`** `first next _ count _` sends kamikaze model cars after
+  him (AmiGTA1's `GTA_CMD_MODEL_HUNT`). On arrival, each `FUTURECAR`
+  labelled `p1` to `p1 + p4 - 1` is made as model 47 (the radio-controlled
+  car), whatever its declaration says (the stock ones say 0). Each is made
+  with a driver in it, fitted with a kind-3 bomb (it goes off when he gets
+  in) and hunts in mode 3. A declaration already made, or not a
+  `FUTURECAR`, is passed over. When `p2` is not -1, a child process carries
+  on at the next line, with this one's keep class ([202]'s
+  `1540 MODEL_HUNT 246 0 0 2` → `1549 MOBILE_BRIEF`). The other six stock
+  uses give -1 and end their process there. The process then stays on the
+  line for good. Each frame it turns off the hunt of any of its cars that
+  is wrecked (each once), and it never pays. The model and the bomb are
+  AmiGTA1's and unprobed. Four hunters (`1030 MODEL_HUNT 191 -1 0 4`) take
+  all four of the world's bomb slots while they last.
 - **`DUMMY_DRIVE_ON`** waits for a type-2 pedestrian to board car p1.
   Boarding happens independently of this process: [202] lines 259–262 poll
   `IS_PED_IN_CAR` before issuing the command. Once the driver has boarded,

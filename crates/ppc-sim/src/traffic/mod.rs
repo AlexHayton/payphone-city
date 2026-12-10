@@ -3479,9 +3479,20 @@ impl Traffic {
         Some(out)
     }
 
+    /// `HUNTON` / `MODEL_HUNT`: car `serial` chases the player as a
+    /// dispatched cop does (AmiGTA1's `gta_traffic_hunt`); mode 3 is the
+    /// kamikaze, whose fuse runs once it is near him. A parked car is woken
+    /// first; one already driving keeps its heading. A wreck, or a car not
+    /// in the fleet (he drives it), is left alone: false.
     pub fn hunt(&mut self, serial: u64, mode: u8) -> bool {
-        if !self.wake(serial) {
+        let Some(c) = self.car_mut(serial) else {
             return false;
+        };
+        if c.wrecked {
+            return false;
+        }
+        if c.abandoned {
+            self.wake(serial);
         }
         let Some(c) = self.car_mut(serial) else {
             return false;
@@ -3489,10 +3500,26 @@ impl Traffic {
         c.hunt = mode;
         c.hunt_fuse = 0;
         c.mdest_on = false;
+        c.cop_re = 0;
+        c.cop_dest_x = -1;
+        c.cop_dest_y = -1;
         c.top = (SPEED_CRUISE + 2) * SPEED_UNIT;
         c.clear_path();
         c.want_route = true;
         c.route_cool = 0;
+        true
+    }
+
+    /// `HUNTOFF`: car `serial` stops hunting and drives on as traffic. A
+    /// car not in the fleet: false.
+    pub fn stop_hunt(&mut self, serial: u64) -> bool {
+        let Some(c) = self.car_mut(serial) else {
+            return false;
+        };
+        c.hunt = 0;
+        c.hunt_fuse = 0;
+        c.clear_path();
+        c.want_route = true;
         true
     }
 }

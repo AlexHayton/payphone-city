@@ -1255,6 +1255,113 @@ fn set_no_collide_guards_the_scripts_car_until_set_collide_across_a_checkpoint()
     assert_eq!(w.traffic.standing().filter(|c| c.invuln).count(), 0);
 }
 
+/// Blocks between a car and the player, the longer way.
+fn blocks_from_player(w: &World, c: &ppc_sim::traffic::Car) -> i64 {
+    let (cx, cy) = (c.x >> 21, c.y >> 21);
+    let (px, py) = (i64::from(w.player.x) >> 21, i64::from(w.player.y) >> 21);
+    (cx - px).abs().max((cy - py).abs())
+}
+
+#[test]
+fn hunton_sends_the_scripts_car_after_him_until_huntoff() {
+    // [202]'s `3925 PARKED_ON 350` / `3926 DUMMYON 350` / `3927 HUNTON 350
+    // 0 1 209 0` / `3933 SURVIVE 0 0 0 750 0` / `3934 HUNTOFF 350`. The
+    // chase itself is the traffic's port of AmiGTA1's hunter.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (22,15,4) FUTURECAR 0 0\n2 1 (8,14,4) PLAYER 1 256\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 DUMMYON 1 0 0 0 0\n\
+         12 HUNTON 1 0 1 2 0\n13 SURVIVE 0 0 0 250 0\n\
+         14 HUNTOFF 1 -1 -1 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    // A road west along row 15, toward him, and back east along row 16.
+    for x in 5..25 {
+        b.set(x, 15, 2, block(ROAD | 0x04));
+        b.set(x, 16, 2, block(ROAD | 0x08));
+    }
+    let mut w = world(&b, south(8, 14));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    let script_car = |w: &World| w.traffic.live().find(|c| c.mission).cloned();
+    let mut ticks = 0;
+    while !log_has(&mut w, "mission: car 1 hunts the player") {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 100, "HUNTON never ran");
+    }
+    let c = script_car(&w).expect("the script's car");
+    assert_eq!(c.hunt, 1);
+    let far = blocks_from_player(&w, &c);
+    run(&mut w, Buttons::NONE, 300);
+    let c = script_car(&w).expect("the script's car");
+    assert_eq!(c.hunt, 1, "still hunting");
+    let near = blocks_from_player(&w, &c);
+    assert!(near < far, "it came after him: {far} blocks, then {near}");
+    let mut ticks = 0;
+    while !log_has(&mut w, "mission: car 1 stops hunting") {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 400, "HUNTOFF never ran");
+    }
+    let c = script_car(&w).expect("the script's car");
+    assert_eq!(c.hunt, 0, "back to traffic");
+}
+
+#[test]
+fn model_hunt_sends_kamikaze_model_cars_that_go_off_beside_him() {
+    // [202]'s `1010 MODEL_HUNT 188 -1 0 3 0`, here with two cars: model
+    // cars (47) with drivers and bombs, which blow up once near him
+    // (the traffic's kamikaze fuse), and the process turns them off.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (10,8,4) FUTURECAR 0 0\n2 (22,22,4) FUTURECAR 0 0\n\
+         3 1 (8,8,4) PLAYER 1 256\n-1\n\
+         10 MODEL_HUNT 1 -1 0 2 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let cmp = Cmp::parse(&b.build()).unwrap();
+    let mut cars: Vec<CarInfo> = (0..=47)
+        .map(|m| CarInfo {
+            model: m,
+            ..saloon()
+        })
+        .collect();
+    cars[1] = bus();
+    let mut w = World::new(
+        SimMap::new(cmp, WallTiles::gta(1)),
+        cars,
+        SimView::GAME,
+        south(8, 8),
+    );
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    run(&mut w, Buttons::NONE, 2);
+    let hunters: Vec<_> = w.traffic.live().filter(|c| c.hunt == 3).cloned().collect();
+    assert_eq!(hunters.len(), 2, "both hunt, kamikaze");
+    assert!(
+        hunters
+            .iter()
+            .all(|c| w.cars[c.model].model == 47 && !c.abandoned),
+        "model cars, driven"
+    );
+    assert_eq!(
+        w.bombs.iter().filter(|b| b.kind == 3).count(),
+        2,
+        "each has a bomb that goes off when he gets in"
+    );
+    let mut ticks = 0;
+    while !log_has(&mut w, "mission: hunter 1 wrecked") {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 400, "the near hunter never went off");
+    }
+}
+
 #[test]
 fn dummyon_drives_the_parked_car_off_the_way_its_road_runs_and_get_driver_info_finds_him() {
     // [202]'s `4810 CAR_ON 1272` / `4820 DUMMYON 1272` / `4830

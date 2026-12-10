@@ -242,6 +242,17 @@ them.
     `DUMMY_DRIVE_ON` waits for a pedestrian ordered into the named car by
     type 2, sends the car off as traffic, pays p5 and takes p2.
     A driver supplied by `CAR_ON` alone leaves it waiting.
+    `HUNTON` sends the named car after the player, as a pursuing police car
+    drives, in mode p3: 1 stops within three blocks of him, 3 is the
+    kamikaze, which blows up some 40 ticks after it gets near him. p4
+    names the target, which is the player in every stock use. `HUNTOFF`
+    turns the car back into traffic. Both pay p5 and take p2 (AmiGTA1).
+    `MODEL_HUNT` makes the p4 `FUTURECAR`s from label p1 onwards as model
+    cars (47) with drivers. Each gets a bomb that goes off when he gets in,
+    and each hunts him as a kamikaze. With p2 not -1, the script carries
+    on in a child process at the next line. The process stays on the line
+    for good and turns off the hunt of any car that is wrecked. It never
+    pays (AmiGTA1; model and bomb unprobed).
     `SENDTO` sends car p1 by road to the block of place p4, where it stops
     and stays, its driver in it. It pays p5 and takes p2. [103]'s ten uses
     name the trigger first; there the car is not sent, as in the original.
@@ -369,7 +380,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 125 of them, 19725 of the 20130 lines (97.9%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 128 of them, 19738 of the 20130 lines (98.0%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 38 of them, 4400 of the 4568 lines (96.3%).
 
@@ -480,7 +491,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  10 | `END`                      |     7 |   2 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  93 | `FREEZE_ENTER`             |     7 |   2 |   1 |     0 |     4 |     0 |     0 | yes     |
 |  92 | `FREEZE_TIMED`             |     7 |   1 |   0 |     0 |     3 |     2 |     1 | yes     |
-|  58 | `MODEL_HUNT`               |     7 |   0 |   0 |     0 |     0 |     4 |     3 |         |
+|  58 | `MODEL_HUNT`               |     7 |   0 |   0 |     0 |     0 |     4 |     3 | yes     |
 |  50 | `KILL_CAR`                 |     6 |   1 |   3 |     1 |     0 |     0 |     1 | yes     |
 | 112 | `PIXEL_CAR_ON`             |     6 |   0 |   0 |     0 |     5 |     0 |     1 | yes     |
 |  60 | `STARTUP`                  |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
@@ -492,8 +503,8 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 |  44 | `DO_GTA`                   |     3 |   2 |   1 |     0 |     0 |     0 |     0 | yes     |
 |  30 | `DROP_ON`                  |     3 |   1 |   2 |     0 |     0 |     0 |     0 | yes     |
 |  57 | `GOTO_DROPOFF`             |     3 |   1 |   2 |     0 |     0 |     0 |     0 | yes     |
-|   6 | `HUNTOFF`                  |     3 |   0 |   0 |     0 |     0 |     2 |     1 |         |
-|   5 | `HUNTON`                   |     3 |   0 |   0 |     0 |     0 |     2 |     1 |         |
+|   6 | `HUNTOFF`                  |     3 |   0 |   0 |     0 |     0 |     2 |     1 | yes     |
+|   5 | `HUNTON`                   |     3 |   0 |   0 |     0 |     0 |     2 |     1 | yes     |
 | 125 | `IS_PLAYER_ON_TRAIN`       |     3 |   1 |   2 |     0 |     0 |     0 |     0 | yes     |
 |  42 | `DO_REPO`                  |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |
 | 115 | `FREEUP_CAR`               |     2 |   0 |   2 |     0 |     0 |     0 |     0 | yes     |

@@ -77,6 +77,21 @@ const TYPE_ALT_DAMAGE_TRIG: u8 = 33;
 /// `HELL_ON`'s car: the original makes this model (a bike) whatever its
 /// `FUTURECAR` says (AmiGTA1's `GTA_HELL_MODEL`).
 const HELL_MODEL: i32 = 3;
+
+/// The model `MODEL_HUNT` makes its hunters of, whatever their `FUTURECAR`
+/// says: the radio-controlled model car (AmiGTA1's `GTA_CMD_MODEL_HUNT`).
+const HUNT_MODEL: i32 = crate::world::MODEL_CAR as i32;
+
+/// The bomb `MODEL_HUNT` fits each hunter: kind 3, which goes off when he
+/// gets in (AmiGTA1).
+const HUNT_BOMB: i32 = 3;
+
+/// `MODEL_HUNT`'s hunt mode: the kamikaze, which blows up beside him.
+const HUNT_KAMIKAZE: i32 = 3;
+
+/// The most hunters one `MODEL_HUNT` keeps watch over: its process state
+/// keeps one bit for each beside its own (stock uses make at most 4).
+const HUNT_WATCHED: i32 = 14;
 /// `GOTO_DROPOFF` looks for him once every this many frames, and its `p4`
 /// counts in them: 56 is 19 seconds (DOSBox-X, docs/M6B_PROBES.md, bag
 /// throw).
@@ -2148,6 +2163,19 @@ impl Vm {
             .filter(|&i| i < self.cars.len())
     }
 
+    /// Make declaration `d`'s car, of model `model`, where it stands and
+    /// facing its second number; the declaration then names the car.
+    /// `None` when the world made none.
+    fn make_car(&mut self, d: usize, model: i32, w: &mut dyn ScriptWorld) -> Option<u64> {
+        let decl = &self.decls[d];
+        let turn = decl.nums.get(1).copied().unwrap_or(0);
+        let car = w.car_on(model, decl.pos, turn)?;
+        self.cars.push(car);
+        self.decls[d].handle = (self.cars.len() - 1) as i32;
+        self.decls[d].kind = Some(DeclKind::Car);
+        Some(car)
+    }
+
     /// The test `IS_GOAL_DEAD` and `DESTROY` share (AmiGTA1's `ped_dead`
     /// and `car_dead`): is `label`'s goal dead or gone? The player with no health left; a
     /// spawned pedestrian dead or gone; a driver bound by `GET_DRIVER_INFO`,
@@ -2603,17 +2631,12 @@ impl Vm {
                     }
                 };
                 let model = if op == Op::HellOn { HELL_MODEL } else { model };
-                let block = decl.pos;
-                let turn = decl.nums.get(1).copied().unwrap_or(0);
-                let Some(car) = w.car_on(model, block, turn) else {
+                let Some(car) = self.make_car(d, model, w) else {
                     self.log.push(format!(
                         "mission: {what} {p1} made no car of model {model}: the original stops here"
                     ));
                     return self.failure(slot);
                 };
-                self.cars.push(car);
-                self.decls[d].handle = (self.cars.len() - 1) as i32;
-                self.decls[d].kind = Some(DeclKind::Car);
                 if op != Op::ParkedOn {
                     w.car_driver_in(car);
                     self.log
@@ -2772,6 +2795,83 @@ impl Vm {
                 };
                 self.log.push(format!("mission: car {p1} {what}"));
                 self.paid(slot, w)
+            }
+            // HUNTON car next mode target pay / HUNTOFF car next: p1's car
+            // chases the player in mode p3 (1; 3 is the kamikaze, and 0 or
+            // less counts as 1), or stops and drives on as traffic. p4 names
+            // the target, the PLAYER in every stock use, and is not read.
+            // [202]'s `3925 PARKED_ON 350` / `3926 DUMMYON 350` / `3927
+            // HUNTON 350 0 1 209` ... `3934 HUNTOFF 350`. AmiGTA1's
+            // `GTA_CMD_HUNTON`, unprobed. An unmade car, or a name that is no
+            // car, changes nothing. Pays p5, takes p2.
+            Op::Hunton | Op::Huntoff => {
+                let mode = if op == Op::Huntoff { 0 } else { p[2].max(1) };
+                if let Some(i) = self.bound_car(self.decl_index(p1)) {
+                    w.car_hunt(self.cars[i], mode);
+                    let what = match mode {
+                        0 => "stops hunting",
+                        HUNT_KAMIKAZE => "hunts the player, kamikaze",
+                        _ => "hunts the player",
+                    };
+                    self.log.push(format!("mission: car {p1} {what}"));
+                }
+                self.paid(slot, w)
+            }
+            // MODEL_HUNT first next _ count _: the FUTURECARs labelled p1
+            // up to p1 + p4 - 1 are made as model cars with drivers in
+            // them, each with a bomb that goes off when he gets in, and
+            // hunt him as kamikazes. With p2 not -1 the script carries on
+            // in a child at the next line ([202]'s `1540 MODEL_HUNT 246 0 0
+            // 2` → `1549 MOBILE_BRIEF`). This process stays here for good,
+            // turning off the hunt of each that is wrecked. A declaration
+            // already made, or not a FUTURECAR, is passed over. AmiGTA1's
+            // `GTA_CMD_MODEL_HUNT`, unprobed. Never pays.
+            Op::ModelHunt => {
+                let count = p4.clamp(0, HUNT_WATCHED);
+                if self.procs[slot].state == 1 {
+                    for k in 0..count {
+                        let Some(&d) = self.decl_labels.get(&(p1 + k)) else {
+                            continue;
+                        };
+                        if self.decls[d].kind != Some(DeclKind::Futurecar) {
+                            continue;
+                        }
+                        let Some(car) = self.make_car(d, HUNT_MODEL, w) else {
+                            self.log
+                                .push(format!("mission: MODEL_HUNT {} made no car", p1 + k));
+                            continue;
+                        };
+                        w.car_driver_in(car);
+                        w.car_setbomb(car, HUNT_BOMB);
+                        w.car_hunt(car, HUNT_KAMIKAZE);
+                        self.log.push(format!(
+                            "mission: car {} hunts the player, kamikaze",
+                            p1 + k
+                        ));
+                    }
+                    if p[1] != -1 {
+                        self.start_kick_child(slot, 0);
+                    }
+                    self.procs[slot].state = 2;
+                    return Step::Stay;
+                }
+                for k in 0..count {
+                    let bit = 1u16 << (k + 2);
+                    if self.procs[slot].state & bit != 0 {
+                        continue;
+                    }
+                    let Some(&d) = self.decl_labels.get(&(p1 + k)) else {
+                        continue;
+                    };
+                    if let Some(i) = self.bound_car(d)
+                        && w.car_health(self.cars[i]) <= 0
+                    {
+                        w.car_hunt(self.cars[i], 0);
+                        self.procs[slot].state |= bit;
+                        self.log.push(format!("mission: hunter {} wrecked", p1 + k));
+                    }
+                }
+                Step::Stay
             }
             // DUMMYON: p1's car gets a driver and drives off as traffic,
             // dropping any SENDTO destination (AmiGTA1's
@@ -4801,6 +4901,8 @@ mod tests {
         locks: Vec<(u64, bool)>,
         /// What `car_invuln` was asked, in order.
         invulns: Vec<(u64, bool)>,
+        /// What `car_hunt` was asked (car, mode), in order.
+        hunts: Vec<(u64, i32)>,
         /// The cars `car_explode` blew up, in order.
         exploded: Vec<u64>,
         /// The cars `car_dummy_on` sent off as traffic, in order.
@@ -5086,6 +5188,9 @@ mod tests {
         fn car_invuln(&mut self, car: u64, on: bool) {
             self.invulns.push((car, on));
         }
+        fn car_hunt(&mut self, car: u64, mode: i32) {
+            self.hunts.push((car, mode));
+        }
         fn ped_explode(&mut self, _serial: Option<u64>) {}
         fn car_explode(&mut self, car: u64) {
             self.exploded.push(car);
@@ -5233,9 +5338,9 @@ mod tests {
         );
 
         let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
-            100 HUNTON 0 0 0 0 0\n-1\n");
+            100 REMAP_CAR 0 0 0 0 0\n-1\n");
         frames(&mut v, &mut w, 3);
-        assert_eq!(jobs(&v), vec![(4, 100, "HUNTON")], "it waits on it");
+        assert_eq!(jobs(&v), vec![(4, 100, "REMAP_CAR")], "it waits on it");
         let log = v.drain_log();
         assert_eq!(
             log.iter().filter(|l| l.contains("waits")).count(),
@@ -6609,6 +6714,101 @@ mod tests {
         assert!(w.invulns.is_empty());
         assert_eq!(w.paid, vec![5]);
         assert_eq!(on(&v), (2, "DONOWT"));
+    }
+
+    #[test]
+    fn hunton_and_huntoff_set_the_made_car_hunting_pay_and_take_p2() {
+        // [202]'s `3925 PARKED_ON 350` / `3926 DUMMYON 350` / `3927 HUNTON
+        // 350 0 1 209 0` ... `3934 HUNTOFF 350 0 0 0 0`, and `3935 HUNTOFF
+        // 351 -1 -1 0 0`, whose p2 of -1 ends the process. A mode of 0
+        // counts as 1; 3 is the kamikaze.
+        let mut v = vm(&format!(
+            "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 HUNTON 189 2 1 209 30\n\
+             2 HUNTON 189 3 0 209 0\n3 HUNTON 189 4 3 209 0\n\
+             4 HUNTOFF 189 -1 -1 0 50\n5 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 6);
+        assert_eq!(w.hunts, vec![(7000, 1), (7000, 1), (7000, 3), (7000, 0)]);
+        assert_eq!(w.paid, vec![30, 50]);
+        assert!(v.procs.iter().all(|p| !p.in_use), "p2 of -1 ends it");
+        for line in [
+            "mission: car 189 hunts the player",
+            "mission: car 189 hunts the player, kamikaze",
+            "mission: car 189 stops hunting",
+        ] {
+            assert!(v.log.iter().any(|l| l == line), "{line}");
+        }
+    }
+
+    #[test]
+    fn hunton_and_huntoff_of_an_unmade_car_change_nothing_and_take_p2() {
+        let mut v = vm(&format!(
+            "{CAR_189}0 HUNTON 189 1 1 209 5\n1 HUNTOFF 189 2 0 0 6\n2 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert!(w.hunts.is_empty());
+        assert_eq!(w.paid, vec![5, 6]);
+        assert_eq!(on(&v), (2, "DONOWT"));
+    }
+
+    /// [202]'s three FUTURECARs for `1010 MODEL_HUNT 188 -1 0 3 0`.
+    const HUNTERS_188: &str = "188 (225,21,4) FUTURECAR 0 0\n\
+        189 (219,42,4) FUTURECAR 0 0\n190 (235,41,4) FUTURECAR 0 0\n-1\n";
+
+    #[test]
+    fn model_hunt_makes_bombed_kamikaze_model_cars_and_stays() {
+        let mut v = vm(&format!(
+            "{HUNTERS_188}0 MODEL_HUNT 188 -1 0 3 99\n1 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 3);
+        let made: Vec<_> = w.made.iter().map(|c| (c.model, c.block)).collect();
+        assert_eq!(
+            made,
+            vec![
+                (HUNT_MODEL, [225, 21, 4]),
+                (HUNT_MODEL, [219, 42, 4]),
+                (HUNT_MODEL, [235, 41, 4]),
+            ]
+        );
+        assert_eq!(w.drivers_in, vec![7000, 7001, 7002]);
+        assert_eq!(w.bombs, vec![(7000, 3), (7001, 3), (7002, 3)]);
+        assert_eq!(w.hunts, vec![(7000, 3), (7001, 3), (7002, 3)]);
+        assert!(w.paid.is_empty(), "it never pays");
+        assert_eq!(v.running().len(), 1, "p2 of -1 starts no child");
+        assert_eq!(on(&v), (0, "MODEL_HUNT"), "it stays for good");
+    }
+
+    #[test]
+    fn model_hunt_with_p2_carries_on_in_a_child_at_the_next_line() {
+        // [202]'s `1540 MODEL_HUNT 246 0 0 2 0` → `1549 MOBILE_BRIEF`.
+        let mut v = vm(&format!(
+            "{HUNTERS_188}0 MODEL_HUNT 188 0 0 2 0\n1 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.hunts, vec![(7000, 3), (7001, 3)]);
+        let lines: Vec<_> = v.running().iter().map(|j| (j.1, j.2)).collect();
+        assert_eq!(lines, vec![(0, "MODEL_HUNT"), (1, "DONOWT")]);
+    }
+
+    #[test]
+    fn model_hunt_turns_off_a_wrecked_hunter_once_and_passes_over_made_cars() {
+        // 188 is already made, so only 189 and 190 are; then 190 is wrecked.
+        let mut v = vm(&format!(
+            "{HUNTERS_188}0 PARKED_ON 188 0 0 0 0\n1 MODEL_HUNT 188 -1 0 3 0\n-1\n"
+        ));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(w.made.len(), 3);
+        assert_eq!(w.hunts, vec![(7001, 3), (7002, 3)]);
+        w.made[2].health = 0;
+        frames(&mut v, &mut w, 3);
+        assert_eq!(w.hunts, vec![(7001, 3), (7002, 3), (7002, 0)]);
+        assert_eq!(on(&v), (1, "MODEL_HUNT"));
+        assert!(v.log.iter().any(|l| l == "mission: hunter 190 wrecked"));
     }
 
     #[test]

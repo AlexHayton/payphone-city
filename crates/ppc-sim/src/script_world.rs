@@ -312,6 +312,12 @@ pub trait ScriptWorld {
     /// `EXPLODE_CAR` or a blast still wrecks it (AmiGTA1).
     fn car_invuln(&mut self, _car: u64, _on: bool) {}
 
+    /// `HUNTON` / `HUNTOFF` / `MODEL_HUNT`: car `car`'s driver chases the
+    /// player (mode 1), chases him to blow up beside him (3, the kamikaze),
+    /// or stops and drives on as traffic (0). A wreck, or the car he
+    /// drives, is left alone.
+    fn car_hunt(&mut self, _car: u64, _mode: i32) {}
+
     /// `DUMMYON`: car `car` gets a driver and drives off as traffic,
     /// dropping any `SENDTO` destination. A wreck, or the car he drives,
     /// is left alone.
@@ -952,6 +958,26 @@ impl ScriptWorld for World {
 
     fn car_invuln(&mut self, car: u64, on: bool) {
         self.traffic.set_invuln(car, on);
+    }
+
+    /// The car he drives or is getting into is not in the fleet, so it
+    /// stays his.
+    fn car_hunt(&mut self, car: u64, mode: i32) {
+        let done = if mode > 0 {
+            self.traffic.hunt(car, mode.min(i32::from(u8::MAX)) as u8)
+        } else {
+            self.traffic.stop_hunt(car)
+        };
+        if done {
+            let what = match mode {
+                0 => "stops hunting",
+                3 => "hunts the player, kamikaze",
+                _ => "hunts the player",
+            };
+            self.say(format!("car: {car} {what}"));
+        } else {
+            self.say(format!("car: HUNT {car} is a wreck or not in the fleet"));
+        }
     }
 
     /// The car he drives or is getting into is not in the fleet, so

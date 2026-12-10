@@ -29,7 +29,7 @@ use ppc_formats::mission::Section;
 use ppc_formats::style::CarInfo;
 
 mod model_car;
-pub use model_car::{ModelCar, ModelState};
+pub use model_car::{MODEL_CAR, ModelCar, ModelState};
 
 /// Health at the start and after a respawn.
 pub const FULL_HEALTH: i32 = 100;
