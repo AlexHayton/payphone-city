@@ -154,6 +154,12 @@ them.
     throws to the boat) pay p5 and take p2 at once: in DOSBox-X both ran
     within a frame of his arrival, with no key pressed and nothing drawn,
     wherever the boat was;
+  - `MAKEOBJ` puts down the object its `FUTURE` names at the `FUTURE`'s
+    exact pixels, as an `OBJECT` stands (no half-block shift), turned by
+    its p4 and not by the `FUTURE`'s turn. A second `MAKEOBJ` puts the same
+    one back, and `RESET` leaves it standing. `ARROW`, `LOCATE` and
+    `KILL_OBJ` then find it by the `FUTURE`'s label. It pays p5 and takes
+    p2 (DOSBox-X, `M6B_PROBES.md`, MAKEOBJ);
   - `RED_ARROW` puts up the second arrow, drawn in player 2's colours
     (AmiGTA1). It points at a fixed point: where p1 is as the command runs
     (a made pedestrian where he stands, otherwise its declaration). It is
@@ -358,7 +364,7 @@ a declaration kind the world reads.
 <!-- BEGIN ppc-tool mission coverage --markdown -->
 Sections [1] [2] [102] [103] [202] [203].
 
-Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 123 of them, 19694 of the 20130 lines (97.8%), and 1 more in part (392 lines).
+Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 124 of them, 19710 of the 20130 lines (97.9%), and 1 more in part (392 lines).
 
 Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 38 of them, 4400 of the 4568 lines (96.3%).
 
@@ -449,7 +455,7 @@ Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads
 | 118 | `PED_POLICE`               |    19 |   0 |   0 |     6 |    10 |     3 |     0 | yes     |
 |  40 | `PED_BACK`                 |    18 |   4 |   4 |     2 |     0 |     4 |     4 | yes     |
 |  81 | `BANK_ALARM_OFF`           |    16 |   9 |   1 |     1 |     0 |     5 |     0 | yes     |
-|  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 |         |
+|  11 | `MAKEOBJ`                  |    16 |   0 |   0 |    10 |     2 |     4 |     0 | yes     |
 | 113 | `SET_NO_COLLIDE`           |    15 |   0 |   0 |     0 |     5 |     5 |     5 |         |
 |  83 | `DUMMY_DRIVE_ON`           |    14 |   0 |   0 |     6 |     5 |     3 |     0 | yes     |
 | 149 | `IS_PED_STUNNED`           |    14 |   0 |   0 |     8 |     1 |     0 |     5 | yes     |

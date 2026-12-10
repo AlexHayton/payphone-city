@@ -55,6 +55,7 @@
 # expect: mission: trigger 207 starts line 2060
 # expect: mission: brief 1107 (phone)
 # expect: mission: arrow at 302
+# expect: pickups: took police bribe - wanted level cleared
 # expect: mission: trigger 303 starts line 3010
 # expect: mission: phone 302 answered
 # expect: mission: brief 1201 (phone)
@@ -215,10 +216,15 @@ enter
 wait 130
 goto 153 230
 wait 60
+# Job 2 leaves him one star. A bribe, driven into, takes it off, so the
+# cops are not after him while he stands at job 3's phone through its briefs.
+crate 0 2 9 0
+goto 153 232
+wait 20
 enter
 wait 130
 # --- Job 3: The El Train Tail
-wait 520
+wait 500
 goto 136 143
 wait 20
 goto 136 139

@@ -556,6 +556,28 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - The first run (`bag_throw_air`) put him at `z=2`, a layer above the deck: he floated off the drop's block (camera x 151.98) and it timed out too.
   - **Not measured:** whether arrival in a car counts (AmiGTA1 tests the player's position, car or not).
 
+- [x] **MAKEOBJ**
+  - The command is used 16 times, in San Andreas [102] and [103] and Miami [202]. Each names a `FUTURE 41 <turn>` at pixel coordinates that are not block-aligned, then runs `ARROW`, `LOCATE … 16` and `KILL_OBJ` on it. p4 and p5 are always 0. AmiGTA1 puts the object at the `FUTURE`'s pixels, turned by p4. Open:
+    - does it stand at the exact pixels, or shifted half a block as `DROP_ON`'s does?
+    - which turn does it take, p4 or the `FUTURE`'s?
+    - does `RESET` take it away?
+  - **Overlays:** `level_overlay.py --section 102 --player 151,112,4 --add-decl "9990 (151,112,4) TRIGGER 330 0"` (`makeobj_stock`) puts the player on the ground two blocks south of `122 (9670,7075,256) FUTURE 41 768`. The trigger on his block starts the job at `330` (`MAKEOBJ 122`, `SURVIVE 50`, `ARROW`, `LOCATE 122 … 16`, `KILL_OBJ`). The variants are:
+    - `makeobj_turn0`: the `FUTURE`'s turn set to 0;
+    - `makeobj_p4`: `330 MAKEOBJ 122 0 0 256 0`;
+    - `makeobj_reset`: `LOCATE` times out after 200 frames into `9991 RESET 0 9992 …`, then a waiting `SURVIVE` loop.
+
+    The lines are in the probe's header. A `RESET` whose p2 is 0, written as the section's last line, stopped GTA8.EXE at the timeout, dropping to DOS: there is no next line to go on to.
+  - **Probe:** `tools/dosprobe/scripts/makeobj.probe`. Nobody touches a key. It takes frames every 500 ms from 10 s to 40 s and dumps every 2 s. His place comes from the camera block at `0x3bd4a8`: (9696,7200), his block's centre, in every run.
+  - **Measured (2026-12-10):**
+    - **It stands at the `FUTURE`'s exact pixels.** The object, a grey box with a black slab that clearly shows its turn, is drawn from the trigger (about 13.5 s) up and to the left of him, where the arrow points. Shifted by +32 it would stand at x 9702, to his right. No startup object stands within 150 pixels of the spot. It is placed as an `OBJECT` declaration is, not as `DROP_ON`'s drop-off.
+    - **p4 turns it; the `FUTURE`'s turn does nothing.** The frames of `makeobj_turn0` and `makeobj_stock` (768) are pixel-identical. `makeobj_p4` (256) lies a quarter turn round.
+    - **`RESET` leaves it standing.** In `makeobj_reset`, the arrow went out at 24.6 s, when `LOCATE`'s 200 frames ran out, and the object was unchanged to 40 s.
+  - **Not measured:** whether a second `MAKEOBJ` makes another object or brings back the first (AmiGTA1 brings it back, and so does ppc-sim).
+  - **ppc-sim:** `Op::Makeobj` adds a `MissionObject` to `Vm::objects` (drawn, saved and removed as `OBJECT`s are). VM tests:
+    - `makeobj_puts_the_future_object_at_its_pixels_turned_by_p4`;
+    - `makeobj_turns_by_p4_and_waits_on_anything_but_a_future`;
+    - `reset_leaves_makeobjs_object_standing`.
+
 - [x] **GUN_TRIG**
   - Six in NYC, each `ENABLE`d by a job and opening its line with a `DISABLE` of itself, then turning a gang hostile (`CHANGE_PED_TYPE … 21/22/24/25`). AmiGTA1 reads them and never fires them. Open: what sets one off.
   - **Overlay:** `tools/dosprobe/gun_trig_scenarios.py` on the `camera_runway` map: the player on foot at (72,128) facing west, a trigger on his block enabling GUN_TRIG A (60,128) radius 2 (its line pays 1,000) and B (40,128) radius 2 (10,000). Booted with the `suckmyrocket` name for the guns, fists in hand first.

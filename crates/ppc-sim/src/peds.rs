@@ -68,14 +68,22 @@ use crate::hash::{SimHash, StateHasher};
 use crate::map::{SimMap, ground};
 use crate::player::{RUN_SPEED, frames};
 use crate::score;
-use crate::view::SimView;
+use crate::view::{SimView, ZOOM_MAX};
 
 /// AmiGTA1's pool, at its view ([`SimView::AMIGTA1`]).
 pub const AMIGTA1_PEDS: usize = 12;
 /// The game's crowd cap at rest ([`SimView::GAME`]).
 pub const GAME_PEDS_REST: usize = 64;
 /// Maximum crowd cap when the camera zooms out at speed.
-pub const GAME_PEDS_MAX: usize = 160;
+pub const GAME_PEDS_MAX: usize = 90;
+/// Pavement blocks in view that carry one ambient ped in the game's crowd: a
+/// view of water and rooftops gets a thin crowd however big its cap.
+const PAVEMENT_PER_PED: usize = 2;
+/// A spawn is refused when this many living peds already stand within
+/// [`CROWD_RADIUS`] blocks of it, so no one strip of pavement takes the crowd.
+const CROWD_LIMIT: usize = 4;
+/// Blocks, either way, a spawn looks around for [`CROWD_LIMIT`].
+const CROWD_RADIUS: i64 = 3;
 /// Candidate edge attempts per tick while refilling the larger game crowd.
 const SPAWN_TRIES: usize = 4;
 /// Extra block margin past the view before an off-screen Krishna line retires.
@@ -637,6 +645,10 @@ pub struct Peds {
     /// own tail.
     #[serde(skip)]
     pub aims: std::collections::BTreeMap<u64, Aim>,
+    /// Pavement blocks in view, memoised by camera block and view half-extents
+    /// `(cbx, cby, hw, hh, count)`; derived from the map, so not saved.
+    #[serde(skip)]
+    pavement: (i32, i32, i32, i32, usize),
 }
 
 /// What a tick needs from the world.
@@ -751,7 +763,40 @@ impl Peds {
             killers: std::collections::BTreeMap::new(),
             script_types: std::collections::BTreeMap::new(),
             aims: std::collections::BTreeMap::new(),
+            pavement: (i32::MIN, 0, 0, 0, 0),
         }
+    }
+
+    /// The crowd the view can carry: `cap`, held down to what the pavement in
+    /// view supports in the game's view (AmiGTA1's fixed pool is left as is).
+    fn view_cap(&mut self, map: &SimMap, cbx: i32, cby: i32) -> usize {
+        if self.cap <= AMIGTA1_PEDS {
+            return self.cap;
+        }
+        let key = (cbx, cby, self.view_hw, self.view_hh);
+        if (
+            self.pavement.0,
+            self.pavement.1,
+            self.pavement.2,
+            self.pavement.3,
+        ) != key
+        {
+            let mut n = 0;
+            for by in (cby - key.3).max(1)..=(cby + key.3).min(254) {
+                for bx in (cbx - key.2).max(1)..=(cbx + key.2).min(254) {
+                    if map
+                        .stand_layer(bx, by)
+                        .is_some_and(|z| map.nav_ground(bx, by, z) == ground::PAVEMENT)
+                    {
+                        n += 1;
+                    }
+                }
+            }
+            self.pavement = (key.0, key.1, key.2, key.3, n);
+        }
+        self.cap
+            .min(self.pavement.4 / PAVEMENT_PER_PED)
+            .max(AMIGTA1_PEDS)
     }
 
     /// The side ped `i` is on, by the script's type he was given.
@@ -832,13 +877,19 @@ impl Peds {
     }
 
     /// The pool for a view: AmiGTA1's twelve at its fixed view, or `GAME_PEDS_REST`
-    /// at [`SimView::GAME`] scaled by view area up to `GAME_PEDS_MAX` when zoomed.
+    /// at [`SimView::GAME`], rising linearly with view area to `GAME_PEDS_MAX` at
+    /// the widest zoom ([`ZOOM_MAX`]).
     pub fn cap_for(view: SimView) -> usize {
         let area = |v: SimView| (2 * v.half_w + 1) as usize * (2 * v.half_h + 1) as usize;
         if !view.follows {
             return (AMIGTA1_PEDS * area(view) / area(SimView::AMIGTA1)).max(AMIGTA1_PEDS);
         }
-        (GAME_PEDS_REST * area(view) / area(SimView::GAME)).clamp(AMIGTA1_PEDS, GAME_PEDS_MAX)
+        // Spread rest..max across the whole zoom range, so the crowd keeps
+        // growing to the widest camera instead of capping out early.
+        let (rest, wide) = (area(SimView::GAME), area(SimView::GAME.at(ZOOM_MAX)));
+        let grown =
+            area(view).saturating_sub(rest) * (GAME_PEDS_MAX - GAME_PEDS_REST) / (wide - rest);
+        (GAME_PEDS_REST + grown).clamp(AMIGTA1_PEDS, GAME_PEDS_MAX)
     }
 
     /// Current ambient crowd cap.
@@ -1093,6 +1144,18 @@ impl Peds {
         });
         if taken {
             return false;
+        }
+        if self.cap > AMIGTA1_PEDS {
+            let r = CROWD_RADIUS << 5;
+            let near = self.p.iter().enumerate().filter(|(j, o)| {
+                o.alive && !o.corpse && *j != i && o.layer == layer && {
+                    let (dx, dy) = ((o.x - x) >> 16, (o.y - y) >> 16);
+                    dx.abs() <= r && dy.abs() <= r
+                }
+            });
+            if near.count() >= CROWD_LIMIT {
+                return false;
+            }
         }
         self.reset(i, x, y, layer, heading, -1);
         self.stats.spawned += 1;
@@ -1773,7 +1836,8 @@ impl Peds {
         }
         self.line_tick(say);
         let had_line = self.leader.is_some();
-        if living_crowd < self.cap {
+        let cap = self.view_cap(ctx.map, cbx, cby);
+        if living_crowd < cap {
             let tries = if self.cap > AMIGTA1_PEDS {
                 SPAWN_TRIES
             } else if !self.spawned_since_retire {
@@ -3635,7 +3699,10 @@ mod tests {
     fn the_pool_keeps_amigta1_density() {
         assert_eq!(Peds::cap_for(SimView::AMIGTA1), 12);
         assert_eq!(Peds::cap_for(SimView::GAME), 64);
-        assert_eq!(Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_MAX)), 160);
+        assert_eq!(Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_MAX)), 90);
+        // Between rest and the widest zoom the crowd grows steadily.
+        let mid = Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_ONE * 3 / 2));
+        assert!((64..90).contains(&mid), "mid-zoom cap {mid}");
     }
 
     #[test]

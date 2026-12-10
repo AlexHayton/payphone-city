@@ -1226,12 +1226,7 @@ impl Vm {
     /// (`z` counting down from the top of the 6-layer map). Returns its index in
     /// [`Vm::objects`], or `-1` when out of bounds or invalid.
     fn make_object(&mut self, d: &Decl, object: i32, turn: i32) -> i32 {
-        let [x, y, z] = d.pos;
-        if !(0..256 * 64).contains(&x)
-            || !(0..256 * 64).contains(&y)
-            || !(0..=6 * 64).contains(&z)
-            || object < 0
-        {
+        if !object_fits(d.pos, object) {
             return -1;
         }
         self.objects.push(MissionObject {
@@ -3834,6 +3829,44 @@ impl Vm {
                 ));
                 self.paid(slot, w)
             }
+            // MAKEOBJ future _ _ turn: the object p1's `FUTURE` names (its
+            // first number), put down at the `FUTURE`'s exact pixels, as an
+            // `OBJECT` declaration stands, and turned by p4, not by the
+            // `FUTURE`'s own turn (DOSBox-X, docs/M6B_PROBES.md, MAKEOBJ).
+            // `ARROW`, `LOCATE`, `KILL_OBJ` and `KILL_DROP` then find it by
+            // p1. `MAKEOBJ` again puts the same one back (AmiGTA1). Pays
+            // p5, takes p2.
+            Op::Makeobj => {
+                let Some(d) = self
+                    .decl_labels
+                    .get(&p1)
+                    .map(|&i| &self.decls[i])
+                    .filter(|d| d.kind == Some(DeclKind::Future))
+                else {
+                    return Step::Wait("MAKEOBJ of a declaration that is not a FUTURE");
+                };
+                let (at, object) = (d.pos, d.handle);
+                match self.objects.iter_mut().find(|o| o.label == p1) {
+                    Some(o) => o.gone = false,
+                    None => {
+                        if !object_fits(at, object) {
+                            return Step::Wait("MAKEOBJ of a FUTURE off the map");
+                        }
+                        self.objects.push(MissionObject {
+                            label: p1,
+                            at,
+                            object,
+                            turn: p4,
+                            gone: false,
+                        });
+                    }
+                }
+                self.log.push(format!(
+                    "mission: object {p1} made at ({}, {})",
+                    at[0], at[1]
+                ));
+                self.paid(slot, w)
+            }
             // GOTO_DROPOFF future _ _ time: waits for him (on foot or in a
             // car) to reach p1's drop-off, within 16 of the original's
             // pixels on both axes, looking once every 8 frames; then pays
@@ -4636,6 +4669,16 @@ fn trigger_type(k: DeclKind) -> Option<u8> {
     })
 }
 
+/// Whether style object `object` can stand at `at`, in the original's pixels
+/// (`z` counting down from the top of the 6-layer map): inside the city and
+/// a real object.
+fn object_fits([x, y, z]: [i32; 3], object: i32) -> bool {
+    (0..256 * 64).contains(&x)
+        && (0..256 * 64).contains(&y)
+        && (0..=6 * 64).contains(&z)
+        && object >= 0
+}
+
 /// A declaration's position in the original's pixels (64 to a block):
 /// most kinds are written in blocks; these few in pixels (AmiGTA1's
 /// `gta_script_is_block`). A `TELEPHONE`'s the loader moves to its block's
@@ -5163,9 +5206,9 @@ mod tests {
         );
 
         let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
-            100 MAKEOBJ 0 0 0 0 0\n-1\n");
+            100 SET_NO_COLLIDE 0 0 0 0 0\n-1\n");
         frames(&mut v, &mut w, 3);
-        assert_eq!(jobs(&v), vec![(4, 100, "MAKEOBJ")], "it waits on it");
+        assert_eq!(jobs(&v), vec![(4, 100, "SET_NO_COLLIDE")], "it waits on it");
         let log = v.drain_log();
         assert_eq!(
             log.iter().filter(|l| l.contains("waits")).count(),
@@ -8862,6 +8905,73 @@ mod tests {
         frames(&mut v, &mut w, 1);
         assert_eq!(v.drops.len(), 1, "the same one, back");
         assert!(!v.drops[0].gone);
+    }
+
+    /// San Andreas [102]'s job at 330, as in GTA's script: the object
+    /// stands at the `FUTURE`'s exact pixels, turned by p4 and not by the
+    /// `FUTURE`'s 768 (DOSBox-X), and he walks onto it.
+    #[test]
+    fn makeobj_puts_the_future_object_at_its_pixels_turned_by_p4() {
+        let mut v = vm("122 (9670,7075,256) FUTURE 41 768\n-1\n\
+            330 MAKEOBJ 122 0 0 0 7\n332 ARROW 122 0 0 0 0\n\
+            333 LOCATE 122 0 0 0 16\n335 KILL_OBJ 122 0 0 0 1000\n\
+            336 MAKEOBJ 122 0 0 256 0\n337 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            at: Some((9696, 7200)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 1);
+        let made = MissionObject {
+            label: 122,
+            at: [9670, 7075, 256],
+            object: 41,
+            turn: 0,
+            gone: false,
+        };
+        assert_eq!(v.objects, vec![made]);
+        assert!(v.drops.is_empty(), "no drop-off");
+        assert_eq!(w.paid, vec![7]);
+        frames(&mut v, &mut w, 3);
+        assert_eq!(on(&v), (333, "LOCATE"), "not on it yet");
+        w.at = Some((9670, 7075));
+        frames(&mut v, &mut w, 2);
+        assert!(v.objects[0].gone, "KILL_OBJ took it away");
+        assert_eq!(w.paid, vec![7, 1000]);
+        // Made again: the same record, back, keeping its first turn.
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.objects, vec![made]);
+        assert_eq!(on(&v), (337, "DONOWT"));
+    }
+
+    #[test]
+    fn makeobj_turns_by_p4_and_waits_on_anything_but_a_future() {
+        let mut v = vm(
+            "125 (6322,3410,128) FUTURE 41 256\n126 (1,2,4) DUMMY 0 0\n-1\n\
+            1 MAKEOBJ 125 0 0 512 0\n2 MAKEOBJ 126 0 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 3);
+        assert_eq!(v.objects.len(), 1);
+        assert_eq!(
+            (v.objects[0].at, v.objects[0].turn),
+            ([6322, 3410, 128], 512)
+        );
+        assert_eq!(on(&v), (2, "MAKEOBJ"), "a DUMMY is no FUTURE");
+    }
+
+    /// DOSBox-X: [102]'s object 122 still stood 15 s after a `RESET` that
+    /// put the arrow out, its `FUTURE` unflagged.
+    #[test]
+    fn reset_leaves_makeobjs_object_standing() {
+        let mut v = vm("122 (9670,7075,256) FUTURE 41 768\n-1\n\
+            1 MAKEOBJ 122 0 0 0 0\n2 ARROW 122 0 0 0 0\n3 RESET 0 4 0 0 0\n\
+            4 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 4);
+        assert_eq!(on(&v), (4, "DONOWT"));
+        assert!(v.arrow.is_none(), "RESET put the arrow out");
+        assert_eq!(v.objects.len(), 1);
+        assert!(!v.objects[0].gone, "but the object stands");
     }
 
     #[test]

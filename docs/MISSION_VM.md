@@ -1585,6 +1585,12 @@ overlay probes on `GTA8.EXE`):
 - `LOCATE` and `ARROW` read `OBJECT` coordinates directly as original pixels.
   Street-prop physics (such as traffic knocking over a barricade `OBJECT 6`)
   is unmodeled, as the sole stock `OBJECT` is immovable briefcase `47`.
+- `MAKEOBJ future _ _ turn` places the `FUTURE`'s object (its first number)
+  in the same way: at the `FUTURE`'s exact pixels with `z` inverted, no
+  `+32` shift. It is turned by the command's p4, and the `FUTURE`'s own
+  second number does nothing. `RESET` leaves it standing, and `KILL_OBJ`
+  takes it away (`docs/M6B_PROBES.md`, MAKEOBJ). Every stock use names a
+  `FUTURE 41` with p4 0.
 
 ## Kill frenzies
 

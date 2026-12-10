@@ -1,0 +1,103 @@
+# MAKEOBJ (docs/M6B_PROBES.md, MAKEOBJ): San Andreas [102]'s job at 330
+# (MAKEOBJ 122, SURVIVE 50, ARROW 122, LOCATE 122 … 16, KILL_OBJ 122),
+# 122 being `(9670,7075,256) FUTURE 41 768`. The player stands on the
+# ground two blocks south, at (151,112,4), and a trigger there starts the
+# job: LOCATE never fires. Nobody touches a key. Frames every 500 ms from
+# 10 s to 40 s and a RAM dump every 2 s say where the object stands
+# (exact pixels or DROP_ON's +32), which way it faces, and whether RESET
+# takes it away.
+#
+#     T="9990 (151,112,4) TRIGGER 330 0"
+#     python3 tools/dosprobe/level_overlay.py --section 102 --player 151,112,4 \
+#         --add-decl "$T" --out tools/dosprobe/build/overlays/makeobj_stock
+#     # makeobj_turn0: --decl "122=122 (9670,7075,256) FUTURE 41 0"
+#     # makeobj_p4:    --cmd "330=330 MAKEOBJ 122 0 0 256 0"
+#     # makeobj_reset: --cmd "333=333 LOCATE 122 0 9991 200 16" \
+#     #                --add-cmd "9991 RESET 0 9992 0 0 0" \
+#     #                --add-cmd "9992 SURVIVE 0 9992 0 1000 0"
+#     # (a RESET with p2 0 as the section's last line stops GTA8.EXE: there
+#     # is no next line)
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/makeobj_stock \
+#         --script tools/dosprobe/scripts/makeobj.probe --out tools/dosprobe/out/makeobj_stock \
+#         --cycles 150000 --fast --png --timeout 600
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+10000 shot f_10000
+10000 memdump d_10000 0 a00000
+10500 shot f_10500
+11000 shot f_11000
+11500 shot f_11500
+12000 shot f_12000
+12000 memdump d_12000 0 a00000
+12500 shot f_12500
+13000 shot f_13000
+13500 shot f_13500
+14000 shot f_14000
+14000 memdump d_14000 0 a00000
+14500 shot f_14500
+15000 shot f_15000
+15500 shot f_15500
+16000 shot f_16000
+16000 memdump d_16000 0 a00000
+16500 shot f_16500
+17000 shot f_17000
+17500 shot f_17500
+18000 shot f_18000
+18000 memdump d_18000 0 a00000
+18500 shot f_18500
+19000 shot f_19000
+19500 shot f_19500
+20000 shot f_20000
+20000 memdump d_20000 0 a00000
+20500 shot f_20500
+21000 shot f_21000
+21500 shot f_21500
+22000 shot f_22000
+22000 memdump d_22000 0 a00000
+22500 shot f_22500
+23000 shot f_23000
+23500 shot f_23500
+24000 shot f_24000
+24000 memdump d_24000 0 a00000
+24500 shot f_24500
+25000 shot f_25000
+25500 shot f_25500
+26000 shot f_26000
+26000 memdump d_26000 0 a00000
+26500 shot f_26500
+27000 shot f_27000
+27500 shot f_27500
+28000 shot f_28000
+28000 memdump d_28000 0 a00000
+28500 shot f_28500
+29000 shot f_29000
+29500 shot f_29500
+30000 shot f_30000
+30000 memdump d_30000 0 a00000
+30500 shot f_30500
+31000 shot f_31000
+31500 shot f_31500
+32000 shot f_32000
+32000 memdump d_32000 0 a00000
+32500 shot f_32500
+33000 shot f_33000
+33500 shot f_33500
+34000 shot f_34000
+34000 memdump d_34000 0 a00000
+34500 shot f_34500
+35000 shot f_35000
+35500 shot f_35500
+36000 shot f_36000
+36000 memdump d_36000 0 a00000
+36500 shot f_36500
+37000 shot f_37000
+37500 shot f_37500
+38000 shot f_38000
+38000 memdump d_38000 0 a00000
+38500 shot f_38500
+39000 shot f_39000
+39500 shot f_39500
+40000 shot f_40000
+40000 memdump d_40000 0 a00000

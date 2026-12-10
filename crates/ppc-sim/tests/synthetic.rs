@@ -6935,6 +6935,92 @@ fn driving_south_and_east_spawns_traffic_ahead_not_only_north() {
 }
 
 #[test]
+fn traffic_spawns_ahead_of_him_more_than_behind_whichever_way_he_drives() {
+    use ppc_sim::traffic::Traffic;
+    use std::collections::HashSet;
+
+    // Each way in turn, from the middle of the grid at 4 px a tick: the
+    // cars that turn up past him are counted against those behind him.
+    let map = SimMap::new(grid_city(FAR_STATION), WallTiles::gta(1));
+    let cars = vec![saloon()];
+    for (name, dx, dy) in [
+        ("north", 0, -1),
+        ("south", 0, 1),
+        ("west", -1, 0),
+        ("east", 1, 0),
+    ] {
+        let mut t = Traffic::new(&map, 7);
+        t.set_view(SimView::GAME);
+        t.fleet_cap = Traffic::cap_for(SimView::GAME);
+        let (mut x, mut y) = (centre(32), centre(32));
+        t.set_player(true, x, y, 4 << 16, 2, 16);
+        let mut seen: HashSet<u64> = HashSet::new();
+        let (mut ahead, mut behind) = (0, 0);
+        for _ in 0..150 {
+            x += i64::from(dx) * (4 << 16);
+            y += i64::from(dy) * (4 << 16);
+            t.set_player(true, x, y, 4 << 16, 2, 16);
+            t.step(&map, &cars, x, y);
+            let (pbx, pby) = ((x >> 21) as i32, (y >> 21) as i32);
+            for c in t.live() {
+                if !seen.insert(c.serial) {
+                    continue;
+                }
+                let along = (c.block().0 - pbx) * dx + (c.block().1 - pby) * dy;
+                if along > 0 {
+                    ahead += 1;
+                } else if along < 0 {
+                    behind += 1;
+                }
+            }
+        }
+        assert!(
+            ahead > behind,
+            "driving {name}: {ahead} cars spawned ahead, {behind} behind"
+        );
+    }
+}
+
+#[test]
+fn a_car_put_down_at_a_junctions_edge_starts_standing() {
+    use ppc_sim::traffic::Traffic;
+
+    // Put down at speed with its nose on the box, a car rolls into a box
+    // that is busy before it can stop; there it starts at the line.
+    let map = SimMap::new(grid_city(FAR_STATION), WallTiles::gta(1));
+    let cars = vec![saloon()];
+    let mut t = Traffic::new(&map, 7);
+    t.set_view(SimView::GAME);
+    let placed = t.park(&map, &cars, 32, 32, 12, 60);
+    assert!(placed >= 20, "the grid takes cars: {placed}");
+    let (mut at_line, mut away) = (0, 0);
+    for c in t.live() {
+        let (bx, by) = c.block();
+        let (hx, hy) = match c.angle {
+            0 => (0, -1),
+            64 => (1, 0),
+            128 => (0, 1),
+            _ => (-1, 0),
+        };
+        if t.is_junction(bx + hx, by + hy, c.layer) {
+            assert_eq!(
+                c.speed, 0,
+                "car {} at ({bx},{by}) faces a junction",
+                c.serial
+            );
+            at_line += 1;
+        } else {
+            assert!(c.speed > 0, "car {} at ({bx},{by}) starts moving", c.serial);
+            away += 1;
+        }
+    }
+    assert!(
+        at_line > 0 && away > 0,
+        "both kinds were put down: {at_line} / {away}"
+    );
+}
+
+#[test]
 fn offscreen_stuck_car_inside_keep_zone_retires() {
     use ppc_sim::traffic::Traffic;
 

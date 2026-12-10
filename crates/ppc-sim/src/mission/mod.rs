@@ -435,6 +435,7 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::RedArrow,
     Op::RedArrowOff,
     Op::DropOn,
+    Op::Makeobj,
     Op::GotoDropoff,
     Op::KillDrop,
     Op::KillObj,
@@ -455,7 +456,8 @@ pub const PARTIAL_OPS: &[Op] = &[Op::PedOn];
 /// `DUM_MISSION_TRIG`s, `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s and
 /// `GUN_TRIG`s, counts with the counters, points at `TARGET`s, rings the
 /// `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
-/// `FUTURECAR` cars, puts down the `OBJECT`s and `FUTURE` drop-offs, makes
+/// `FUTURECAR` cars, puts down the `OBJECT`s, `FUTURE` drop-offs and
+/// `MAKEOBJ`'s `FUTURE` objects, makes
 /// the `DOOR`s in the map and opens and shuts
 /// them, edits the map at the `BLOCK_INFO`s and sets off
 /// blasts at the `DUMMY`s. Every other

@@ -967,8 +967,10 @@ impl Traffic {
             [0, 1, 2, 3]
         } else {
             let phase = (self.tick / SPAWN_TICKS as u64) as usize;
-            if self.pl_active && self.pl_moved > PL_STILL_PX {
-                let (mvx, mvy) = (self.pl_x - self.pl_prev_x, self.pl_y - self.pl_prev_y);
+            // His last tick's move ([`Traffic::pl_vx`]); `pl_x - pl_prev_x`
+            // is always 0 here, and a jump (a respawn) is no direction.
+            let (mvx, mvy) = (self.pl_vx, self.pl_vy);
+            if self.pl_active && self.pl_moved > PL_STILL_PX && (mvx, mvy) != (0, 0) {
                 let flip = phase & 1;
                 if mvy.abs() >= mvx.abs() && mvy < 0 {
                     [0, [2, 3][flip], [3, 2][flip], 1]
@@ -1155,6 +1157,15 @@ impl Traffic {
         self.next_serial += 1;
         let serial = self.next_serial;
         let top = (i64::from(info.max_speed) * STYLE_SPEED_UNIT).min(SPEED_CRUISE * SPEED_UNIT);
+        // Ours: put down with its nose at a junction's edge, it starts
+        // standing at the line, where the box's gate can hold it; at speed
+        // it would roll into a busy box before it could stop.
+        let (hx, hy) = roads::heading_step(ang & 255);
+        let speed = if self.is_junction(cx + hx, cy + hy, z) {
+            0
+        } else {
+            top
+        };
         let lane_axis = i32::from(ang & 127 == 64);
         // Reset every field when reusing a fleet slot so stale flags (e.g.
         // `resident`, `locked`, `invuln`, `swap`, `cruise`) cannot leak.
@@ -1171,7 +1182,7 @@ impl Traffic {
             model: mi,
             done: false,
             top,
-            speed: top,
+            speed,
             accel: if info.accel != 0 {
                 i64::from(info.accel) * ACCEL_UNIT
             } else {
