@@ -5855,6 +5855,209 @@ fn wanted_level_three_puts_up_roadblocks_with_posted_cops_until_the_heat_is_drop
     assert_eq!(cops(&w, 2), 0);
 }
 
+// ---- The chase closes in: the stop beside him and the cut-off (AmiGTA1) ----
+
+/// A bare fleet on the grid city (no traffic of its own) with one patrol car
+/// at block `(bx, by)` facing `face`; returns the map, the car table, the
+/// fleet and the car's slot.
+fn chase_fleet(bx: i32, by: i32, face: i32) -> (SimMap, Vec<CarInfo>, ppc_sim::traffic::Traffic) {
+    use ppc_sim::traffic::Traffic;
+    let map = SimMap::new(grid_city(FAR_STATION), WallTiles::gta(1));
+    let cars = vec![saloon(), cop_car()];
+    let mut t = Traffic::new(&map, 7);
+    t.set_view(SimView::GAME);
+    t.fleet_cap = 0;
+    assert!(t.cop_place(&map, &cars, bx, by, 2, face, 1).is_some());
+    (map, cars, t)
+}
+
+const fn centre(b: i32) -> i64 {
+    ((b * 32 + 16) as i64) << 16
+}
+
+/// The police car (model record 1 of [`chase_fleet`]'s table).
+fn the_cop(t: &ppc_sim::traffic::Traffic) -> &ppc_sim::traffic::Car {
+    t.cars[..t.n]
+        .iter()
+        .find(|c| !c.done && c.model == 1)
+        .expect("a police car")
+}
+
+/// Drive the player (in a car, wanted) from `(x, y)` by `(vx, vy)` 16.16 px a
+/// tick for up to `ticks`, until a cop gets out; returns the tick, his
+/// position then and the car the cop left.
+fn chase_until_out(
+    map: &SimMap,
+    cars: &[CarInfo],
+    t: &mut ppc_sim::traffic::Traffic,
+    (mut x, mut y): (i64, i64),
+    (vx, vy): (i64, i64),
+    ticks: u32,
+) -> Option<(u32, i64, i64, ppc_sim::traffic::Car)> {
+    t.set_wanted(1, true);
+    let speed = vx.abs().max(vy.abs());
+    t.set_player(true, x, y, speed, 2, 16);
+    for k in 1..=ticks {
+        x += vx;
+        y += vy;
+        t.set_player(true, x, y, speed, 2, 16);
+        t.step(map, cars, x, y);
+        if t.take_cop_out().is_some() {
+            return Some((k, x, y, the_cop(t).clone()));
+        }
+    }
+    None
+}
+
+#[test]
+fn a_chasing_cop_stops_for_a_player_rolling_slowly() {
+    // Eastbound at y = 13, the cop three blocks behind in his lane and no
+    // junction between; he rolls on at a pixel a tick, under the original's
+    // speed 4 but above the 0.6 px the port used to ask for.
+    let (map, cars, mut t) = chase_fleet(31, 13, 64);
+    let got = chase_until_out(
+        &map,
+        &cars,
+        &mut t,
+        (centre(34), centre(13)),
+        (1 << 16, 0),
+        400,
+    );
+    let (_, x, y, car) = got.expect("the cop gets out to him");
+    let (dx, dy) = ((x - car.x) >> 16, (y - car.y) >> 16);
+    assert_eq!(car.speed, 0, "its car has stopped");
+    // 48 px when it braked, and what he rolled on while its driver waited.
+    assert!(
+        dx.abs() <= 80 && dy.abs() <= 16,
+        "it stopped close: {dx},{dy}"
+    );
+}
+
+#[test]
+fn the_cop_drives_up_before_getting_out() {
+    // He has stopped; the cop starts four blocks back and comes right up
+    // before its driver gets out, rather than braking where it sees him.
+    let (map, cars, mut t) = chase_fleet(30, 13, 64);
+    let got = chase_until_out(&map, &cars, &mut t, (centre(34), centre(13)), (0, 0), 400);
+    let (_, x, y, car) = got.expect("the cop gets out to him");
+    let (dx, dy) = ((x - car.x) >> 16, (y - car.y) >> 16);
+    assert_eq!(car.speed, 0, "out only once its car has stopped");
+    assert!(
+        dx.abs() <= ppc_sim::traffic::COP_CLOSE_PX && dy.abs() <= 16,
+        "it came up close: {dx},{dy}"
+    );
+}
+
+#[test]
+fn a_cop_does_not_stop_for_a_man_driving_on() {
+    // At 4 px a tick he is not slow: the cop chases, it does not get out.
+    let (map, cars, mut t) = chase_fleet(22, 13, 64);
+    let got = chase_until_out(
+        &map,
+        &cars,
+        &mut t,
+        (centre(26), centre(13)),
+        (4 << 16, 0),
+        150,
+    );
+    assert!(got.is_none(), "nobody gets out to a moving car");
+}
+
+#[test]
+fn a_cop_aims_ahead_of_a_moving_player() {
+    // He drives east along y = 13 at 4 px a tick; the cop, far off to the
+    // north, routes to a block ahead of him, not to where he is.
+    let (map, cars, mut t) = chase_fleet(36, 5, 64);
+    t.set_wanted(1, true);
+    let (mut x, y) = (centre(20), centre(13));
+    let v = 4 << 16;
+    t.set_player(true, x, y, v, 2, 16);
+    let mut ahead = 0;
+    for _ in 0..40 {
+        x += v;
+        t.set_player(true, x, y, v, 2, 16);
+        t.step(&map, &cars, x, y);
+        let c = the_cop(&t);
+        if let Some(end) = c.path.last() {
+            let lead = i32::from(end.x) - (x >> 21) as i32;
+            if i32::from(end.y) == 13 && lead >= 1 {
+                ahead = ahead.max(lead);
+            }
+        }
+    }
+    assert!(
+        (1..=5).contains(&ahead),
+        "it aims 1..4 blocks ahead of him: {ahead}"
+    );
+}
+
+#[test]
+fn an_oncoming_cop_swerves_into_his_lane() {
+    // He drives north in the x = 13 lane; the cop comes south down x = 12,
+    // five blocks ahead with no junction between, and takes his line to
+    // meet him head on.
+    let (map, cars, mut t) = chase_fleet(12, 22, 128);
+    t.set_wanted(1, true);
+    let (x, mut y) = (centre(13), centre(27));
+    let v = 3 << 16;
+    t.set_player(true, x, y, v, 2, 16);
+    let mut took_line = false;
+    let mut met = None;
+    for _ in 0..120 {
+        y -= v;
+        t.set_player(true, x, y, v, 2, 16);
+        t.step(&map, &cars, x, y);
+        let c = the_cop(&t);
+        if c.cop == 2 && c.lane_off == x {
+            took_line = true;
+        }
+        // Side by side within a car's width: the bodies meet.
+        if ((c.x - x) >> 16).abs() <= 14 && ((c.y - y) >> 16).abs() <= 32 {
+            met = Some(c.face);
+            break;
+        }
+    }
+    assert!(took_line, "the oncoming cop takes his line");
+    let face = met.expect("it meets him");
+    assert!(
+        (96..=160).contains(&face),
+        "head on, still facing south: {face}"
+    );
+}
+
+#[test]
+fn an_oncoming_cop_rams_his_car() {
+    // The same meeting in the world: his car going north, the cop coming
+    // south a lane over, and the contact is a ram on a police car.
+    let mut w = city_world(FAR_STATION, south(13, 27));
+    w.put_in_car(0, 13, 27, 0);
+    // Only this cop on the road: no traffic, no patrols of the city's own.
+    w.traffic.fleet_cap = 0;
+    let n = w.traffic.n;
+    for c in &mut w.traffic.cars[..n] {
+        c.done = true;
+    }
+    w.drop_copcar(-1, -5, 128);
+    w.score.force_level(1);
+    w.drain_log();
+    let mut rammed = None;
+    for _ in 0..60 {
+        w.step(press(Buttons::UP));
+        if w.traffic.rammed_cops > 0 {
+            rammed = w.traffic.cars[..w.traffic.n]
+                .iter()
+                .find(|c| !c.done && c.cop == 2)
+                .map(|c| c.face);
+            break;
+        }
+    }
+    let face = rammed.expect("the cop drove into him");
+    assert!(
+        (96..=160).contains(&face),
+        "head on, from the north: {face}"
+    );
+}
+
 #[test]
 fn city_traffic_keeps_to_the_grid_roads_and_replays_the_same() {
     use ppc_sim::map::ground;

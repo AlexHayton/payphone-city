@@ -177,7 +177,29 @@ pub const COP_STATION_NEAR: i32 = 40;
 pub const COP_OUT_TICKS: i32 = 20;
 pub const PL_STILL_PX: i64 = 1 << 14;
 pub const PL_STILL_TICKS: i32 = 25;
+/// Slow enough to be pulled over: under speed 4 at half a pixel a unit
+/// (AmiGTA1 `gta_traffic.c`, the stop beside him), 16.16 px a tick. The player's car
+/// speed and a fleet car's `speed` are both in these units.
+pub const PL_SLOW: i64 = 2 << 16;
+/// The reach of the stop beside him, in blocks on each axis (AmiGTA1
+/// `gta_traffic.h`, `GTA_COP_STOP_BLOCKS`).
 pub const COP_STOP_BLOCKS: i32 = 5;
+/// Ours, a guess: a cop in reach of a slow player drives up to this close
+/// (px between centres, on each axis) before it brakes, as AmiGTA1 records
+/// the original asking for both cars stopped, not a cop braking on sight.
+pub const COP_CLOSE_PX: i64 = 48;
+/// Ours: closing in without getting there, it stops where it is once this
+/// runs out: a tick it stood still counts four, a tick it moved one (a
+/// second stuck, four crawling).
+pub const COP_CLOSE_STUCK: i32 = 200;
+/// The original aims at a point ahead of him (AmiGTA1 `gta_traffic.c`, the
+/// cut-off). Ours:
+/// his motion over this many ticks, capped at `COP_LEAD_MAX` px an axis.
+pub const COP_LEAD_TICKS: i64 = 16;
+pub const COP_LEAD_MAX: i64 = 4 * 32;
+/// Ours, from AmiGTA1's cut-off: how far across its lane a pursuer moves
+/// into his line, in px.
+pub const COP_CUT_PX: i64 = 64;
 const MFIELD_CACHE: usize = 3;
 
 /// Why a car is not moving.
@@ -466,6 +488,8 @@ pub struct Car {
     /// Pulled over to its left, where the kerb on its right is road.
     pub pull_left: bool,
     pub cop_wait: i32,
+    /// Ticks spent closing in on a slow player (ours, [`COP_CLOSE_STUCK`]).
+    pub cop_close: i32,
     pub cop_re: i32,
     pub cop_dest_x: i32,
     pub cop_dest_y: i32,
@@ -606,6 +630,10 @@ pub struct Traffic {
     pl_hl: i32,
     pub pl_prev_x: i64,
     pub pl_prev_y: i64,
+    /// His last tick's move, 16.16 px (`pl_x - pl_prev_x` reads 0 once
+    /// [`Traffic::set_player`] has run).
+    pub pl_vx: i64,
+    pub pl_vy: i64,
     pub pl_moved: i64,
     pub pl_still: i32,
     // Pedestrians, as obstacles.
@@ -669,6 +697,8 @@ impl Traffic {
             pl_hl: 0,
             pl_prev_x: 0,
             pl_prev_y: 0,
+            pl_vx: 0,
+            pl_vy: 0,
             pl_moved: 0,
             pl_still: 0,
             walk: Vec::new(),
@@ -735,6 +765,12 @@ impl Traffic {
     #[allow(clippy::too_many_arguments)]
     pub fn set_player(&mut self, active: bool, x: i64, y: i64, speed: i64, layer: i32, hl: i32) {
         self.pl_moved = (x - self.pl_prev_x).abs() + (y - self.pl_prev_y).abs();
+        // A jump (a respawn, the first tick) is no speed.
+        (self.pl_vx, self.pl_vy) = if active && self.pl_moved <= 32 << FP {
+            (x - self.pl_prev_x, y - self.pl_prev_y)
+        } else {
+            (0, 0)
+        };
         self.pl_prev_x = x;
         self.pl_prev_y = y;
         if !active || self.pl_moved > PL_STILL_PX {
@@ -748,6 +784,13 @@ impl Traffic {
         self.pl_speed = speed;
         self.pl_layer = layer;
         self.pl_hl = hl;
+    }
+
+    /// Slow enough for the police to stop and get out to him: under
+    /// [`PL_SLOW`], or still for [`PL_STILL_TICKS`] (a car wedged against a
+    /// wall reports a speed and goes nowhere).
+    pub fn is_slow(speed: i64, still: i32) -> bool {
+        speed < PL_SLOW || still >= PL_STILL_TICKS
     }
 
     /// Pedestrians standing in the road, as obstacles; at most 64.
@@ -2192,13 +2235,36 @@ impl Traffic {
                 }
                 flen
             } else if chasing {
-                let pvx = self.pl_x - self.pl_prev_x;
-                let pvy = self.pl_y - self.pl_prev_y;
-                tx = ((self.pl_x + pvx * 2) >> BS) as i32;
-                ty = ((self.pl_y + pvy * 2) >> BS) as i32;
-                if !roads::drivable(map, tx, ty, self.pl_layer) {
-                    tx = (self.pl_x >> BS) as i32;
-                    ty = (self.pl_y >> BS) as i32;
+                let (pvx, pvy) = (self.pl_vx, self.pl_vy);
+                // The original aims at a point ahead of him (AmiGTA1
+                // `gta_traffic.c`, the cut-off): a pursuer still out of reach of a man driving on
+                // routes to where he is going, to come at him from the front.
+                // Ours: the reach, the lead and its cap. Closer, or for a
+                // hunter, his own block.
+                let (pbx, pby) = ((self.pl_x >> BS) as i32, (self.pl_y >> BS) as i32);
+                let lead = self.cars[idx].cop == 2
+                    && self.wanted_in_car
+                    && ((bx - pbx).abs() > COP_STOP_BLOCKS || (by - pby).abs() > COP_STOP_BLOCKS)
+                    && !Self::is_slow(self.pl_speed, self.pl_still);
+                let cap = COP_LEAD_MAX << FP;
+                let (lx, ly) = if lead {
+                    (
+                        (pvx * COP_LEAD_TICKS).clamp(-cap, cap),
+                        (pvy * COP_LEAD_TICKS).clamp(-cap, cap),
+                    )
+                } else {
+                    (pvx * 2, pvy * 2)
+                };
+                (tx, ty) = (pbx, pby);
+                for &k in if lead { &[2, 1][..] } else { &[2][..] } {
+                    let (ax, ay) = (
+                        ((self.pl_x + lx * k / 2) >> BS) as i32,
+                        ((self.pl_y + ly * k / 2) >> BS) as i32,
+                    );
+                    if roads::drivable(map, ax, ay, self.pl_layer) {
+                        (tx, ty) = (ax, ay);
+                        break;
+                    }
                 }
                 if !roads::drivable(map, tx, ty, layer) {
                     'snap: for r in 1..=2 {
@@ -2849,6 +2915,7 @@ impl Traffic {
                 let c = &mut self.cars[i];
                 c.cop = 1;
                 c.cop_wait = 0;
+                c.cop_close = 0;
                 c.top = top;
                 c.clear_path();
                 c.want_route = true;
@@ -2888,6 +2955,7 @@ impl Traffic {
             let c = &mut self.cars[i];
             c.cop = 2;
             c.cop_wait = 0;
+            c.cop_close = 0;
             c.cop_re = 0;
             c.top = top;
             c.clear_path();
@@ -3091,6 +3159,7 @@ impl Traffic {
                 if self.in_view(bx, by) {
                     self.cars[i].cop = 1;
                     self.cars[i].cop_wait = 0;
+                    self.cars[i].cop_close = 0;
                     self.cars[i].clear_path();
                     self.cars[i].want_route = true;
                 } else {

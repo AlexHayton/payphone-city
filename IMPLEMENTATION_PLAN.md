@@ -610,6 +610,12 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
 ## Decision log
 
 Newest first. 
+- **2026-12-10. Tougher cop chases: the stop beside him, closing in, and the head-on cut-off.**
+  - **Why:** the owner found the cops in Payphone City would not stop and get out when he slowed, so he drove round them. They remember the original's cops sometimes forcing a stop head on, both by coming out ahead of him and by an oncoming cop swerving into his lane.
+  - **Evidence:** nothing documents London's police. Carnage3D has no police AI. AmiGTA1's `gta_traffic.c` and `gta_traffic.h` describe the original: get out once both cars are stopped, within five blocks; aim at a point ahead of him and steer into him on contact. The owner chose their memory plus AmiGTA1 over a DOSBox-X probe.
+  - **Fixed:** the stop compared his speed against two of traffic's speed units (0.6 px a tick) where AmiGTA1 and our own door pull use 2 px a tick (`traffic::PL_SLOW`). The reach is now per axis, as AmiGTA1's.
+  - **Fixed:** the chase target's "two ticks of his motion" read `pl_x - pl_prev_x` after `set_player` had made them equal, so it was always his own block. `Traffic::pl_vx`/`pl_vy` now hold the move. The traffic spawner's "ahead of him" side order (`park_band`) reads the same zero and is left as it is.
+  - **Guessed (owner doesn't remember):** the cop closes to 48 px before braking and its driver gets out 20 ticks after its own car stops. It gives up closing in after about a second held or four crawling. The lead is 16 ticks of his motion, at most 4 blocks.
 - **2026-12-03. Renamed to Payphone City; added a bundled, freely licensed Chicago campaign ("Windy City").**
   - Supersedes the 2026-11-20 naming and "no bundled content" notes for original work: the repository still ships **no copyrighted data from the 1997 game** (and nothing derived from it), while bundling our own freely licensed Chicago-inspired campaign (`campaigns/windy_city/`) with original map, sprites, tiles, fonts, audio, radio music (credited in `THIRD-PARTY.md`), and missions so the engine is immediately playable out of the box alongside user-supplied 1997 GTA / London data packs.
 - **2026-12-03. Clean-room policy for `tools/dosprobe/gta8.py`, docs, and M7 Mission VM.**

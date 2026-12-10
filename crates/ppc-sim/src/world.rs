@@ -1555,8 +1555,8 @@ impl World {
             Some(d) => {
                 let ci = &self.cars[d.veh.model];
                 let dp = door_point(ci, d.veh.ox, d.veh.oy, d.veh.angle());
-                let slow = self.bust_timer == 0
-                    && (speed < (2 << FP) || self.traffic.pl_still >= traffic::PL_STILL_TICKS);
+                let slow =
+                    self.bust_timer == 0 && traffic::Traffic::is_slow(speed, self.traffic.pl_still);
                 (dp, slow)
             }
             None => ((x, y), false),

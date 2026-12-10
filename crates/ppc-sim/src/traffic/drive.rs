@@ -402,6 +402,24 @@ impl Traffic {
         }
         (bx, by)
     }
+    /// A pursuer meeting him head on in his lane (AmiGTA1 `gta_traffic.c`,
+    /// the cut-off: the original steers into him on contact): him in a car, ahead
+    /// along its heading within five blocks and within [`COP_CUT_PX`]
+    /// across. It holds its heading, whatever the arrows under it say.
+    fn cop_head_on(&self, idx: usize) -> bool {
+        let c = &self.cars[idx];
+        if c.cop != 2 || c.hunt != 0 || !self.wanted_in_car || !self.pl_active {
+            return false;
+        }
+        if c.layer != self.pl_layer {
+            return false;
+        }
+        let (fdx, fdy) = heading_step(c.angle);
+        let (ox, oy) = ((self.pl_x - c.x) >> FP, (self.pl_y - c.y) >> FP);
+        let along = ox * i64::from(fdx) + oy * i64::from(fdy);
+        let across = (ox * i64::from(fdy) - oy * i64::from(fdx)).abs();
+        (0..=5 * 32).contains(&along) && across <= COP_CUT_PX
+    }
 
     /// Turn round into the oncoming lane on the left, if the road is wide
     /// enough and the way back is free.
@@ -1107,19 +1125,48 @@ impl Traffic {
                     self.stat_cop_uturns += 1;
                 }
             }
-            let stop_foot = !self.wanted_in_car && md <= COP_NEAR_FOOT;
+            // The reach is per axis (AmiGTA1 `gta_traffic.c`, the stop
+            // beside him): five blocks for him in a car, four on foot.
+            let (ddx, ddy) = ((bx - pbx).abs(), (by - pby).abs());
+            let stop_foot = !self.wanted_in_car && ddx <= COP_NEAR_FOOT && ddy <= COP_NEAR_FOOT;
             let stop_car = self.wanted_in_car
-                && md <= COP_STOP_BLOCKS
-                && (self.pl_speed < 2 * SPEED_UNIT || self.pl_still >= PL_STILL_TICKS);
+                && ddx <= COP_STOP_BLOCKS
+                && ddy <= COP_STOP_BLOCKS
+                && Self::is_slow(self.pl_speed, self.pl_still);
             let c = &mut self.cars[idx];
-            if c.cop == 2 && c.hunt == 0 && c.layer == self.pl_layer && (stop_foot || stop_car) {
+            // Both cars stopped (AmiGTA1, as above): him in a car, it closes in before
+            // it brakes, unless it cannot get there (ours: the distance and
+            // the time it gives itself).
+            // Once there, it stays stopping for as long as he stays slow
+            // and in reach, though he rolls on a little while it brakes.
+            if stop_car && c.cop == 2 {
+                let near = ((self.pl_x - c.x) >> FP).abs() <= COP_CLOSE_PX
+                    && ((self.pl_y - c.y) >> FP).abs() <= COP_CLOSE_PX;
+                c.cop_close = if near {
+                    COP_CLOSE_STUCK + 1
+                } else {
+                    (c.cop_close + if c.still { 4 } else { 1 }).min(COP_CLOSE_STUCK + 1)
+                };
+            } else {
+                c.cop_close = 0;
+            }
+            let close = !stop_car || c.cop_close > COP_CLOSE_STUCK;
+            if c.cop == 2
+                && c.hunt == 0
+                && c.layer == self.pl_layer
+                && (stop_foot || stop_car)
+                && close
+            {
                 if c.speed > c.brake {
                     c.speed -= c.brake;
                 } else {
                     c.speed = 0;
                 }
                 c.hold = hold::QUEUE;
-                c.cop_wait += 1;
+                // The driver gets out once his own car has stopped too.
+                if c.speed < PL_SLOW {
+                    c.cop_wait += 1;
+                }
                 if c.cop_wait >= COP_OUT_TICKS && self.cop_out_req.is_none() {
                     let ox = c.x - i64::from(cos(c.face)) * 18 * 4;
                     let oy = c.y - i64::from(sin(c.face)) * 18 * 4;
@@ -1518,6 +1565,7 @@ impl Traffic {
                 if self.is_junction(bx, by, layer)
                     || self.cars[idx].turn_lock != 0
                     || !roads::dir_allowed(map, bx, by, layer, want_dir)
+                    || self.cop_head_on(idx)
                 {
                     want_dir = angle;
                 } else {
@@ -2014,11 +2062,18 @@ impl Traffic {
         if move_face != -2 {
             if move_face < 0 {
                 let c = &mut self.cars[idx];
-                if (c.cop == 2 || c.hunt != 0)
-                    && self.pl_active
-                    && c.layer == self.pl_layer
-                    && c.lane_set
-                {
+                // The cut-off (AmiGTA1 `gta_traffic.c`): within five blocks it
+                // takes his line and steers into him, from behind or coming
+                // the other way. A pursuer does it to him in a car, across
+                // [`COP_CUT_PX`] (AmiGTA1's band); a hunter, as before.
+                let cut = if c.hunt != 0 {
+                    32
+                } else if c.cop == 2 && self.wanted_in_car && c.swap == 0 {
+                    COP_CUT_PX
+                } else {
+                    -1
+                };
+                if cut >= 0 && self.pl_active && c.layer == self.pl_layer && c.lane_set {
                     let (fdx, fdy) = heading_step(c.lane_dir);
                     let along = ((self.pl_x - c.x) >> FP) * i64::from(fdx)
                         + ((self.pl_y - c.y) >> FP) * i64::from(fdy);
@@ -2028,7 +2083,7 @@ impl Traffic {
                         self.pl_x
                     };
                     let my_cross = if c.lane_axis != 0 { c.y } else { c.x };
-                    if (0..=5 * 32).contains(&along) && ((pl_cross - my_cross) >> FP).abs() <= 32 {
+                    if (0..=5 * 32).contains(&along) && ((pl_cross - my_cross) >> FP).abs() <= cut {
                         c.lane_off = pl_cross;
                     }
                 }
