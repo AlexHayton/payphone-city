@@ -1478,7 +1478,10 @@ impl World {
     /// Where the weapons will find him next tick and any shots the police or gunmen fired.
     fn aim_at_player(&mut self) {
         self.refresh_weapon_target();
-        let shoot_mode = if self.score.level >= 4 {
+        // Nobody fires at him while the WASTED or BUSTED card is up.
+        let shoot_mode = if self.bust_timer > 0 {
+            0
+        } else if self.score.level >= 4 {
             2
         } else if self.arms.armed() || self.score.level >= 3 {
             1
@@ -2336,7 +2339,7 @@ impl World {
             return;
         }
         self.traffic.police_reset();
-        self.peds.clear_cops();
+        // The foot cops stay cops, round him, until the card ends.
         self.bust_timer = BUST_TICKS;
         self.card = Card::Wasted;
     }
@@ -2369,7 +2372,7 @@ impl World {
             self.say(l);
         }
         self.traffic.police_reset();
-        self.peds.clear_cops();
+        // The foot cops stay cops, round him, until the card ends.
         self.say(format!(
             "police: BUSTED (multiplier {}, jail_free {})",
             self.score.multiplier, self.jail_free
@@ -2383,6 +2386,8 @@ impl World {
     fn finish_card(&mut self) {
         let was = self.card;
         self.card = Card::None;
+        // The police on foot go as he is put down elsewhere (AmiGTA1).
+        self.peds.remove_cops();
         self.model_car_end();
         if self.doing == Doing::Driving {
             let face = self.driven.as_ref().map_or(0, |d| d.veh.angle());

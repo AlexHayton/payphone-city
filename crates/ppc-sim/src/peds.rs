@@ -2943,13 +2943,16 @@ impl Peds {
         hit
     }
 
-    /// Dismiss all policemen on foot back into idle pedestrians.
+    /// Stand every policeman on foot down (the bribe, the spray shop): he
+    /// drops the chase and wanders off, still in his uniform, and a dead
+    /// one stays a dead policeman.
     pub fn clear_cops(&mut self) {
         for p in &mut self.p {
             if !p.alive || !p.cop {
                 continue;
             }
             p.cop = false;
+            p.uniform = true;
             p.arrest = false;
             p.shoot_req = false;
             p.execute = false;
@@ -2960,6 +2963,17 @@ impl Peds {
                 p.sub = sub::WANDER;
                 p.speed = 1;
                 p.timer = 0;
+            }
+        }
+    }
+
+    /// The policemen on foot go, as AmiGTA1's `gta_peds_clear_cops` does
+    /// when the WASTED or BUSTED card ends and he is put down elsewhere;
+    /// their dead stay where they fell.
+    pub fn remove_cops(&mut self) {
+        for p in &mut self.p {
+            if p.alive && p.cop && !p.corpse && !p.mission {
+                p.alive = false;
             }
         }
     }
@@ -3764,5 +3778,29 @@ mod tests {
         let hits = peds.ram(100 << 16, 100 << 16, 0, 8, 5, 2, 1);
         assert!(hits.is_empty());
         assert!(!peds.p[ni].corpse);
+    }
+
+    #[test]
+    fn stood_down_cops_keep_the_uniform_and_the_card_end_removes_them() {
+        let mut peds = Peds::new(1, 8);
+        assert!(peds.spawn_cop(100 << 16, 100 << 16, 2, 0));
+        let a = peds.last_slot().unwrap();
+        assert!(peds.spawn_cop(140 << 16, 100 << 16, 2, 0));
+        let dead = peds.last_slot().unwrap();
+        peds.p[dead].corpse = true;
+
+        peds.clear_cops();
+        assert!(!peds.p[a].cop);
+        // Walking off now, but in the uniform's frames.
+        assert!(peds.p[a].sprite_frame() >= frame::COP_SET);
+        assert!(peds.p[dead].uniform);
+
+        assert!(peds.spawn_cop(180 << 16, 100 << 16, 2, 0));
+        let b = peds.last_slot().unwrap();
+        peds.p[dead].cop = true;
+        peds.remove_cops();
+        assert!(!peds.p[b].alive);
+        assert!(peds.p[a].alive, "a stood-down cop is not removed");
+        assert!(peds.p[dead].alive && peds.p[dead].corpse);
     }
 }

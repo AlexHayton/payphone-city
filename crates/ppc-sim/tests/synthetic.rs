@@ -3414,6 +3414,136 @@ fn wasted_card_respawns_at_hospital_and_last_life_is_game_over() {
     assert_eq!(w.player_frame(), Some(ppc_sim::peds::frame::BODY));
 }
 
+/// A street with a hospital and a police station, the player at (10,10).
+fn card_world() -> World {
+    use ppc_formats::cmp::BlockPos;
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..35, 5..35);
+    let mut cmp = Cmp::parse(&b.build()).unwrap();
+    cmp.locations[0][0] = BlockPos { x: 25, y: 10, z: 2 };
+    cmp.locations[1][0] = BlockPos { x: 25, y: 25, z: 2 };
+    let mut w = World::new(
+        SimMap::new(cmp, WallTiles::gta(1)),
+        vec![saloon()],
+        SimView::GAME,
+        south(10, 10),
+    );
+    w.peds.clear();
+    w.drain_log();
+    w
+}
+
+/// A policeman on foot `dx` px east of the player, ready at once.
+fn cop_beside(w: &mut World, dx: i64) -> usize {
+    let (px, py) = (i64::from(w.player.x), i64::from(w.player.y));
+    assert!(w.peds.spawn_cop(px + (dx << 16), py, w.player.layer, 192));
+    let i = w.peds.last.unwrap();
+    w.peds.p[i].arrest_wait = 0;
+    w.peds.p[i].exit_wait = 0;
+    i
+}
+
+fn in_uniform(w: &World, i: usize) -> bool {
+    w.peds.p[i].sprite_frame() >= ppc_sim::peds::frame::COP_SET
+}
+
+fn cop_gap(w: &World, i: usize) -> i64 {
+    let p = &w.peds.p[i];
+    ((p.x - i64::from(w.player.x)) >> 16)
+        .abs()
+        .max(((p.y - i64::from(w.player.y)) >> 16).abs())
+}
+
+#[test]
+fn wasted_foot_cops_stay_cops_round_him_until_the_card_ends() {
+    use ppc_sim::world::{BUST_TICKS, Card};
+    let mut w = card_world();
+    let cop = cop_beside(&mut w, 80);
+    let fallen = cop_beside(&mut w, -40);
+    w.peds.kill(fallen, None);
+    assert!(w.peds.p[fallen].corpse && in_uniform(&w, fallen));
+    let gap = cop_gap(&w, cop);
+
+    w.hurt(100);
+    w.step(press(Buttons::NONE));
+    assert_eq!(w.card, Card::Wasted);
+    // Not one tick of it turns him into a passer-by.
+    for t in 1..BUST_TICKS {
+        let p = &w.peds.p[cop];
+        assert!(p.alive && p.cop, "tick {t}: the cop is still a cop");
+        assert!(in_uniform(&w, cop), "tick {t}: and still in uniform");
+        assert!(in_uniform(&w, fallen), "tick {t}: the dead cop too");
+        w.step(press(Buttons::NONE));
+    }
+    assert!(cop_gap(&w, cop) < gap, "he comes up to the body");
+
+    w.step(press(Buttons::NONE));
+    assert_eq!(w.card, Card::None);
+    assert_eq!(w.player.block(), (25, 25), "at the hospital");
+    assert!(!w.peds.p[cop].alive, "the card's end takes the cop away");
+    assert!(
+        w.peds.p[fallen].alive && w.peds.p[fallen].corpse && in_uniform(&w, fallen),
+        "the dead cop lies where he fell"
+    );
+}
+
+#[test]
+fn busted_foot_cops_hold_fire_and_stay_cops_until_the_card_ends() {
+    use ppc_sim::world::{BUST_TICKS, Card};
+    let mut w = card_world();
+    let cop = cop_beside(&mut w, 48);
+    w.busted();
+    assert_eq!(w.card, Card::Busted);
+    // A wanted level that would have them shoot and execute: not while
+    // the card is up.
+    w.score.force_level(4);
+    let fired = w.weapons.stats.fired;
+    for t in 1..BUST_TICKS {
+        w.step(press(Buttons::NONE));
+        assert!(w.peds.p[cop].alive && w.peds.p[cop].cop, "tick {t}");
+        assert!(in_uniform(&w, cop), "tick {t}");
+    }
+    assert_eq!(
+        w.weapons.stats.fired, fired,
+        "no shot at him under the card"
+    );
+
+    w.step(press(Buttons::NONE));
+    assert_eq!(w.card, Card::None);
+    assert_eq!(w.player.block(), (25, 10), "at the police station");
+    assert!(!w.peds.p[cop].alive, "the card's end takes the cop away");
+}
+
+#[test]
+fn a_bribe_stands_the_foot_cops_down_in_their_uniforms() {
+    use ppc_sim::pickups::{PickupState, kind};
+    use ppc_sim::world::Card;
+    let mut w = card_world();
+    let cop = cop_beside(&mut w, 120);
+    let fallen = cop_beside(&mut w, -40);
+    w.peds.kill(fallen, None);
+    w.score.force_level(2);
+    w.drop_crate(0, 0, kind::BRIBE, 1);
+    w.pickups.p[0].state = PickupState::Open;
+    run(&mut w, Buttons::NONE, 1);
+    assert_eq!(w.pickups.p[0].state, PickupState::Gone);
+    assert_eq!(w.score.level, 0);
+
+    let p = &w.peds.p[cop];
+    assert!(p.alive && !p.corpse && !p.cop, "off the chase");
+    assert!(in_uniform(&w, cop), "but still dressed as a policeman");
+    assert!(
+        w.peds.p[fallen].corpse && in_uniform(&w, fallen),
+        "and a dead cop stays a dead cop"
+    );
+    run(&mut w, Buttons::NONE, 100);
+    assert_eq!(w.card, Card::None, "nobody arrests him");
+    assert_eq!(w.foot_arrest, 0);
+    if w.peds.p[cop].alive {
+        assert!(!w.peds.p[cop].cop && in_uniform(&w, cop));
+    }
+}
+
 #[test]
 fn wasted_while_entering_car_stays_visible_as_body() {
     use ppc_formats::cmp::BlockPos;
