@@ -354,10 +354,14 @@ them.
     number names is made, alive and on screen: DOSBox-X),
     `CARWAIT_TRIG`s (once `ENABLE`d, when the car their second number
     names has stood still on screen for 65 frames, parked or stopped where
-    it was sent, and he is not at its wheel: DOSBox-X) and
+    it was sent, and he is not at its wheel: DOSBox-X),
     `MOVING_TRIG_HIRED`s (once `ENABLE`d, which gives one its car, when he
     comes within its radius of the car its first number names; it starts
-    no line and does not send the car anywhere: DOSBox-X), counts
+    no line and does not send the car anywhere: DOSBox-X) and
+    `CARBOMB_TRIG`s (once `ENABLE`d, when he is at the wheel of the car
+    their first number names and it has a bomb in it: the job moves on as
+    the bomb shop fits it, the owner says; their second number is the
+    line), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
     and places each `PARKED` car in the fleet. A `HELLS` is a parked bike
     and stands from the start in the same way. This is a guess: [2]'s
@@ -398,7 +402,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 43 of them, 4537 of the 4568 lines (99.3%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 44 of them, 4546 of the 4568 lines (99.5%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -564,7 +568,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  53 | `MOVING_TRIG_HIRED`      |    14 |   0 |   0 |     3 |     5 |     4 |     2 | yes     |
 |  34 | `MPHONES`                |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
 |  39 | `PHONE_TOGG`             |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
-|  55 | `CARBOMB_TRIG`           |     9 |   0 |   0 |     2 |     1 |     3 |     3 |         |
+|  55 | `CARBOMB_TRIG`           |     9 |   0 |   0 |     2 |     1 |     3 |     3 | yes     |
 |  66 | `MISSION_COUNTER`        |     8 |   2 |   2 |     1 |     1 |     1 |     1 | yes     |
 |  32 | `MOVING_TRIG`            |     8 |   0 |   0 |     0 |     4 |     0 |     4 |         |
 |  27 | `HELLS`                  |     7 |   4 |   3 |     0 |     0 |     0 |     0 | yes     |

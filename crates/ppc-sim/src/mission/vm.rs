@@ -87,6 +87,7 @@ const TYPE_CARWAIT_TRIG: u8 = 0xff;
 const CARWAIT_FRAMES: u32 = 64;
 const TYPE_ALT_DAMAGE_TRIG: u8 = 33;
 const TYPE_MOVING_TRIG_HIRED: u8 = 22;
+const TYPE_CARBOMB_TRIG: u8 = 24;
 /// `HELL_ON`'s car: the original makes this model (a bike) whatever its
 /// `FUTURECAR` says (AmiGTA1's `GTA_HELL_MODEL`).
 const HELL_MODEL: i32 = 3;
@@ -849,6 +850,20 @@ impl Vm {
                     .and_then(|h| self.triggers.get_mut(h))
                 {
                     t.arg = a;
+                }
+            }
+            // A `CARBOMB_TRIG` names its car first and its line second. It
+            // has no radius, and its place is unused (AmiGTA1). It starts
+            // disarmed, a guess: every stock one that can act is `ENABLE`d
+            // just after he steals its car.
+            Some(DeclKind::CarbombTrig) => {
+                decl.handle = self.make_trigger(TYPE_CARBOMB_TRIG, index, &decl, b, 0);
+                if let Some(t) = usize::try_from(decl.handle)
+                    .ok()
+                    .and_then(|h| self.triggers.get_mut(h))
+                {
+                    t.arg = a;
+                    t.state = TriggerState::Disabled;
                 }
             }
             Some(k) => {
@@ -1674,6 +1689,7 @@ impl Vm {
                         | TYPE_GUN_SCREEN_TRIG
                         | TYPE_CARWAIT_TRIG
                         | TYPE_MOVING_TRIG_HIRED
+                        | TYPE_CARBOMB_TRIG
                 )
             {
                 continue;
@@ -1705,6 +1721,26 @@ impl Vm {
             // (AmiGTA1's `watch_tick`). His own block plays no part.
             if kind == TYPE_CARDESTROY_TRIG {
                 if state == TriggerState::Armed && self.watched_car_wrecked_in_square(t, w) {
+                    self.triggers[t].state = TriggerState::Firing;
+                    self.fire(t, bx, by);
+                    let kill = self.triggers[t].kill;
+                    if kill > -1 {
+                        self.kill(kill as usize);
+                    }
+                }
+                continue;
+            }
+            // `CARBOMB_TRIG`'s own check: he is at the wheel of the car its
+            // first number names, and it has a bomb in it (AmiGTA1's
+            // `watch_tick`). The job moves on as the bomb shop fits it,
+            // while he still sits in the car (the owner, 2026-12-11). His
+            // block and its place play no part.
+            if kind == TYPE_CARBOMB_TRIG {
+                let car = self.triggers[t].arg;
+                if state == TriggerState::Armed
+                    && self.drives_car(car, w)
+                    && self.car_bombed(car, w)
+                {
                     self.triggers[t].state = TriggerState::Firing;
                     self.fire(t, bx, by);
                     let kill = self.triggers[t].kill;
@@ -1873,7 +1909,11 @@ impl Vm {
             | TYPE_ALT_DAMAGE_TRIG
             | TYPE_GUN_TRIG
             | TYPE_GUN_SCREEN_TRIG
-            | TYPE_CARWAIT_TRIG => self.fire_start(t),
+            | TYPE_CARWAIT_TRIG
+            // AmiGTA1 makes a `CARBOMB_TRIG` a one-shot, disabled and
+            // unlinked; every stock line `DISABLE`s its own trigger
+            // first, so the two play the same.
+            | TYPE_CARBOMB_TRIG => self.fire_start(t),
             // It starts no line, and its car is not sent anywhere: in
             // DOSBox-X the car drove on as traffic, about half a second
             // behind, and the rest of the traffic changed (its other effect
@@ -2281,6 +2321,13 @@ impl Vm {
     fn drives_car(&self, label: i32, w: &dyn ScriptWorld) -> bool {
         self.bound_car(self.decl_index(label))
             .is_some_and(|i| w.player_car() == Some(self.cars[i]))
+    }
+
+    /// Has the car `label` names a bomb in it, of any kind: the bomb
+    /// shop's, armed or not, or a `SETBOMB`'s?
+    fn car_bombed(&self, label: i32, w: &dyn ScriptWorld) -> bool {
+        self.bound_car(self.decl_index(label))
+            .is_some_and(|i| w.export_bombed(self.cars[i]))
     }
 
     /// Is `label` a trigger-making declaration whose trigger is disabled?
@@ -5029,7 +5076,7 @@ fn trigger_type(k: DeclKind) -> Option<u8> {
         K::FinalMulti => 20,
         K::DumPedBlockTrig => 21,
         K::MovingTrigHired => TYPE_MOVING_TRIG_HIRED,
-        K::CarbombTrig => 24,
+        K::CarbombTrig => TYPE_CARBOMB_TRIG,
         K::DamageTrig => 25,
         K::GunTrig => 26,
         K::GunScreenTrig => 27,
@@ -5404,8 +5451,13 @@ mod tests {
         fn phone_sound(&mut self, block: [i32; 3]) {
             self.phone_rings.push(block);
         }
-        fn export_bombed(&self, _: u64) -> bool {
-            false
+        /// The last bomb `car_setbomb` fitted the car is not kind 0.
+        fn export_bombed(&self, car: u64) -> bool {
+            self.bombs
+                .iter()
+                .rev()
+                .find(|&&(c, _)| c == car)
+                .is_some_and(|&(_, kind)| kind != 0)
         }
         fn export_mission_car(&self, _: u64) -> bool {
             false
@@ -7679,6 +7731,112 @@ mod tests {
         frames(&mut v, &mut w, 200);
         assert_eq!(v.triggers[0].state, TriggerState::Armed);
         assert!(jobs(&v).is_empty());
+    }
+
+    /// [102]'s `3350 (0,0,0) CARBOMB_TRIG 162 1445` on the car he steals,
+    /// `162 (165,134,4) FUTURECAR 1 256`, and another car, 163, beside him.
+    const CARBOMB_TRIG_DECLS: &str = "162 (165,134,4) FUTURECAR 1 256\n\
+        163 (10,10,4) FUTURECAR 1 0\n3350 (0,0,0) CARBOMB_TRIG 162 1445\n-1\n";
+
+    #[test]
+    fn a_carbomb_trig_starts_disarmed_so_a_bombed_car_does_nothing_until_enable() {
+        let mut v = vm(&format!(
+            "{CARBOMB_TRIG_DECLS}0 PARKED_ON 162 0 0 0 0\n1 DONOWT 0 0 0 0 0\n\
+             1445 SURVIVE 0 0 0 1000 0\n-1\n"
+        ));
+        // Its line is its second number, and it keeps its car's label.
+        assert_eq!(v.triggers[0].kind, TYPE_CARBOMB_TRIG);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        assert_eq!(v.triggers[0].line, 1445);
+        assert_eq!(v.triggers[0].arg, 162);
+        let mut w = Fake {
+            block: Some((165, 134)),
+            driving: Some(7000),
+            bombs: vec![(7000, 1)],
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 20);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        assert!(jobs(&v).is_empty());
+    }
+
+    #[test]
+    fn an_enabled_carbomb_trig_starts_its_line_when_he_drives_its_car_with_a_bomb_in_it() {
+        let mut v = vm(&format!(
+            "{CARBOMB_TRIG_DECLS}0 PARKED_ON 162 0 0 0 0\n1 ENABLE 3350 0 0 0 0\n\
+             2 DONOWT 0 0 0 0 0\n1445 DISABLE 3350 1446 0 0 0\n\
+             1446 SURVIVE 0 0 0 1000 0\n-1\n"
+        ));
+        // At its wheel, no bomb yet: nothing.
+        let mut w = Fake {
+            block: Some((40, 40)),
+            driving: Some(7000),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 10);
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        assert!(jobs(&v).is_empty());
+        // A bomb in it, but he is on foot beside it: nothing.
+        w.bombs.push((7000, 1));
+        w.driving = None;
+        frames(&mut v, &mut w, 10);
+        assert!(jobs(&v).is_empty());
+        // Back at its wheel, far from its place: its line starts at once,
+        // and that line's own DISABLE, run the same frame, leaves it off.
+        w.driving = Some(7000);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(jobs(&v), vec![(4, 1446, "SURVIVE")]);
+        frames(&mut v, &mut w, 20);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        let fired = v.log.iter().filter(|l| l.contains("starts line 1445"));
+        assert_eq!(fired.count(), 1);
+    }
+
+    #[test]
+    fn a_carbomb_trig_ignores_a_bomb_in_another_car_and_a_disarmed_one() {
+        let mut v = vm(&format!(
+            "{CARBOMB_TRIG_DECLS}0 PARKED_ON 162 0 0 0 0\n1 PARKED_ON 163 0 0 0 0\n\
+             2 ENABLE 3350 0 0 0 0\n3 DONOWT 0 0 0 0 0\n\
+             1445 SURVIVE 0 0 0 1000 0\n-1\n"
+        ));
+        // He drives the other car, which has a bomb in it.
+        let mut w = Fake {
+            block: Some((10, 10)),
+            driving: Some(7001),
+            bombs: vec![(7001, 1)],
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 10);
+        assert!(jobs(&v).is_empty());
+        // Its own car, its bomb taken out (`SETBOMB` kind 0): nothing.
+        w.bombs.extend([(7000, 2), (7000, 0)]);
+        w.driving = Some(7000);
+        frames(&mut v, &mut w, 10);
+        assert!(jobs(&v).is_empty());
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+    }
+
+    #[test]
+    fn a_carbomb_trig_on_a_dummy_fires_for_the_car_get_car_info_binds() {
+        // [202]'s `8432 GET_CAR_INFO 209 0 0 20912 0`, `8433 ENABLE 20914`
+        // with `20914 (0,0,0) CARBOMB_TRIG 20912 8440` on `DUMMY` 20912.
+        let mut v = vm("2 1 (6,9,4) PLAYER 1 0\n20912 (0,0,0) DUMMY 0 0\n\
+            20914 (0,0,0) CARBOMB_TRIG 20912 8440\n-1\n\
+            0 GET_CAR_INFO 2 1 1 20912 0\n1 ENABLE 20914 0 0 0 0\n2 DONOWT 0 0 0 0 0\n\
+            8440 DISABLE 20914 8441 0 0 0\n8441 SURVIVE 0 0 0 1000 0\n-1\n");
+        let mut w = Fake {
+            block: Some((10, 10)),
+            driving: Some(72),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 3);
+        assert_eq!(on(&v), (2, "DONOWT"));
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        // The bomb shop fits it a bomb.
+        w.bombs.push((72, 1));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(jobs(&v), vec![(4, 8441, "SURVIVE")]);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
     }
 
     /// [102]'s Fu Ming job: `133 (229,75,4) MOVING_TRIG_HIRED 131 1` on

@@ -1298,6 +1298,25 @@ trigger it checks every player:
   he drives the car, or once the car is gone; an `ENABLE` before the car
   is made gives it none.
 
+**`CARBOMB_TRIG` (type 24):**
+- Written `L (x,y,z) CARBOMB_TRIG <car> <line>`: its first number names
+  the car and its second is its line. It has no radius, and its place is
+  unused (AmiGTA1); all but [102]'s 3110 stand at (0,0,0).
+- In 8 of the 9 stock ones he steals the car (`STEAL`, or `GET_CAR_INFO`
+  binds a `DUMMY` to the car he drives), the script `ENABLE`s the trigger
+  and an `ARROW` points at a bomb shop. The line moves the job on and
+  starts by `DISABLE`ing its own trigger. [103]'s 1680 watches a `DUMMY`
+  never bound and names a line that does not exist: it never acts.
+- It fires when he is at the wheel of its car and the car has a bomb in
+  it (AmiGTA1's `watch_tick`). The job moves on as the bomb shop fits the
+  bomb, while he still sits in the car (the owner, 2026-12-11).
+- **Guessed, not measured:** it starts disarmed (every stock one that
+  acts is `ENABLE`d first); any bomb counts, the shop's armed or not, or
+  a `SETBOMB`'s (no stock `SETBOMB` names one of these cars); it waits
+  before its car is made and once it is gone; it is started and linked to
+  its line like a `TRIGGER`, where AmiGTA1 makes it a one-shot, which
+  plays the same because each stock line `DISABLE`s it first.
+
 **`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
 - Its line is its first number and its radius its second.
 - It latches on to the car he drives when that car comes within its radius
@@ -1321,7 +1340,7 @@ trigger it checks every player:
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
 `CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`, `GUN_SCREEN_TRIG`, `CARWAIT_TRIG`,
-`SPRAY` and `COUNTER`, `ENABLE`
+`CARBOMB_TRIG`, `SPRAY` and `COUNTER`, `ENABLE`
 simply re-arms the trigger. For `MOVING_TRIG_HIRED` it also gives the
 trigger its car. Doors/gates and watch triggers have additional per-kind behavior.
 
