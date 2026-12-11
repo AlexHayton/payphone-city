@@ -1,0 +1,25 @@
+# REMAP_CAR in London 1969's gta8_uk.exe (the `remap_car` overlay restaged by
+# uk_overlay.py; docs/M6B_PROBES.md, REMAP_CAR). The same script and score
+# bits as remap_car.probe, with London's front-end timings
+# (cheats_london_control.probe): the level is up by 22.5 s, and he gets in
+# at 24 s.
+#
+#     cargo run -p ppc-tool -- probe-overlay remap_car --out tools/dosprobe/build/overlays/remap_car
+#     python3 tools/dosprobe/uk_overlay.py tools/dosprobe/build/overlays/remap_car tools/dosprobe/build/overlays/remap_car_uk
+#     python3 tools/dosprobe/run.py --exe gta8_uk.exe --overlay tools/dosprobe/build/overlays/remap_car_uk \
+#         --script tools/dosprobe/scripts/remap_car_uk.probe --out tools/dosprobe/out/remap_car_uk \
+#         --cycles 150000 --fast --png
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/remap_car_uk/*.bin
+3500 tap esc 80
++7000 tap enter 80
++2000 tap enter 80
++1000 tap enter 80
+
+20000 shot start
+23000 memdump b230 0 a00000
+23001 shot before
+24000 tap enter 70
+28000 memdump b280 0 a00000
+30000 memdump b300 0 a00000
+30001 shot s300
+30500 quit

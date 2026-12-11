@@ -3386,6 +3386,18 @@ impl Vm {
                 self.log.push(format!("mission: car {p1} exploded"));
                 self.paid(slot, w)
             }
+            // EXPL_LAST: the player's last car blows up as EXPLODE_CAR's
+            // does: the one he sits in, else the one he last got out of,
+            // else his starting car (GET_CAR_INFO's car for the PLAYER;
+            // docs/M6B_PROBES.md, EXPL_LAST). Pays p5, takes p2.
+            Op::ExplLast => {
+                if let Some(car) = self.last_player_car {
+                    w.car_explode(car);
+                    self.log
+                        .push(format!("mission: his last car {car} exploded"));
+                }
+                self.paid(slot, w)
+            }
             // EXPL_PED can target a body until its pool record is reclaimed.
             Op::ExplPed => {
                 if let Some(&index) = self.decl_labels.get(&p1) {
@@ -3645,6 +3657,17 @@ impl Vm {
                 {
                     w.ped_remap(serial, p4);
                 }
+                self.paid(slot, w)
+            }
+            // REMAP_CAR: p1's car takes paint p4, as a SPRAY shop's (London's
+            // gta8_uk.exe; GTA8.EXE pays and branches but leaves the paint;
+            // docs/M6B_PROBES.md). An unmade car changes nothing. Pays p5,
+            // takes p2.
+            Op::RemapCar => {
+                if let Some(i) = self.bound_car(self.decl_index(p1)) {
+                    w.car_remap(self.cars[i], p4);
+                }
+                self.log.push(format!("mission: car {p1} repainted {p4}"));
                 self.paid(slot, w)
             }
             // The pedestrian takes type p4 after p5 (docs/MISSION_VM.md).
@@ -5376,6 +5399,7 @@ mod tests {
         hunts: Vec<(u64, i32)>,
         /// The cars `car_explode` blew up, in order.
         exploded: Vec<u64>,
+        repaints: Vec<(u64, i32)>,
         /// The cars `car_dummy_on` sent off as traffic, in order.
         dummied: Vec<u64>,
         /// The bombs `car_setbomb` fitted (car, kind), in order.
@@ -5686,6 +5710,9 @@ mod tests {
         fn car_explode(&mut self, car: u64) {
             self.exploded.push(car);
         }
+        fn car_remap(&mut self, car: u64, paint: i32) {
+            self.repaints.push((car, paint));
+        }
         fn car_setbomb(&mut self, car: u64, kind: i32) {
             self.bombs.push((car, kind));
         }
@@ -5829,9 +5856,9 @@ mod tests {
         );
 
         let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
-            100 REMAP_CAR 0 0 0 0 0\n-1\n");
+            100 LOCATE_STOPPED 0 0 0 0 0\n-1\n");
         frames(&mut v, &mut w, 3);
-        assert_eq!(jobs(&v), vec![(4, 100, "REMAP_CAR")], "it waits on it");
+        assert_eq!(jobs(&v), vec![(4, 100, "LOCATE_STOPPED")], "it waits on it");
         let log = v.drain_log();
         assert_eq!(
             log.iter().filter(|l| l.contains("waits")).count(),
@@ -7357,6 +7384,24 @@ mod tests {
         assert_eq!(w.bomb_texts, vec![true, false]);
         assert_eq!(w.paid, vec![7]);
         assert_eq!(on(&v), (3, "DONOWT"));
+    }
+
+    #[test]
+    fn remap_car_repaints_the_made_car_pays_and_takes_p2() {
+        // MISSUK.INI's `3298 REMAP_CAR 1001 0 0 1 0` after its PARKED_ON,
+        // and `3307 REMAP_CAR 1010 -1 -1 3 0`, whose p2 of -1 ends the
+        // process. An unmade car is left alone but still pays.
+        let mut v = vm(
+            "189 (167,97,4) FUTURECAR 18 256\n190 (168,97,4) FUTURECAR 18 256\n-1\n\
+             0 PARKED_ON 189 0 0 0 0\n1 REMAP_CAR 189 0 0 1 10\n\
+             2 REMAP_CAR 190 0 0 2 5\n3 REMAP_CAR 189 -1 -1 3 0\n4 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 4);
+        assert_eq!(w.repaints, [(7000, 1), (7000, 3)]);
+        assert_eq!(w.paid, [10, 5]);
+        assert!(v.procs.iter().all(|p| !p.in_use), "p2 of -1 ends it");
+        assert!(v.log.iter().any(|l| l == "mission: car 189 repainted 1"));
     }
 
     #[test]
@@ -9438,6 +9483,40 @@ mod tests {
         frames(&mut v, &mut w, 1);
         assert_eq!(v.bound_car(v.decl_index(14050)), None);
         assert!(w.parked.is_empty());
+    }
+
+    #[test]
+    fn expl_last_blows_up_his_starting_car_then_the_car_he_is_in_or_last_left() {
+        // London's `733 EXPL_LAST 0 0 0 0 0`. In GTA8.EXE it blew up the
+        // PLAYER's starting car before he had boarded any, the car he sat
+        // in, and the car he had just got out of (docs/M6B_PROBES.md).
+        let mut v = vm("1 1 (6,9,4) PARKED 31 0\n2 1 (7,9,4) PARKED 22 0\n\
+            209 1 (6,9,4) PLAYER 2 0\n-1\n\
+            0 EXPL_LAST 0 0 0 0 10\n1 EXPL_LAST 0 0 0 0 0\n\
+            2 EXPL_LAST 0 -1 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        v.place_parked(&mut w);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.exploded, [7001], "his starting car, not the first one");
+        assert_eq!(w.paid, [10]);
+        let taxi = w.car_on(22, [8, 9, 4], 0).unwrap();
+        w.driving = Some(taxi);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.exploded, [7001, taxi], "the car he sits in");
+        w.driving = None;
+        frames(&mut v, &mut w, 1);
+        assert_eq!(w.exploded, [7001, taxi, taxi], "the car he got out of");
+        assert!(v.procs.iter().all(|p| !p.in_use), "p2 of -1 ends it");
+    }
+
+    #[test]
+    fn expl_last_with_no_car_of_his_changes_nothing_pays_and_takes_p2() {
+        let mut v = vm("-1\n0 EXPL_LAST 0 2 0 0 5\n1 DONOWT 0 0 0 0 0\n2 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        assert!(w.exploded.is_empty());
+        assert_eq!(w.paid, [5]);
+        assert_eq!(on(&v), (2, "DONOWT"));
     }
 
     #[test]

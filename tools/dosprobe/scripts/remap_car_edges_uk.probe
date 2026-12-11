@@ -1,0 +1,24 @@
+# REMAP_CAR's edge cases in London 1969's gta8_uk.exe (the `remap_car_edges`
+# overlay restaged by uk_overlay.py; docs/M6B_PROBES.md, REMAP_CAR): paint 0
+# after 3, an unmade car, paint 13 and paint -1. London's front-end timings
+# (cheats_london_control.probe); a frame every second while the script
+# repaints, two seconds apart; he gets into car 1 at 36 s.
+#
+#     cargo run -p ppc-tool -- probe-overlay remap_car_edges --out tools/dosprobe/build/overlays/remap_car_edges
+#     python3 tools/dosprobe/uk_overlay.py tools/dosprobe/build/overlays/remap_car_edges tools/dosprobe/build/overlays/remap_car_edges_uk
+#     python3 tools/dosprobe/run.py --exe gta8_uk.exe --overlay tools/dosprobe/build/overlays/remap_car_edges_uk \
+#         --script tools/dosprobe/scripts/remap_car_edges_uk.probe --out tools/dosprobe/out/remap_car_edges_uk \
+#         --cycles 150000 --fast --png
+#
+# The score bits are in probe.rs's build_remap_car_edges; read them off the
+# frames (gta8.py reads GTA8.EXE's score only).
+3500 tap esc 80
++7000 tap enter 80
++2000 tap enter 80
++1000 tap enter 80
+
+19000 burst t 18 1000
+36000 tap enter 70
+38000 shot in1
+40000 shot in2
+40500 quit

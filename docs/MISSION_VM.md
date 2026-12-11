@@ -522,6 +522,21 @@ missions.
     player caused pays). A burnt-out wreck takes no more harm, so a second
     `EXPLODE_CAR` on it does nothing. An unmade car, or a name that is no
     car, changes nothing; both pay and take `p2`.
+- **`EXPL_LAST`** blows up the player's last car as `EXPLODE_CAR` blows up
+  its car, then pays `p5` and takes `p2`. Only London uses it, always
+  `0 0 0 0 0`. In `MISSUK.INI`, 730 waits for him in any car, 80 frames
+  later 733 runs it, and 734 says "You dodgy fiddler!".
+  - **Which car** was measured in GTA8.EXE (docs/M6B_PROBES.md,
+    _EXPL_LAST_). It is the car `GET_CAR_INFO` captures for the `PLAYER`:
+    the one he sits in, else the one he last got out of, else the car his
+    `PLAYER` declaration names. Another parked car stayed whole each time.
+    The VM's `last_player_car` holds it.
+  - **He died** with it in GTA8.EXE: at the wheel, and standing at its door
+    after he got out. Here it goes up as under `EXPLODE_CAR` above: the car
+    he drives as a car bomb in it does, any other with the fleet's usual
+    blasts.
+  - With no car of his (no `PLAYER` car and none boarded), nothing
+    happens; it still pays and takes `p2`.
 - **`SETBOMB`** fits a bomb of kind `p4` to the car `p1` names, or takes
   its bomb away for kind 0, then pays `p5` and takes `p2` (AmiGTA1's
   `GTA_CMD_SETBOMB` and `script_setbomb`). The bomb is the bomb shop's
@@ -917,6 +932,21 @@ missions.
   compares the fleet serial and reads the current paint on each visit. A
   declaration without a bound car takes `p3`, including the single `HELLS`
   target while its bike is unspawned.
+- **`REMAP_CAR`** repaints `p1`'s car to paint `p4`, then pays `p5` and
+  takes `p2`. Only London uses it: 45 lines, paints 1 to 6, on cars the
+  script made with `PARKED_ON` (30) or `CAR_ON` (15). In `MISSUK.INI`'s
+  [4], 3298–3307 paint ten new cars 1 and 3 in turn.
+  - **Measured** (docs/M6B_PROBES.md, _REMAP_CAR_): in London's
+    `gta8_uk.exe`, `REMAP_CAR 1 103 104 3 10` paid 10, took `p2`, and the
+    car took the style's third remap. `CHECK_CAR` then matched paint 3, so
+    `p4` numbers paints as `SPRAY` and `CHECK_CAR` do. GTA8.EXE paid and
+    took `p2` too, but left the car's own colours; ppc-sim follows London,
+    the only user.
+  - Paint 0 brings back the car's own colours. A paint outside 0–12 (13
+    and -1 were measured), or an unmade car, changes nothing; each still
+    pays and takes `p2` (`gta8_uk.exe`, the same probes). The paint stays
+    with the car wherever it is: at his wheel, being got into, or in the
+    fleet.
 - **`IS_GOAL_DEAD`**: if `p1` has no health left, it pays and takes `p2`,
   otherwise `p3`. Health by `p1`'s kind:
   - a car (`CAR`, `PARKED`, `MODEL`, `ESCORT`, `ESCORTED`, `STOPPED`,

@@ -407,6 +407,8 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::Arrowcar,
     Op::Arrowped,
     Op::RemapPed,
+    Op::RemapCar,
+    Op::ExplLast,
     Op::ChangePedType,
     Op::PedBack,
     Op::PedSendto,

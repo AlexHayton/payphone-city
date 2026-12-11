@@ -8058,3 +8058,128 @@ fn object_declaration_survives_reset_and_checkpoint_and_honors_kill_obj() {
     assert!(restored_after.mission.as_ref().unwrap().objects[0].gone);
     assert!(!restored_after.mission.as_ref().unwrap().objects[1].gone);
 }
+
+#[test]
+fn remap_car_repaints_the_parked_car_and_it_keeps_the_paint_across_a_checkpoint() {
+    // MISSUK.INI's `3292 PARKED_ON 1008`, then `3305 REMAP_CAR 1008 0 0 3 0`.
+    // In gta8_uk.exe the car took paint 3, as CHECK_CAR reads it
+    // (docs/M6B_PROBES.md, REMAP_CAR).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (20,15,4) FUTURECAR 0 512\n2 1 (15,15,4) PLAYER 1 256\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 REMAP_CAR 1 0 0 3 10\n12 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || {
+        let mut w = world(&b, south(15, 15));
+        w.load_section(section);
+        assert!(w.start_mission());
+        w.drain_log();
+        w
+    };
+    let mut w = fresh();
+    let mut ticks = 0;
+    loop {
+        let log: Vec<String> = w.drain_log().into_iter().map(|l| l.text).collect();
+        if log.iter().any(|l| l.contains("mission: car 1 repainted 3")) {
+            let world = |l: &String| l.starts_with("car: ") && l.ends_with(" repainted 3");
+            assert!(log.iter().any(world), "{log:?}");
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 200, "REMAP_CAR never ran");
+    }
+    assert_eq!(w.score.score, 10, "p5");
+    let paints = |w: &World| w.traffic.standing().map(|c| c.remap).collect::<Vec<_>>();
+    assert_eq!(paints(&w), [2], "the fleet keeps paint 3 as remap 2");
+    let saved = w.checkpoint().unwrap();
+    let mut w = fresh();
+    w.restore_checkpoint(&saved).unwrap();
+    assert_eq!(paints(&w), [2]);
+}
+
+#[test]
+fn expl_last_blows_up_his_starting_car_before_he_has_driven_any() {
+    // London's `733 EXPL_LAST 0 0 0 0 0`. In GTA8.EXE, with the player never
+    // in a car, it blew up the car his PLAYER declaration names, not another
+    // parked one (docs/M6B_PROBES.md, EXPL_LAST).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 1 (20,15,4) PARKED 0 512\n3 1 (20,20,4) PARKED 0 512\n\
+         2 1 (15,15,4) PLAYER 1 256\n-1\n\
+         10 SURVIVE 0 0 0 5 0\n11 EXPL_LAST 0 0 0 0 10\n12 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    let mut ticks = 0;
+    loop {
+        let log: Vec<String> = w.drain_log().into_iter().map(|l| l.text).collect();
+        if log.iter().any(|l| l.contains("mission: his last car")) {
+            assert!(log.iter().any(|l| l.contains("blew up")), "{log:?}");
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 200, "EXPL_LAST never ran");
+    }
+    assert_eq!(w.score.score, 10, "p5 only: the blast pays nothing");
+    let wrecks: Vec<i64> = w
+        .traffic
+        .standing()
+        .filter(|c| c.wrecked)
+        .map(|c| c.y >> 16)
+        .collect();
+    assert_eq!(wrecks.len(), 1, "only his car");
+    assert!(
+        wrecks[0] < 18 * 64,
+        "the car at (20,15), not (20,20): {wrecks:?}"
+    );
+}
+
+#[test]
+fn remap_car_paint_0_restores_its_colours_and_13_or_minus_1_change_nothing() {
+    // Measured in gta8_uk.exe (docs/M6B_PROBES.md, REMAP_CAR): paint 0 after
+    // 3 brought back the car's own colours, and 13 and -1 left it as it was;
+    // each paid p5 and took p2, as did a car not yet made.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (20,15,4) FUTURECAR 0 512\n6 (20,20,4) FUTURECAR 0 512\n\
+         2 1 (15,15,4) PLAYER 1 256\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 REMAP_CAR 1 0 0 3 1\n\
+         12 REMAP_CAR 1 0 0 13 2\n13 REMAP_CAR 1 0 0 -1 4\n\
+         14 REMAP_CAR 6 0 0 2 8\n15 REMAP_CAR 1 0 0 0 16\n16 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.load_section(section);
+    assert!(w.start_mission());
+    let paints = |w: &World| w.traffic.standing().map(|c| c.remap).collect::<Vec<_>>();
+    let mut seen = Vec::new();
+    for _ in 0..200 {
+        run(&mut w, Buttons::NONE, 1);
+        if seen.last() != Some(&(w.score.score, paints(&w))) {
+            seen.push((w.score.score, paints(&w)));
+        }
+        if w.score.score == 31 {
+            break;
+        }
+    }
+    assert_eq!(
+        seen.iter()
+            .skip_while(|(s, _)| *s == 0)
+            .cloned()
+            .collect::<Vec<_>>(),
+        [
+            (1, vec![2]),
+            (3, vec![2]),
+            (7, vec![2]),
+            (15, vec![2]),
+            (31, vec![-1])
+        ],
+        "{seen:?}"
+    );
+}

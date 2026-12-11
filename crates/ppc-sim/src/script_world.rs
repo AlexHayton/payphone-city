@@ -350,6 +350,11 @@ pub trait ScriptWorld {
     /// wreck takes no more harm.
     fn car_explode(&mut self, _car: u64) {}
 
+    /// `REMAP_CAR`: car `car` repainted to `paint`, the number `SPRAY` shops
+    /// and `CHECK_CAR` use: 0 its own colours, 1 to 12 its style remaps.
+    /// Any other number leaves it as it is.
+    fn car_remap(&mut self, _car: u64, _paint: i32) {}
+
     /// Car `car` taken away (0x1eb60), if it is still there.
     fn car_remove(&mut self, _car: u64) {}
 
@@ -1087,6 +1092,27 @@ impl ScriptWorld for World {
         {
             self.say(format!("car: {car} written off - it goes up"));
         }
+    }
+
+    /// Wherever the car is: at his wheel, being got into, or in the fleet,
+    /// each keeping the paint its own way.
+    fn car_remap(&mut self, car: u64, paint: i32) {
+        if car == 0 || !(0..=ppc_formats::style::CAR_REMAPS as i32).contains(&paint) {
+            return;
+        }
+        let paint = paint as u8;
+        if let Some(d) = self.driven.as_mut().filter(|d| d.serial == car) {
+            d.veh.remap = (paint > 0).then_some(paint);
+        } else if let crate::world::Doing::Entering(e) = &mut self.doing
+            && e.serial == car
+        {
+            e.car.remap = paint;
+        } else if let Some(c) = self.traffic.car_mut(car) {
+            c.remap = i32::from(paint) - 1;
+        } else {
+            return;
+        }
+        self.say(format!("car: {car} repainted {paint}"));
     }
 
     /// AmiGTA1's `script_setbomb`: the car's own slot, else the first free

@@ -497,6 +497,33 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   - **The owner's call:** the result does not fit the stock scripts, which blow up these cars (and [203] pays 20,000 for it), so the synthetic level is likely missing whatever makes them vulnerable. Assume an exploded car behaves as any other exploded car, and takes no more damage after. Nor does its blast pay the player: as measured for wrecks he did not cause.
   - **ppc-sim:** `Op::ExplodeCar` and `ScriptWorld::car_explode`. The car he drives goes up as a car bomb in it does, and the blast kills him; any other car is written off and goes up on the next game frame; a wreck is left alone. Synthetic tests `explode_car_blows_up_the_parked_car_across_a_checkpoint_and_pays_no_wreck_bonus` and `explode_car_blows_up_the_car_he_drives_and_the_blast_wastes_him`.
 
+- [x] **EXPL_LAST**
+  - Which car `EXPL_LAST` blows up. Only London uses it (`MISSUK.INI` 733, `missuke.ini` 4812, always `0 0 0 0 0`), but GTA8.EXE has it in its table. Nothing documents it; AmiGTA1 and Carnage3D lack it.
+  - **Overlays:** `cargo run -p ppc-tool -- probe-overlay <preset> --out tools/dosprobe/build/overlays/<preset>`, the `explode_car` layout and timings, but both Bulldogs are `PARKED` declarations (script-made cars came out unharmed above): A east of the player, named by his `PLAYER 1 256`, and B south-east as a control. The script makes no car. `expl_last`: two seconds after he is in A. `expl_last_left`: two seconds after he is out of it again. `expl_last_parked`: he stands three blocks west and never boards; two seconds in. The score keeps bits: 10 if it pays `p5`; three seconds later 100 if he is in a car, 1,000 if not; then 10,000 if A is dead, 100,000 if B is.
+  - **Probes:** `tools/dosprobe/scripts/expl_last.probe`, `expl_last_left.probe`, `expl_last_parked.probe`. Frames every 100 ms; the score from the frames and `gta8.py peds`.
+  - **Measured (2026-12-11):**
+    - **In A:** 10,110. A blew up with him at the wheel; he died (GTA8.EXE then stopped with `Error 174.219: No available hospital release location`, as the level has no hospital).
+    - **Out of A:** 11,010. A blew up and the blast killed him at its door; the same error followed.
+    - **Never boarded:** 11,010. A, his starting car, blew up while he stood three blocks off. He lived.
+    - **B stayed whole** every time. It pays `p5` and takes `p2` (here 0, the next line) every time.
+  - **Reading:** the car is the one `GET_CAR_INFO` captures for the `PLAYER` (_GET_CAR_INFO_ in docs/MISSION_VM.md: his starting car, then the last car he occupied, even on foot). `PARKED` cars do go up when a script explodes them; only the `PARKED_ON` ones above did not.
+  - **ppc-sim:** `Op::ExplLast` blows up `Vm::last_player_car` through `ScriptWorld::car_explode`. Unit test `expl_last_blows_up_his_starting_car_then_the_car_he_is_in_or_last_left`; synthetic test `expl_last_blows_up_his_starting_car_before_he_has_driven_any`.
+
+- [x] **REMAP_CAR**
+  - What `REMAP_CAR car p2 p3 paint p5` does. Only London uses it (45 lines, paints 1 to 6); GTA8.EXE has it in its table. Nothing documents it.
+  - **Overlay:** `cargo run -p ppc-tool -- probe-overlay remap_car --out tools/dosprobe/build/overlays/remap_car`: the `getin` layout with two model-18 `FUTURECAR`s made by `PARKED_ON`, one east of the player and a control two blocks further east. Model 18 has style remaps in both games (15, 33, 16, …); the Bulldog has none, so a first run on it showed nothing. `REMAP_CAR 1 103 104 3 10` repaints the first at once; he gets into it, and `CHECK_CAR`'s colour test reads its paint. The score keeps bits: 10 if it pays, 100 for `p2`, 1,000 for `p3`; then 10,000 for paint 3, 20,000 for 2, 40,000 for 4, 160,000 for 0, 80,000 for none of those.
+  - **London:** `python3 tools/dosprobe/uk_overlay.py tools/dosprobe/build/overlays/remap_car tools/dosprobe/build/overlays/remap_car_uk` restages it for `gta8_uk.exe` (`GTADATA/UK/MISSUK.INI` naming `uk\test.cmp`, the district sample set to 2), run with `--exe gta8_uk.exe`.
+  - **Probes:** `tools/dosprobe/scripts/remap_car.probe` (GTA8.EXE) and `remap_car_uk.probe` (`gta8_uk.exe`, London's front-end timings). `gta8.py` reads GTA8.EXE's score only; London's was read off the frames.
+  - **Measured (2026-12-11):**
+    - **GTA8.EXE:** 160,110. It paid and took `p2`, but `CHECK_CAR` read paint 0 and the car kept the same colours as the control.
+    - **`gta8_uk.exe`:** 10,110. It paid, took `p2`, and the car turned from the control's green to blue; `CHECK_CAR` matched paint 3. So `p4` numbers paints as `SPRAY` and `CHECK_CAR` do.
+  - **Edge cases:** the `remap_car_edges` overlay, restaged with `uk_overlay.py` as `remap_car_edges_uk` and run in `gta8_uk.exe` by `tools/dosprobe/scripts/remap_car_edges_uk.probe` (a frame a second). Model-18 cars made by `PARKED_ON`: car 1 east of the player, and a column of car 2, a control and car 3; car 6 is declared but never made. Two seconds apart: car 1 gets paint 3 then 0, car 6 paint 0, car 2 paint 13, car 3 paint -1; then he boards car 1 and `CHECK_CAR` reads it. The score bits are listed in `build_remap_car_edges`.
+  - **Measured (2026-12-11, `gta8_uk.exe`):** the score went 1, 3, 1,113, 3,113, then 13,113 once he was in. Every call paid and took `p2`, the unmade car's too.
+    - **Paint 0 brings back the car's own colours:** car 1 went blue at paint 3 and green again at 0, and `CHECK_CAR` then matched paint 0.
+    - **Paints 13 and -1 change nothing:** cars 2 and 3 kept the control's colours in every frame.
+    - **An unmade car** changes nothing.
+  - **ppc-sim:** follows London, its only user. `Op::RemapCar` and `ScriptWorld::car_remap`. Unit test `remap_car_repaints_the_made_car_pays_and_takes_p2`; synthetic tests `remap_car_repaints_the_parked_car_and_it_keeps_the_paint_across_a_checkpoint` and `remap_car_paint_0_restores_its_colours_and_13_or_minus_1_change_nothing`.
+
 - [x] **CHANGE_BLOCK**
   - What `CHANGE_BLOCK` and `CHANGE_TYPE` write into the map, above all whether `CHANGE_BLOCK` keeps a block's extra byte (`type_map_ext`: the traffic-light hint, remap, flips and railway). AmiGTA1 clears it; every stock edit's block has it at 0, so the stock game cannot tell.
   - **Overlay:** `cargo run -p ppc-tool -- probe-overlay change_block --out tools/dosprobe/build/overlays/change_block`: the `explode_car` layout without the car. Three cells by the player's start, (130–132,132) on layer 1 (the file's z 4), each get a block record of their own, marked by an extra byte of 0x58 and odd face tiles. Three seconds apart, the script runs `CHANGE_BLOCK 48` on the first, `CHANGE_BLOCK 131120` (0x20030) on the second, and `CHANGE_TYPE` face 2 := 9 on the third.

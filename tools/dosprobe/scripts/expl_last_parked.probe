@@ -1,0 +1,26 @@
+# The control for expl_last.probe (the `expl_last_parked` overlay;
+# docs/M6B_PROBES.md, EXPL_LAST): the same two PARKED Bulldogs, and
+# EXPL_LAST two seconds in, while the player stands three blocks west, has
+# never been in a car, and touches nothing.
+#
+#     cargo run -p ppc-tool -- probe-overlay expl_last_parked --out tools/dosprobe/build/overlays/expl_last_parked
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/expl_last_parked \
+#         --script tools/dosprobe/scripts/expl_last_parked.probe --out tools/dosprobe/out/expl_last_parked \
+#         --cycles 150000 --fast --png
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/expl_last_parked/*.bin
+#
+# The score bits as in expl_last.probe.
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+15000 shot start
+15000 burst x 100 100
+16000 memdump b160 0 a00000
+18000 memdump b180 0 a00000
+20000 memdump b200 0 a00000
+22000 memdump b220 0 a00000
+25500 memdump b255 0 a00000
+25501 shot s255
+26000 quit

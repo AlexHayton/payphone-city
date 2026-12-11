@@ -94,7 +94,8 @@ The test `london_uses_commands_gta8_lacks` holds all three facts.
 
 Two commands in GTA8.EXE's table are used only by London's scripts:
 `EXPL_LAST` (once in `MISSUK.INI`, once in `MISSUKE.INI`) and `REMAP_CAR`
-(42 lines in `MISSUK.INI`, 3 in `MISSUKE.INI`).
+(42 lines in `MISSUK.INI`, 3 in `MISSUKE.INI`). ppc-sim runs both (see
+_What ppc-sim does_).
 
 ## Multiplayer
 
@@ -270,6 +271,15 @@ in GTA's multiplayer sections and 12 in `MISSUK.INI`'s.
     owner's call; DOSBox-X left the probe's car whole), with the player in
     it if he drives it. Nobody is paid for the blast; a wreck takes no more
     harm. It pays p5 and takes p2.
+    `EXPL_LAST` (London only) blows up the player's last car the same way:
+    the car he sits in, else the one he last got out of, else the car his
+    `PLAYER` declaration names (DOSBox-X: all three went up, and the blast
+    killed him in or beside it). It pays p5 and takes p2.
+    `REMAP_CAR` (London only) repaints the named car to paint p4, numbered
+    as `SPRAY` and `CHECK_CAR` number paints (0 its own colours, 1 to 12
+    its style remaps; any other paint, or an unmade car, changes nothing).
+    It pays p5 and takes p2. London's `gta8_uk.exe` repainted the car;
+    GTA8.EXE paid and branched but left the paint.
     `SETBOMB` fits a bomb of kind p4 to the named car, as the bomb shop
     fits one: 1 armed by the player's fire, 2 a five-second fuse, 4 off
     once its damage is above 10, 6 off when he slows down, 0 disarmed.
