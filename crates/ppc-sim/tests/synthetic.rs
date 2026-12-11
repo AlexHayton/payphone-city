@@ -1911,6 +1911,61 @@ fn a_carstuck_trig_fires_for_a_car_standing_off_the_road_and_not_on_it() {
 }
 
 #[test]
+fn a_dum_ped_block_trig_fires_as_its_man_walks_onto_its_square_enabled_or_not() {
+    // dum_ped_block_trig.probe on a street: two men walk 12 blocks west,
+    // each through a `DUM_PED_BLOCK_TRIG` of radius 2. U (on man 30) is
+    // never `ENABLE`d, E (on 31) is; both start their lines as the man's
+    // block comes two blocks from theirs, and not before (DOSBox-X,
+    // docs/M6B_PROBES.md, DUM_PED_BLOCK_TRIG).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         3 1 (15,15,4) PLAYER 1 256\n\
+         30 (1312,544,256) FUTUREPED 0 0\n31 (1312,1440,256) FUTUREPED 0 0\n\
+         50 (8,8,4) DUMMY 0 0\n51 (8,22,4) DUMMY 0 0\n\
+         40 (14,8,4) DUM_PED_BLOCK_TRIG 300 2 30\n\
+         41 (14,22,4) DUM_PED_BLOCK_TRIG 400 2 31\n-1\n\
+         10 PED_ON 30 0 0 0 0\n11 PED_ON 31 0 0 0 0\n12 ENABLE 41 0 0 0 0\n\
+         13 SET_PED_SPEED 30 0 0 2 0\n14 SET_PED_SPEED 31 0 0 2 0\n\
+         15 PED_SENDTO 50 0 0 30 0\n16 PED_SENDTO 51 0 0 31 0\n17 DONOWT 0 0 0 0 0\n\
+         300 DISABLE 40 0 0 0 0\n301 ARROW_OFF 0 -1 0 0 1000\n\
+         400 DISABLE 41 0 0 0 0\n401 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.traffic.clear();
+    w.peds.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 10);
+    let slot = |w: &World, label: i32| {
+        let vm = w.mission.as_ref().unwrap();
+        let d = vm.decls.iter().find(|d| d.label == label).unwrap();
+        usize::try_from(d.handle).unwrap()
+    };
+    let (p1, p2) = (slot(&w, 30), slot(&w, 31));
+    let block_x = |w: &World, s: usize| w.peds.p[s].x >> 21;
+    assert_eq!(block_x(&w, p1), 20);
+    let mut ticks = 0;
+    while w.score.score != 11_000 {
+        let (x1, x2) = (block_x(&w, p1), block_x(&w, p2));
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 2_000, "never fired: score {}", w.score.score);
+        // Not paid while a man's block was still three or more off.
+        if x1 > 16 {
+            assert_eq!(w.score.score % 10_000, 0, "U fired from block {x1}");
+        }
+        if x2 > 16 {
+            assert!(w.score.score < 10_000, "E fired from block {x2}");
+        }
+    }
+    assert!(block_x(&w, p1) >= 15 && block_x(&w, p2) >= 15);
+    // Each line disabled its own: walking on, nothing more.
+    run(&mut w, Buttons::NONE, 300);
+    assert_eq!(w.score.score, 11_000);
+}
+
+#[test]
 fn expl_ped_uses_the_current_position_and_can_target_a_body_twice() {
     use ppc_sim::mission::Vm;
     use ppc_sim::peds::Killer;

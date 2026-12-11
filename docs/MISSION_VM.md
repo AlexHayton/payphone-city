@@ -1234,6 +1234,19 @@ trigger it checks every player:
   job does this each time he leaves the model 22.
 - On foot it waits, armed or latched (AmiGTA1; not measured).
 
+**`DUM_PED_BLOCK_TRIG` (type 21):**
+- Its line is its first number and its radius its second. Its third names
+  a man (record +0xc), a `FUTUREPED`: [103]'s 741 in the bomb race and
+  9500 on patrol.
+- It starts armed (DOSBox-X, `M6B_PROBES.md`). [103]'s 747 is never
+  `ENABLE`d, and it fires as 741 reaches Sunview.
+- Armed, it starts its line as `TRIGGER` does once his block is within its
+  radius of its block, edge included (DOSBox-X). His car's block counts
+  while he sits in one. z is not looked at. The player's own block plays
+  no part.
+- Before he is made, and once he is dead or gone, it waits (AmiGTA1; not
+  measured).
+
 **`CARDESTROY_TRIG` (type 28):**
 - Its line is its first number and its radius its second. Its third names
   the car (record +0xc), a `FUTURECAR` in every stock one; most stand on
@@ -1383,8 +1396,8 @@ trigger it checks every player:
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
 `CORRECT_MOD_TRIG`, `CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`,
-`GUN_SCREEN_TRIG`, `CARWAIT_TRIG`, `CARSTUCK_TRIG`, `CARBOMB_TRIG`, `SPRAY`
-and `COUNTER`,
+`GUN_SCREEN_TRIG`, `CARWAIT_TRIG`, `CARSTUCK_TRIG`, `CARBOMB_TRIG`,
+`DUM_PED_BLOCK_TRIG`, `SPRAY` and `COUNTER`,
 `ENABLE`
 simply re-arms the trigger. For `MOVING_TRIG_HIRED` and `MOVING_TRIG` it also gives the
 trigger its car. Doors/gates and watch triggers have additional per-kind behavior.

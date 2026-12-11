@@ -677,6 +677,20 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   - **Guessed, not measured:** on foot it does nothing, armed or latched. AmiGTA1 has it check his car, and the probe never left the car. The kill link (`SET_KILLTRIG`) works as on any trigger.
   - **ppc-sim:** `TYPE_CORRECT_MOD_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the model in `Trigger::arg` and starts it armed. The latch is the trigger's own firing state, so a save keeps it. VM tests `*correct_mod_trig*`.
 
+- [x] **DUM_PED_BLOCK_TRIG**
+  - 3 uses, all in [103], each `L (x,y,z) DUM_PED_BLOCK_TRIG <line> <radius> <man>`. `747 (160,209,4) DUM_PED_BLOCK_TRIG 2440 2 741` is the bomb race (FXT 2217, "Let's race, flyboy! The bomb trigger is in Sunview…"). He sits frozen in stolen car 730, and `2186 PED_SENDTO 747 -1 0 741 0` sends man 741 to the block. Line 2440 is `EXPLODE_CAR 730 2460`, the fail branch. No line `ENABLE`s 747; only `29132 DISABLE 747` names it. 9550 and 9560, on man 9500, are a patrol, `ENABLE`d at 31035 and 31036 after `31001 PED_ON 9500`. Each line `DISABLE`s its own trigger and sends him to the next waypoint. AmiGTA1 fires one when its man is within its radius of its block, and arms none at load, which would leave the bomb race's fail branch dead. The owner did not know. Open: does it start armed, and where is the square's edge?
+  - **Overlay:** `tools/dosprobe/dum_ped_block_trig_scenarios.py` on the `camera_runway` map, the player on foot at (72,128). A trigger on his block makes two men of type 0, as the patrol's 9500 is made (`PED_ON … 0 0 0 0`): P1 at (66,124) and P2 at (66,132). It `ENABLE`s E only and walks both 12 blocks west at `SET_PED_SPEED` 2, each through a trigger of radius 2 at (60,y). U, on P1, is never `ENABLE`d and pays 1,000. E, on P2, pays 10,000. Each line `DISABLE`s its own trigger.
+  - **Probe:** `tools/dosprobe/scripts/dum_ped_block_trig.probe`. Nobody touches a key. It takes a dump and a frame every 250 ms from 12 to 18 s, then every 500 ms to 40 s. Score and the men's places come from `gta8.py peds`.
+  - **Measured (2026-12-11):**
+    - **It starts armed:** U paid as E did, though it was never `ENABLE`d. So [103]'s 747 blows up the car.
+    - **The edge is two blocks from its block, counted from the man's block:** at 17.75 s both men stood at x 63.03 and 63.07 (block 63), score 0. At 18 s they stood at 62.85 and 62.88 (block 62), score 11,000. Both fired on the frame their blocks came within 2 of block 60.
+    - The men walked 0.73 blocks a second (from 66.50 at 13 s to 54.10 at 30 s), as type 25 in mode 4.
+  - **Guessed, not measured:**
+    - A man not made yet, or dead, never fires it (AmiGTA1). [103] ends the race with `DESTROY 741` anyway.
+    - A seated man counts from his car's block (AmiGTA1's `live_pos`).
+    - The y edge is the same as the x edge, z is not looked at, and the kill link (`SET_KILLTRIG`) works as on any trigger.
+  - **ppc-sim:** `TYPE_DUM_PED_BLOCK_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the man's label in `Trigger::arg` and starts it armed. `Vm::watched_ped_block` gives his block. VM tests `*dum_ped_block_trig*`; synthetic `a_dum_ped_block_trig_fires_as_its_man_walks_onto_its_square_enabled_or_not`.
+
 - [x] **CARSTUCK_TRIG**
   - 5 uses, all in Vice City, each `L (0,0,0) CARSTUCK_TRIG <line> <car>` on a `FUTURECAR` that the job drives with `DUMMYON`/`SENDTO`: [202]'s 23610 (car 175, the courier the first job sends to `DUM_MISSION_TRIG 179`), 23620 and 23631, and [203]'s 2190 and 15191. Three sit beside a `CARWAIT_TRIG` on the same car. The job `ENABLE`s it as the drive starts. Its line `DISABLE`s it and has the driver get out early (`GET_DRIVER_INFO`, `PED_OUT_OF_CAR`), as he would on arrival. AmiGTA1 plays it as `CARWAIT_TRIG` (still on screen for more than 64 ticks) with its car on a block with no road arrows. Open: is "off the road" the original's rule, or does a sent car held on the road count? Does it start armed?
   - **Overlays:** [103] staged as `carwait.probe`, written out in the header of `tools/dosprobe/scripts/carstuck.probe`. Each trigger disables itself and pays its own digit:

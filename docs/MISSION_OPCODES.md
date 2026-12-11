@@ -366,11 +366,12 @@ them.
     comes within its radius of the car its first number names; it starts
     no line and does not send the car anywhere: DOSBox-X),
     `MOVING_TRIG`s (the same, frame for frame; none of the eight stock
-    ones is ever `ENABLE`d, so none acts: DOSBox-X) and
+    ones is ever `ENABLE`d, so none acts: DOSBox-X),
     `CARBOMB_TRIG`s (once `ENABLE`d, when he is at the wheel of the car
     their first number names and it has a bomb in it: the job moves on as
     the bomb shop fits it, the owner says; their second number is the
-    line), counts
+    line) and `DUM_PED_BLOCK_TRIG`s (armed from the start, when the man
+    their third number names comes within their radius: DOSBox-X), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
     and places each `PARKED` car in the fleet. A `HELLS` is a parked bike
     and stands from the start in the same way. This is a guess: [2]'s
@@ -411,7 +412,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 47 of them, 4561 of the 4568 lines (99.8%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 48 of them, 4564 of the 4568 lines (99.9%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -589,7 +590,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  69 | `CARSTUCK_TRIG`          |     5 |   0 |   0 |     0 |     0 |     3 |     2 | yes     |
 |  70 | `BASIC_BARRIER`          |     4 |   0 |   0 |     0 |     4 |     0 |     0 | yes     |
 |  64 | `PARKED_PIXELS`          |     4 |   0 |   0 |     0 |     0 |     2 |     2 | yes     |
-|  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 |         |
+|  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 | yes     |
 |  65 | `CHOPPER_ENDPOINT`       |     2 |   0 |   0 |     0 |     0 |     1 |     1 |         |
 |  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 | yes     |
 |  56 | `DAMAGE_TRIG`            |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
