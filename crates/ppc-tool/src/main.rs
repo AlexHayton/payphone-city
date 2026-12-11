@@ -737,6 +737,19 @@ fn map(
         m.hospitals().count(),
         m.fire_stations().count()
     );
+    for (i, st) in m.police_stations().enumerate() {
+        println!("  police station {i}: ({},{},{})", st.x, st.y, st.z);
+    }
+    for (i, r) in m.routes.iter().enumerate().filter(|(_, r)| r.kind == 0xff) {
+        if let Some(n) = r.nodes.first() {
+            println!(
+                "  patrol route {i}: {} nodes from ({},{})",
+                r.nodes.len(),
+                n.x,
+                n.y
+            );
+        }
+    }
     for (i, d) in m
         .districts
         .iter()
