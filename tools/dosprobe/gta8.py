@@ -8,6 +8,7 @@ addresses, with the fixups applied.
 
     gta8.py krishna DUMP...       the Hare Krishna counters in RAM dumps
     gta8.py peds [--raw] DUMP...  every ped in use: AI type, mode, place; the score
+    gta8.py cars [--all] DUMP...  every car record in use: model, place, heading; the wanted level
     gta8.py pedscore LABEL EARLY TYPES AFTER  one ped_score_<type> run (ped_score.sh)
 
 At run time DOS/4GW moves the data object up by DATA_DELTA and pages it. A
@@ -35,6 +36,17 @@ GROUPS = 0x3971C0  # groups alive
 SPAWNED = 0x3BA424  # ambient peds spawned; the 100th starts a group
 PLAYER = 0x3BA568  # score i32; multiplier u16 at +4
 KRISHNA_TYPES = {21: "leader", 22: "follower", 42: "leaderless"}
+
+# The cars (M6B_PROBES.md, police spawning P0): 225 records of 0x295 bytes, in
+# the order the mission declares them, the fleet's after. A table at CAR_TABLE
+# (12 bytes an entry: pointer, 0, flags) points at each. The fields are not
+# aligned. Positions are i32, a block being 1 << 22.
+CARS, CAR_SIZE, CAR_COUNT = 0x144168, 0x295, 225
+CAR_TABLE = 0x1C9D4C
+CAR_MODEL = 0x22  # u16
+CAR_X, CAR_Y = 0x23C, 0x240  # the car's centre; +0xc/+0x10 keep where it started
+CAR_ANGLE = 0x74  # i16, 0 south, 256 east, 512 north, 768 west
+WANTED = 0x1871F4  # the wanted level, 0..4
 
 
 def find_exe(data: str | None) -> pathlib.Path:
@@ -156,10 +168,22 @@ class Ram:
             raise SystemExit("no page directory found")
 
     def read(self, addr: int, fmt: str = "<I"):
+        size = struct.calcsize(fmt)
+        if (addr & 0xFFF) + size > 0x1000:  # across a page: the pages need not be next to each other
+            head = 0x1000 - (addr & 0xFFF)
+            raw = self.read_bytes(addr, head) + self.read_bytes(addr + head, size - head)
+            return struct.unpack(fmt, raw)[0]
         lin = addr + DATA_DELTA
         pde = struct.unpack_from("<I", self.ram, self.dir + (lin >> 22) * 4)[0]
         pte = struct.unpack_from("<I", self.ram, (pde & 0xFFFFF000) + ((lin >> 12) & 0x3FF) * 4)[0]
         return struct.unpack_from(fmt, self.ram, (pte & 0xFFFFF000) | (lin & 0xFFF))[0]
+
+    def read_bytes(self, addr: int, n: int) -> bytes:
+        lin = addr + DATA_DELTA
+        pde = struct.unpack_from("<I", self.ram, self.dir + (lin >> 22) * 4)[0]
+        pte = struct.unpack_from("<I", self.ram, (pde & 0xFFFFF000) + ((lin >> 12) & 0x3FF) * 4)[0]
+        at = (pte & 0xFFFFF000) | (lin & 0xFFF)
+        return self.ram[at:at + n]
 
 
 def krishna(data_obj: tuple[int, bytearray], dumps):
@@ -210,6 +234,26 @@ def peds(data_obj: tuple[int, bytearray], dumps, raw: bool):
                 rec = bytes(r.read(p + k, "<B") for k in range(PED_SIZE))
                 for k in range(0, PED_SIZE, 16):
                     print(f"        +{k:02x}: {rec[k:k + 16].hex(' ')}")
+
+
+def cars(data_obj: tuple[int, bytearray], dumps, show_all: bool):
+    """Every car record in use: its model (+0x22), where it is (+0x23c, +0x240,
+    blocks) and its heading (+0x74). A record not in use keeps a stale model and
+    a position of 1.0. With `all`, every slot. The wanted level too."""
+    for path in dumps:
+        r = Ram(pathlib.Path(path).read_bytes(), data_obj)
+        print(f"{pathlib.Path(path).name}: wanted level {r.read(WANTED, '<B')}")
+        for i in range(CAR_COUNT):
+            c = CARS + i * CAR_SIZE
+            x, y = r.read(c + CAR_X, "<i") / (1 << 22), r.read(c + CAR_Y, "<i") / (1 << 22)
+            if not show_all and (x, y) == (1.0, 1.0):
+                continue
+            flags = r.read(CAR_TABLE + 12 * i + 8)
+            print(
+                f"    slot {i:3} model {r.read(c + CAR_MODEL, '<H'):3} "
+                f"at block ({x:8.3f}, {y:8.3f}), angle {r.read(c + CAR_ANGLE, '<h'):4}, "
+                f"table flags {flags:#010x}"
+            )
 
 
 def pedscore(data_obj: tuple[int, bytearray], label: str, early: str, types: str, after: str):
@@ -284,6 +328,9 @@ def main() -> int:
     p.add_argument("--raw", action="store_true", help="also print each record's bytes")
     p.add_argument("dump", nargs="+")
     sub.add_parser("blocks").add_argument("dump", nargs="+")
+    p = sub.add_parser("cars")
+    p.add_argument("--all", action="store_true", help="also the slots not in use")
+    p.add_argument("dump", nargs="+")
     p = sub.add_parser("pedscore")
     for name in ("label", "early", "types", "after"):
         p.add_argument(name)
@@ -294,6 +341,8 @@ def main() -> int:
     data_obj = load_data(find_exe(args.data))
     if args.cmd == "peds":
         peds(data_obj, args.dump, args.raw)
+    elif args.cmd == "cars":
+        cars(data_obj, args.dump, args.all)
     elif args.cmd == "pedscore":
         pedscore(data_obj, args.label, args.early, args.types, args.after)
     else:

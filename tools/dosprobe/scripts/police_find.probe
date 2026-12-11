@@ -1,0 +1,31 @@
+# ppc-tool probe-overlay police_find. P0 of the police spawning probes
+# (docs/M6B_PROBES.md): find the car array and the heat in GTA8.EXE's RAM.
+# The player boards the Bulldog (car 1) and drives east, so one car record
+# moves; then the mission climbs the wanted ladder (INC_HEADS x3, then
+# BANK_ROBBERY, then DROP_WANTED_LEVEL), 120 frames (5.1 s) apart, after 500
+# frames of calm. Whole-RAM dumps (10 MB each) in between.
+# Read with tools/dosprobe/gta8.py find / cars.
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+17000 shot start
++50 tap enter 70
++4500 shot boarded
+21560 memdump pf_rest 0 a00000
+21650 down up
+24650 up up
++200 memdump pf_moved 0 a00000
+33000 memdump pf_calm 0 a00000
+41500 memdump pf_l1 0 a00000
++10 shot pf_l1
+46500 memdump pf_l2 0 a00000
++10 shot pf_l2
+51500 memdump pf_l3 0 a00000
++10 shot pf_l3
+57000 memdump pf_l4 0 a00000
++10 shot pf_l4
+62000 memdump pf_l0 0 a00000
++10 shot pf_l0
++1500 shot end
++300 quit

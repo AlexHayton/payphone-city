@@ -164,6 +164,9 @@ pub mod sub {
 }
 
 const COP_ARREST_PX: i64 = 10;
+/// How far from him a policeman fires: his screen's edge (owner, 3 heads, on foot).
+const COP_FIRE_X_PX: i64 = 3 * 64;
+const COP_FIRE_Y_PX: i64 = 2 * 64;
 const COP_PULL_TICKS: i32 = 20 + 6 * 4;
 const COP_DOOR_PX: i64 = 6;
 pub const COP_ARREST_WAIT: i32 = 90;
@@ -323,6 +326,9 @@ pub struct Ped {
     post: bool,
     pub exit_wait: i32,
     pub pulling: i32,
+    /// A shout this cop has yet to make, the VOCALCOM kind (`0x15` the arrest); taken by the world.
+    #[serde(default)]
+    shout: u8,
     cross_axis_x: bool,
     /// Ticks under water, 0 when dry (ours).
     pub drown: i32,
@@ -612,6 +618,8 @@ pub struct Peds {
     pub last: Option<usize>,
     cross_rr: i32,
     pub cop_shoot: i32,
+    /// He has done a crime, so a cop at his car door pulls him out.
+    cop_pulls_out: bool,
     gang_aim: i32,
     gang_side: bool,
     pub stats: PedStats,
@@ -755,6 +763,7 @@ impl Peds {
             last: None,
             cross_rr: 0,
             cop_shoot: 0,
+            cop_pulls_out: false,
             gang_aim: 0,
             gang_side: false,
             stats: PedStats::default(),
@@ -2628,7 +2637,18 @@ impl Peds {
         if p.cop_cool > 0 {
             p.cop_cool -= 1;
         }
-        if self.cop_shoot != 0 && self.pl_layer == p.layer && d <= 96 {
+        // Owner, in the original: they open fire at the edge of his screen
+        // (about 3 blocks either side, 2 above and below), not at arm's length.
+        let (sdx, sdy) = (
+            ((self.pl_x - p.x) >> 16).abs(),
+            ((self.pl_y - p.y) >> 16).abs(),
+        );
+        if self.cop_shoot != 0
+            && !self.pl_in_car
+            && self.pl_layer == p.layer
+            && sdx <= COP_FIRE_X_PX
+            && sdy <= COP_FIRE_Y_PX
+        {
             p.angle = angle_to(p.x, p.y, self.pl_x, self.pl_y);
             p.speed = if d > 40 { 2 } else { 0 };
             p.arrest = false;
@@ -2640,44 +2660,78 @@ impl Peds {
             if self.cop_shoot >= 2 && d <= COP_ARREST_PX {
                 p.execute = true;
             }
+        } else if self.pl_in_car && self.pl_layer == p.layer && !self.pl_slow {
+            // Owner, in the original: whatever he has done, a cop shoots at his car once it
+            // drives off. A pull-out in hand is dropped.
+            p.pulling = 0;
+            p.arrest = false;
+            p.angle = angle_to(p.x, p.y, self.pl_x, self.pl_y);
+            p.speed = 0;
+            if p.cop_cool == 0 && d <= 192 {
+                p.shoot_req = true;
+                p.shoot_angle = p.angle;
+                p.cop_cool = 15;
+            }
         } else if self.pl_in_car && self.pl_layer == p.layer {
-            // A driver is taken at his door, once the car has all but
-            // stopped; BUSTED is the end of the pull.
-            let de = ((self.pl_door_x - p.x) >> 16)
-                .abs()
-                .max(((self.pl_door_y - p.y) >> 16).abs());
-            if p.pulling > 0 {
-                p.x = self.pl_door_x;
-                p.y = self.pl_door_y;
-                p.angle = angle_to(p.x, p.y, self.pl_x, self.pl_y);
-                p.speed = 0;
-                p.pulling += 1;
-                if p.pulling >= COP_PULL_TICKS && !p.arrest {
-                    p.arrest = true;
-                    say(format!(
-                        "police: pulled out of the car after {} ticks",
-                        p.pulling
-                    ));
-                }
-            } else if de <= COP_DOOR_PX && self.pl_slow && p.arrest_wait == 0 {
-                p.pulling = 1;
-                p.x = self.pl_door_x;
-                p.y = self.pl_door_y;
-                p.speed = 0;
-                say("police: the cop opens his door".into());
-            } else {
-                p.angle = angle_to(p.x, p.y, self.pl_door_x, self.pl_door_y);
-                p.speed = if de > 96 { 3 } else { 2 };
-                if de <= COP_DOOR_PX {
+            if self.cop_pulls_out {
+                // A driver is taken at his door, once the car has all but
+                // stopped; BUSTED is the end of the pull.
+                let de = ((self.pl_door_x - p.x) >> 16)
+                    .abs()
+                    .max(((self.pl_door_y - p.y) >> 16).abs());
+                if p.pulling > 0 {
+                    p.x = self.pl_door_x;
+                    p.y = self.pl_door_y;
+                    p.angle = angle_to(p.x, p.y, self.pl_x, self.pl_y);
+                    p.speed = 0;
+                    p.pulling += 1;
+                    if p.pulling >= COP_PULL_TICKS && !p.arrest {
+                        p.arrest = true;
+                        say(format!(
+                            "police: pulled out of the car after {} ticks",
+                            p.pulling
+                        ));
+                    }
+                } else if de <= COP_DOOR_PX && self.pl_slow && p.arrest_wait == 0 {
+                    p.pulling = 1;
+                    // "Spread 'em", as he is dragged out (owner, in the original).
+                    p.shout = 0x15;
                     p.x = self.pl_door_x;
                     p.y = self.pl_door_y;
                     p.speed = 0;
+                    say("police: the cop opens his door".into());
+                } else {
+                    p.angle = angle_to(p.x, p.y, self.pl_door_x, self.pl_door_y);
+                    p.speed = if de > 96 { 3 } else { 2 };
+                    if de <= COP_DOOR_PX {
+                        p.x = self.pl_door_x;
+                        p.y = self.pl_door_y;
+                        p.speed = 0;
+                    }
+                    p.arrest = false;
                 }
+            } else {
+                // Measured by the owner in the original: with him in the car the
+                // cop walks up to it while it stands and never pulls him out;
+                // once it drives off he shoots at it. Only on foot is he busted.
                 p.arrest = false;
+                p.pulling = 0;
+                let de = ((self.pl_door_x - p.x) >> 16)
+                    .abs()
+                    .max(((self.pl_door_y - p.y) >> 16).abs());
+                p.angle = angle_to(p.x, p.y, self.pl_door_x, self.pl_door_y);
+                p.speed = if de <= COP_DOOR_PX {
+                    0
+                } else if de > 96 {
+                    3
+                } else {
+                    2
+                };
             }
         } else if self.pl_layer == p.layer && d <= COP_ARREST_PX && p.arrest_wait == 0 {
             if !p.arrest {
                 p.arrest = true;
+                p.shout = 0x15;
                 say(format!("police: the cop has him, {d} px away"));
             }
             p.speed = 0;
@@ -2869,7 +2923,9 @@ impl Peds {
     }
 
     /// Keep the last spawned cop posted at a roadblock until the player comes near.
-    pub fn post_last_cop(&mut self) {
+    /// `weapon` is `PED_WEAPON`'s number: a roadblock's cops fire pistols to
+    /// three heads and machine guns at four (owner, in the original).
+    pub fn post_last_cop(&mut self, weapon: u8) {
         if let Some(i) = self.last
             && let Some(p) = self.p.get_mut(i)
             && p.alive
@@ -2877,6 +2933,7 @@ impl Peds {
         {
             p.post = true;
             p.speed = 0;
+            p.weapon = weapon;
         }
     }
 
@@ -2896,6 +2953,10 @@ impl Peds {
     }
 
     /// Set the police shooting rule: 0 arrest, 1 shoot, 2 shoot & execute at close range.
+    pub fn set_cop_pulls_out(&mut self, on: bool) {
+        self.cop_pulls_out = on;
+    }
+
     pub fn set_cop_shoot(&mut self, mode: i32) {
         self.cop_shoot = mode;
     }
@@ -2921,6 +2982,30 @@ impl Peds {
             }
         }
         hit
+    }
+
+    /// The shouts policemen have to make this tick: `(kind, slot, x, y, layer)`.
+    pub fn take_shouts(&mut self) -> Vec<(u8, u8, i64, i64, i32)> {
+        let mut out = Vec::new();
+        for (i, p) in self.p.iter_mut().enumerate() {
+            if p.shout != 0 {
+                if p.alive && p.cop {
+                    out.push((p.shout, (i % 3) as u8, p.x, p.y, p.layer));
+                }
+                p.shout = 0;
+            }
+        }
+        out
+    }
+
+    /// The nearest living policeman on foot to `(x, y)`: `(slot, x, y, layer)`.
+    pub fn nearest_cop(&self, x: i64, y: i64) -> Option<(u8, i64, i64, i32)> {
+        self.p
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.alive && !p.corpse && p.cop)
+            .min_by_key(|(_, p)| ((p.x - x) >> 16).abs() + ((p.y - y) >> 16).abs())
+            .map(|(i, p)| ((i % 3) as u8, p.x, p.y, p.layer))
     }
 
     /// Highest pull progress among policemen currently opening the player's car door.
@@ -3723,6 +3808,81 @@ mod tests {
         // Between rest and the widest zoom the crowd grows steadily.
         let mid = Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_ONE * 3 / 2));
         assert!((64..90).contains(&mid), "mid-zoom cap {mid}");
+    }
+
+    /// A map of `n`×`n` blocks of `kind` ground from block (8, 8), the rest air.
+    fn ground_patch(kind: u8, n: u8) -> SimMap {
+        use crate::map::WallTiles;
+        use ppc_formats::cmp::{Block, Cmp, CmpBuilder};
+        let mut b = CmpBuilder::new(1);
+        for by in 8..8 + n {
+            for bx in 8..8 + n {
+                b.set(
+                    bx,
+                    by,
+                    1,
+                    Block {
+                        faces: [0, 0, 0, 0, 1],
+                        ..Default::default()
+                    },
+                )
+                .set(
+                    bx,
+                    by,
+                    2,
+                    Block {
+                        type_map: (u16::from(kind) << 4) | 0x0F,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        SimMap::new(Cmp::parse(&b.build()).unwrap(), WallTiles::NONE)
+    }
+
+    #[test]
+    fn the_crowd_is_held_to_the_pavement_in_view() {
+        let (hw, hh) = (SimView::GAME.half_w, SimView::GAME.half_h);
+        // The cap a fresh game-view pool gets from a map, camera on a block.
+        let cap_on = |map: &SimMap, b: i32| {
+            let mut peds = Peds::new(1, 64);
+            peds.set_view(hw, hh, 0, true);
+            peds.view_cap(map, b, b)
+        };
+        // A 6x6 patch of pavement carries one ped per PAVEMENT_PER_PED blocks.
+        let patch = ground_patch(ground::PAVEMENT, 6);
+        assert_eq!(cap_on(&patch, 10), 36 / PAVEMENT_PER_PED);
+        // Water and rooftops carry none, but the floor stays.
+        let water = ground_patch(ground::AIR, 6);
+        assert_eq!(cap_on(&water, 10), AMIGTA1_PEDS);
+        // A view with plenty of pavement keeps the whole cap.
+        let plaza = ground_patch(ground::PAVEMENT, 24);
+        assert_eq!(cap_on(&plaza, 20), 64);
+        // AmiGTA1's pool of 12 is never touched.
+        let mut ami = Peds::new(1, AMIGTA1_PEDS);
+        ami.set_view(SimView::AMIGTA1.half_w, SimView::AMIGTA1.half_h, 0, true);
+        assert_eq!(ami.view_cap(&patch, 10, 10), AMIGTA1_PEDS);
+    }
+
+    #[test]
+    fn a_spawn_is_refused_beside_a_crowd() {
+        let map = ground_patch(ground::PAVEMENT, 8);
+        let layer = map.stand_layer(11, 11).unwrap();
+        // A one-block view on block (11, 11): every edge block is within
+        // CROWD_RADIUS of the middle, so a crowd there shuts them all.
+        let try_spawns = |peds: &mut Peds| (0..200).any(|_| peds.spawn_one(&map, 11, 11));
+        let mut peds = Peds::new(1, 64);
+        peds.set_view(0, 0, 0, false);
+        for (k, p) in peds.p.iter_mut().take(CROWD_LIMIT).enumerate() {
+            p.alive = true;
+            p.layer = layer;
+            p.x = ((11 * 32 + 8 + 6 * k as i64) << 16) as _;
+            p.y = ((11 * 32 + 16) << 16) as _;
+        }
+        assert!(!try_spawns(&mut peds), "spawned into a full crowd");
+        // One fewer, and room is made.
+        peds.p[0].alive = false;
+        assert!(try_spawns(&mut peds), "no one spawned beside a thin crowd");
     }
 
     #[test]
