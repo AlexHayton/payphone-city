@@ -357,7 +357,9 @@ them.
     it was sent, and he is not at its wheel: DOSBox-X),
     `MOVING_TRIG_HIRED`s (once `ENABLE`d, which gives one its car, when he
     comes within its radius of the car its first number names; it starts
-    no line and does not send the car anywhere: DOSBox-X) and
+    no line and does not send the car anywhere: DOSBox-X),
+    `MOVING_TRIG`s (the same, frame for frame; none of the eight stock
+    ones is ever `ENABLE`d, so none acts: DOSBox-X) and
     `CARBOMB_TRIG`s (once `ENABLE`d, when he is at the wheel of the car
     their first number names and it has a bomb in it: the job moves on as
     the bomb shop fits it, the owner says; their second number is the
@@ -402,7 +404,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 44 of them, 4546 of the 4568 lines (99.5%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 45 of them, 4554 of the 4568 lines (99.6%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -570,7 +572,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  39 | `PHONE_TOGG`             |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
 |  55 | `CARBOMB_TRIG`           |     9 |   0 |   0 |     2 |     1 |     3 |     3 | yes     |
 |  66 | `MISSION_COUNTER`        |     8 |   2 |   2 |     1 |     1 |     1 |     1 | yes     |
-|  32 | `MOVING_TRIG`            |     8 |   0 |   0 |     0 |     4 |     0 |     4 |         |
+|  32 | `MOVING_TRIG`            |     8 |   0 |   0 |     0 |     4 |     0 |     4 | yes     |
 |  27 | `HELLS`                  |     7 |   4 |   3 |     0 |     0 |     0 |     0 | yes     |
 |  68 | `MISSION_TOTAL`          |     7 |   1 |   1 |     1 |     2 |     1 |     1 | yes     |
 |  36 | `GTA_DEMAND`             |     6 |   3 |   3 |     0 |     0 |     0 |     0 | yes     |

@@ -644,6 +644,24 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   - **Guessed, not measured:** he counts on foot or in a car, by his block; it waits while he drives the car, or once the car is gone; an `ENABLE` before its car is made gives it none (every stock one is `ENABLE`d after); a second `ENABLE` re-arms it (AmiGTA1); the kill link (`SET_KILLTRIG`) works as on any trigger.
   - **ppc-sim:** `TYPE_MOVING_TRIG_HIRED` in `Vm::scan_triggers` and `Vm::fire`; `Op::Enable` binds its car. VM tests `*moving_trig_hired*`; synthetic `an_enabled_moving_trig_hired_fires_as_its_car_passes_him_and_the_car_drives_on`.
 
+- [x] **MOVING_TRIG**
+  - 8 uses, all written `L (0,0,0) MOVING_TRIG <car> <radius> 4`. [103]'s 1770 to 1800 (radius 1) are on the four TV vans of the "TV crew" job (briefs 2277 to 2281), and [203]'s 13090 to 13120 (radius 0) are on the four cars of its destroy job. Each van or car is a `FUTURECAR` the job drives with `DUMMYON`. None is ever `ENABLE`d; [103]'s cleanup `DISABLE`s its four. The third number is always 4, and both sections have a command line 4 (`4 CRANE …`). AmiGTA1 has it do nothing. Open: whether it starts armed with its car, so that a van could react as he comes near; what the third number is; what it does.
+  - **Overlays:** `moving_trig_hired.probe`'s [103] staging with its `MOVING_TRIG_HIRED` swapped for a stock-shaped `31995 (0,0,0) MOVING_TRIG 225 6 4`. Radius 6 keeps car 225's pass south of him in reach. The lines are in `tools/dosprobe/scripts/moving_trig.probe`'s header.
+    - `mt6_stock`: never `ENABLE`d.
+    - `mt6_enab`: `ENABLE`d after `PARKED_ON`.
+    - `mt6_line`: `ENABLE`d, with third number 31940, a line that pays 10,000.
+    - The control is `mth6_stock`.
+  - **Probe:** `moving_trig.probe`, timed as `moving_trig_hired.probe`. The record was found in the dumps by type 0x0b at +4 and its block and radius bytes. Frames were compared with `cmp`. Nobody touches a key.
+  - **Measured (2026-12-11):**
+    - **The record is `MOVING_TRIG_HIRED`'s, type 0x0b:** state at +0, the car's handle at +8, and the third number at +0xc (4, or 31940).
+    - **It starts armed with no car,** and +8 reads -1 to the end unless `ENABLE`d. `ENABLE`d after `PARKED_ON`, +8 reads 180, the car's handle.
+    - **Never `ENABLE`d, it does nothing:** every frame of `mt6_stock` matches `mth6_stock` byte for byte, and the scores match (D at 18 s, S2 at 23 s).
+    - **`ENABLE`d, it is `MOVING_TRIG_HIRED`:** it went from 1 to 3 between 15 and 16 s as the car passed him, and stayed started. Every frame of `mt6_enab` matches `mth6_enabled` byte for byte. The car was delayed in the same way, D paying at 19 s.
+    - **The third number is not a line:** `mt6_line` fired at the same time and never paid 10,000. It does change what happens to the car, though. Its frames part from `mt6_enab`'s at 17.5 s, and S2 paid a second sooner (22 s). Not decoded: with 4, the only stock value, the run plays as `MOVING_TRIG_HIRED`'s.
+  - **So:** none of the eight stock ones ever acts, because none is `ENABLE`d. The vans and cars do not react to him.
+  - **Guessed, not measured:** as for `MOVING_TRIG_HIRED`, which this is frame for frame. He counts on foot or in a car. It waits while he drives the car, or once the car is gone. An `ENABLE` before its car is made gives it none. A second `ENABLE` re-arms it.
+  - **ppc-sim:** `TYPE_MOVING_TRIG` shares `TYPE_MOVING_TRIG_HIRED`'s load, `ENABLE`, check and case in `Vm`; the third number is kept but unused. VM tests `*moving_trig_*` (not `_hired`); synthetic `a_moving_trig_never_enabled_does_nothing_as_its_car_passes_him`.
+
 - [x] **TARGET_SCORE**
   - One per city (`555 1 (0,0,0) TARGET_SCORE 1000000 0` in [1]; 2,000,000 to 5,000,000 in the others). AmiGTA1 names the kind and never reads it. `MISSION_VM.md` said the level's target came from the career data and ended every process once met. Open: what the declaration does, and what ends a level.
   - **Overlays:** `tools/dosprobe/target_score_scenarios.py` stages [1] with a `TRIGGER` on his start block (105,119) whose line waits 100 frames, pays 10,000, waits 200 and pays 3 (`-1`, so it fires again while he stands there). `target_score_low` cuts 555 to 7,001; `target_score_stock` keeps 1,000,000; `target_score_career` keeps it and cuts `PLAYER_A.DAT` +0x009 (100,000 as shipped) to 5,000. `target_score_big` pays 1,100,000 instead; `target_score_big_nocheck` does that with `8011 SCORE_CHECK 1000000 0 8010` blanked.

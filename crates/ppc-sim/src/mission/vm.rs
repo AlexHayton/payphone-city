@@ -87,6 +87,9 @@ const TYPE_CARWAIT_TRIG: u8 = 0xff;
 const CARWAIT_FRAMES: u32 = 64;
 const TYPE_ALT_DAMAGE_TRIG: u8 = 33;
 const TYPE_MOVING_TRIG_HIRED: u8 = 22;
+/// Plays as `MOVING_TRIG_HIRED` frame for frame with the stock third
+/// number (docs/M6B_PROBES.md, MOVING_TRIG).
+const TYPE_MOVING_TRIG: u8 = 11;
 const TYPE_CARBOMB_TRIG: u8 = 24;
 /// `HELL_ON`'s car: the original makes this model (a bike) whatever its
 /// `FUTURECAR` says (AmiGTA1's `GTA_HELL_MODEL`).
@@ -843,8 +846,13 @@ impl Vm {
             // docs/M6B_PROBES.md, MOVING_TRIG_HIRED). ppc-sim keeps its
             // first number, the car's label, in `arg` for that `ENABLE`;
             // the original's +0xc reads -1.
-            Some(DeclKind::MovingTrigHired) => {
-                decl.handle = self.make_trigger(TYPE_MOVING_TRIG_HIRED, index, &decl, -1, b);
+            // A `MOVING_TRIG` loads the same way (DOSBox-X,
+            // docs/M6B_PROBES.md, MOVING_TRIG). Its third number, the
+            // original's +0xc, is not a line, and with 4, the only stock
+            // value, it plays as a `MOVING_TRIG_HIRED`: ppc-sim drops it.
+            Some(k @ (DeclKind::MovingTrigHired | DeclKind::MovingTrig)) => {
+                let kind = trigger_type(k).unwrap_or(TYPE_MOVING_TRIG_HIRED);
+                decl.handle = self.make_trigger(kind, index, &decl, -1, b);
                 if let Some(t) = usize::try_from(decl.handle)
                     .ok()
                     .and_then(|h| self.triggers.get_mut(h))
@@ -1689,6 +1697,7 @@ impl Vm {
                         | TYPE_GUN_SCREEN_TRIG
                         | TYPE_CARWAIT_TRIG
                         | TYPE_MOVING_TRIG_HIRED
+                        | TYPE_MOVING_TRIG
                         | TYPE_CARBOMB_TRIG
                 )
             {
@@ -1788,8 +1797,9 @@ impl Vm {
             // radius of the car its `ENABLE` gave it, wherever its own
             // place is (DOSBox-X, docs/M6B_PROBES.md, MOVING_TRIG_HIRED).
             // With no car, before the car is made, once it is gone and
-            // while he drives it, it waits.
-            if kind == TYPE_MOVING_TRIG_HIRED {
+            // while he drives it, it waits. A `MOVING_TRIG` is the same
+            // (docs/M6B_PROBES.md, MOVING_TRIG).
+            if matches!(kind, TYPE_MOVING_TRIG_HIRED | TYPE_MOVING_TRIG) {
                 if state == TriggerState::Armed
                     && self.triggers[t].line > -1
                     && self
@@ -1919,7 +1929,7 @@ impl Vm {
             // behind, and the rest of the traffic changed (its other effect
             // is not decoded). It is spent until an `ENABLE`
             // (docs/M6B_PROBES.md, MOVING_TRIG_HIRED).
-            TYPE_MOVING_TRIG_HIRED => {
+            TYPE_MOVING_TRIG_HIRED | TYPE_MOVING_TRIG => {
                 self.triggers[t].state = TriggerState::Started;
                 self.log.push(format!(
                     "mission: trigger {}: he comes near car {}",
@@ -2409,9 +2419,9 @@ impl Vm {
                 .is_some_and(|(x, y)| w.player_view().shows(x >> 16, y >> 16))
     }
 
-    /// The block of the car `DUM_MISSION_TRIG`, `CARDESTROY_TRIG` or
-    /// `MOVING_TRIG_HIRED` `t` watches: `None` before it is made, once it
-    /// is gone, or while he drives it.
+    /// The block of the car `DUM_MISSION_TRIG`, `CARDESTROY_TRIG`,
+    /// `MOVING_TRIG_HIRED` or `MOVING_TRIG` `t` watches: `None` before it
+    /// is made, once it is gone, or while he drives it.
     fn watched_car_block(&self, t: usize, w: &dyn ScriptWorld) -> Option<(i32, i32)> {
         let car = self.cars[self.bound_car(self.decl_index(self.triggers[t].arg))?];
         if w.player_car() == Some(car) {
@@ -2724,7 +2734,9 @@ impl Vm {
                         // until then (DOSBox-X, docs/M6B_PROBES.md,
                         // MOVING_TRIG_HIRED). A car not made yet gives
                         // none (a guess; every stock one is made first).
-                        Some(DeclKind::MovingTrigHired) => {
+                        // A `MOVING_TRIG`'s does the same (DOSBox-X,
+                        // docs/M6B_PROBES.md, MOVING_TRIG).
+                        Some(DeclKind::MovingTrigHired | DeclKind::MovingTrig) => {
                             let handle = d.handle;
                             if self.trigger_set(handle, TriggerState::Armed) {
                                 let t = handle as usize;
@@ -5064,7 +5076,7 @@ fn trigger_type(k: DeclKind) -> Option<u8> {
         K::Bombshop => 8,
         K::Cartrigger => 9,
         K::Onetrigger => 10,
-        K::MovingTrig => 11,
+        K::MovingTrig => TYPE_MOVING_TRIG,
         K::Mphones => 12,
         K::PhoneTogg => 13,
         K::DumMissionTrig => 14,
@@ -7938,6 +7950,77 @@ mod tests {
         frames(&mut v, &mut w, 20);
         assert_eq!(v.triggers[0].line, -1);
         assert_eq!(v.triggers[0].state, TriggerState::Armed);
+    }
+
+    /// [103]'s first TV van: `1770 (0,0,0) MOVING_TRIG 1730 1 4` on
+    /// `1730 (20,103,4) FUTURECAR 45 256`.
+    const MOVING_TRIG_DECLS: &str = "1730 (20,103,4) FUTURECAR 45 256\n\
+        1770 (0,0,0) MOVING_TRIG 1730 1 4\n-1\n";
+
+    #[test]
+    fn a_stock_moving_trig_is_armed_with_no_car_and_never_fires_beside_its_van() {
+        // As the job does: the van is made and driven, and the trigger is
+        // never `ENABLE`d (DOSBox-X, docs/M6B_PROBES.md, MOVING_TRIG).
+        let mut v = vm(&format!(
+            "{MOVING_TRIG_DECLS}0 CAR_ON 1730 0 0 0 0\n1 DUMMYON 1730 0 0 0 0\n\
+             2 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        assert_eq!(v.triggers[0].kind, TYPE_MOVING_TRIG);
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        assert_eq!(v.triggers[0].line, -1);
+        assert_eq!(v.triggers[0].arg, 1730);
+        assert_eq!(v.triggers[0].radius, 1);
+        let mut w = Fake {
+            block: Some((21, 103)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 50);
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        assert!(jobs(&v).is_empty());
+        assert!(w.cars_sent.is_empty());
+        assert!(!v.log.iter().any(|l| l.contains("comes near car")));
+    }
+
+    #[test]
+    fn an_enabled_moving_trig_fires_once_near_its_car_and_starts_no_line() {
+        // Its third number is not a line (DOSBox-X: `mt6_line`).
+        let mut v = vm(&format!(
+            "{MOVING_TRIG_DECLS}0 CAR_ON 1730 0 0 0 0\n1 ENABLE 1770 0 0 0 0\n\
+             2 DONOWT 0 0 0 0 0\n4 ARROW_OFF 0 -1 0 0 10000\n-1\n"
+        ));
+        let mut w = Fake {
+            block: Some((23, 103)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 5);
+        assert_eq!(v.triggers[0].line, 1730, "ENABLE gave it its car");
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        w.block = Some((21, 104));
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.triggers[0].state, TriggerState::Started);
+        frames(&mut v, &mut w, 50);
+        assert_eq!(v.triggers[0].state, TriggerState::Started);
+        assert!(jobs(&v).is_empty());
+        assert!(w.cars_sent.is_empty());
+        let fired = v.log.iter().filter(|l| l.contains("comes near car 1730"));
+        assert_eq!(fired.count(), 1);
+    }
+
+    #[test]
+    fn a_disabled_moving_trig_does_not_fire() {
+        let mut v = vm(&format!(
+            "{MOVING_TRIG_DECLS}0 CAR_ON 1730 0 0 0 0\n1 ENABLE 1770 0 0 0 0\n\
+             2 DISABLE 1770 0 0 0 0\n3 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        let mut w = Fake {
+            block: Some((23, 103)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 5);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        w.block = Some((20, 103));
+        frames(&mut v, &mut w, 20);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
     }
 
     #[test]

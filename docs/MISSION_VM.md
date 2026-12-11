@@ -1317,6 +1317,20 @@ trigger it checks every player:
   its line like a `TRIGGER`, where AmiGTA1 makes it a one-shot, which
   plays the same because each stock line `DISABLE`s it first.
 
+**`MOVING_TRIG` (type 11):**
+- Written `L (0,0,0) MOVING_TRIG <car> <radius> 4` in all 8 stock uses:
+  [103]'s four TV vans (radius 1) and [203]'s four cars to destroy
+  (radius 0), each a `FUTURECAR` the job drives with `DUMMYON`. None is
+  ever `ENABLE`d.
+- **It is a `MOVING_TRIG_HIRED`** (DOSBox-X, `M6B_PROBES.md`). It has the
+  same record, starts armed with no car, and takes its car's handle from
+  an `ENABLE`. Staged with the stock third number, it played frame for
+  frame as a `MOVING_TRIG_HIRED`, `ENABLE`d or not. So none of the stock
+  ones ever acts: the vans and cars do not react to him.
+- Its third number is kept at record +0xc. It is not a line. A value
+  other than 4 changed the car's course after it fired, which is not
+  decoded. ppc-sim drops it.
+
 **`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
 - Its line is its first number and its radius its second.
 - It latches on to the car he drives when that car comes within its radius
@@ -1341,7 +1355,7 @@ trigger it checks every player:
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
 `CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`, `GUN_SCREEN_TRIG`, `CARWAIT_TRIG`,
 `CARBOMB_TRIG`, `SPRAY` and `COUNTER`, `ENABLE`
-simply re-arms the trigger. For `MOVING_TRIG_HIRED` it also gives the
+simply re-arms the trigger. For `MOVING_TRIG_HIRED` and `MOVING_TRIG` it also gives the
 trigger its car. Doors/gates and watch triggers have additional per-kind behavior.
 
 ## Crates

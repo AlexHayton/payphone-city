@@ -1617,6 +1617,46 @@ fn an_enabled_moving_trig_hired_fires_as_its_car_passes_him_and_the_car_drives_o
 }
 
 #[test]
+fn a_moving_trig_never_enabled_does_nothing_as_its_car_passes_him() {
+    // moving_trig.probe's `mt6_stock` staging: a stock-shaped
+    // `MOVING_TRIG` on car 1, never `ENABLE`d, as all eight stock ones
+    // are. In DOSBox-X the car passed him and every frame matched a run
+    // without it (docs/M6B_PROBES.md, MOVING_TRIG).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (12,15,4) FUTURECAR 0 256\n2 1 (20,13,4) PLAYER 1 256\n\
+         3 (24,15,3) DUM_MISSION_TRIG 50 1 1\n4 (34,15,3) DUM_MISSION_TRIG 60 1 1\n\
+         5 (0,0,0) MOVING_TRIG 1 3 4\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 ENABLE 3 0 0 0 0\n12 ENABLE 4 0 0 0 0\n\
+         14 DUMMYON 1 0 0 0 0\n15 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 3 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 4 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..45, 5..25);
+    for x in 5..45 {
+        b.set(x, 15, 2, block(ROAD | 0x08));
+    }
+    let mut w = world(&b, south(20, 13));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    let mut fired = false;
+    let mut ticks = 0;
+    while w.score.score < 11000 {
+        run(&mut w, Buttons::NONE, 1);
+        fired |= log_has(&mut w, "comes near car");
+        ticks += 1;
+        assert!(
+            ticks < 2000,
+            "the car never passed D and S2: score {}",
+            w.score.score
+        );
+    }
+    assert!(!fired, "a MOVING_TRIG never ENABLEd never fires");
+}
+
+#[test]
 fn a_service_car_is_kept_on_its_run_and_swept_as_traffic_once_released() {
     // service.rs hands a finished ambulance back to traffic with
     // `set_mission(false)` then `wake`; `wake` must not keep it.
