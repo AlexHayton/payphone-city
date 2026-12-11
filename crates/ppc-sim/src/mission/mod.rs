@@ -520,6 +520,11 @@ pub const READ_DECLS: &[DeclKind] = &[
     // Kept by the original, but nothing in a single-player game acts on it
     // (DOSBox-X, docs/M6B_PROBES.md): there is nothing to do.
     DeclKind::TargetScore,
+    // MIAMI's two (`20010 (4800,128,0) CHOPPER_ENDPOINT`, `(5632,16256,0)`)
+    // are the only ones. No `START_CHOPPER` is in any script of the base
+    // game or of London 1969 and 1961, so nothing starts a helicopter to
+    // fly to the point (docs/M6B_PROBES.md, helicopter).
+    DeclKind::ChopperEndpoint,
     DeclKind::MissionCounter,
     DeclKind::SecretMissionCounter,
     DeclKind::MissionTotal,

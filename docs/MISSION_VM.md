@@ -1173,6 +1173,9 @@ create triggers.
   its turn, for `DROP_ON` (see _Drop-offs_).
 - `MISSION_COUNTER`, `SECRET_MISSION_COUNTER` and `MISSION_TOTAL` store their
   first number in both fields and in the level's mission counters.
+- `CHOPPER_ENDPOINT` (MIAMI [202] and [203] only) is kept and nothing acts on
+  it: no script of the base game or of London starts a helicopter
+  (`START_CHOPPER` is in none). See `docs/M6B_PROBES.md`, helicopter.
 
 **The scan** visits triggers in record order and skips disabled ones. For each
 trigger it checks every player:

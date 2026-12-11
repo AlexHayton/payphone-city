@@ -430,7 +430,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 49 of them, 4566 of the 4568 lines (99.9%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 50 of them, 4568 of the 4568 lines (100.0%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -609,7 +609,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  70 | `BASIC_BARRIER`          |     4 |   0 |   0 |     0 |     4 |     0 |     0 | yes     |
 |  64 | `PARKED_PIXELS`          |     4 |   0 |   0 |     0 |     0 |     2 |     2 | yes     |
 |  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 | yes     |
-|  65 | `CHOPPER_ENDPOINT`       |     2 |   0 |   0 |     0 |     0 |     1 |     1 |         |
+|  65 | `CHOPPER_ENDPOINT`       |     2 |   0 |   0 |     0 |     0 |     1 |     1 | yes     |
 |  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 | yes     |
 |  56 | `DAMAGE_TRIG`            |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  31 | `MODEL_BARRIER`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |

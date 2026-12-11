@@ -7273,6 +7273,19 @@ mod tests {
         assert_eq!(on(&v), (2, "DONOWT"));
     }
 
+    #[test]
+    fn chopper_endpoint_is_kept_and_nothing_acts_on_it() {
+        let mut v = vm("20010 1 (4800,128,0) CHOPPER_ENDPOINT 0 0\n-1\n\
+            0 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 3);
+        let d = &v.decls[0];
+        assert_eq!(d.kind, Some(DeclKind::ChopperEndpoint));
+        assert_eq!(d.pos, [4800, 128, 0]);
+        assert!(DeclKind::ChopperEndpoint.read());
+        assert!(w.made.is_empty() && w.paid.is_empty(), "no helicopter");
+    }
+
     /// [202]'s three FUTURECARs for `1010 MODEL_HUNT 188 -1 0 3 0`.
     const HUNTERS_188: &str = "188 (225,21,4) FUTURECAR 0 0\n\
         189 (219,42,4) FUTURECAR 0 0\n190 (235,41,4) FUTURECAR 0 0\n-1\n";
