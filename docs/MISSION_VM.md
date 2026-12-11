@@ -1220,6 +1220,20 @@ trigger it checks every player:
   own trigger. Not measured: the two starting states differ only if he
   drives the car into the square before its `ENABLE`.
 
+**`CORRECT_MOD_TRIG` (type 15):**
+- Its line is its first number and its radius its second. Its third is a
+  car model (record +0xc): 4 in [102], 22 in [203].
+- It starts armed (DOSBox-X, `M6B_PROBES.md`). Both stock ones are
+  `ENABLE`d first anyway.
+- Armed, it goes firing when he drives any car into its square, edge
+  included. Firing, it starts its line as `TRIGGER` does once the car at
+  his wheel is its model, in its square or not. So the right model fires
+  it on entry. A wrong one latches it, and the right model then fires it
+  anywhere on the map.
+- The latch holds until a `DISABLE` and then an `ENABLE` re-arm it. [203]'s
+  job does this each time he leaves the model 22.
+- On foot it waits, armed or latched (AmiGTA1; not measured).
+
 **`CARDESTROY_TRIG` (type 28):**
 - Its line is its first number and its radius its second. Its third names
   the car (record +0xc), a `FUTURECAR` in every stock one; most stand on
@@ -1353,8 +1367,9 @@ trigger it checks every player:
   shots from a car. ppc-sim counts any gun he fires on foot.
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
-`CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`, `GUN_SCREEN_TRIG`, `CARWAIT_TRIG`,
-`CARBOMB_TRIG`, `SPRAY` and `COUNTER`, `ENABLE`
+`CORRECT_MOD_TRIG`, `CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`,
+`GUN_SCREEN_TRIG`, `CARWAIT_TRIG`, `CARBOMB_TRIG`, `SPRAY` and `COUNTER`,
+`ENABLE`
 simply re-arms the trigger. For `MOVING_TRIG_HIRED` and `MOVING_TRIG` it also gives the
 trigger its car. Doors/gates and watch triggers have additional per-kind behavior.
 

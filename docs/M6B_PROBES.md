@@ -662,6 +662,21 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   - **Guessed, not measured:** as for `MOVING_TRIG_HIRED`, which this is frame for frame. He counts on foot or in a car. It waits while he drives the car, or once the car is gone. An `ENABLE` before its car is made gives it none. A second `ENABLE` re-arms it.
   - **ppc-sim:** `TYPE_MOVING_TRIG` shares `TYPE_MOVING_TRIG_HIRED`'s load, `ENABLE`, check and case in `Vm`; the third number is kept but unused. VM tests `*moving_trig_*` (not `_hired`); synthetic `a_moving_trig_never_enabled_does_nothing_as_its_car_passes_him`.
 
+- [x] **CORRECT_MOD_TRIG**
+  - 2 uses: [102]'s `3270 (192,89,5) CORRECT_MOD_TRIG 5062 1 4` (`ENABLE`d at 5016 once he is in a model 4) and [203]'s `14030 (68,197,4) CORRECT_MOD_TRIG 24080 1 22`. [203]'s job `ENABLE`s it at 24073 while he drives a model 22, and `DISABLE`s it at 24077 when he gets out, then loops back to 24070. Each line opens by `DISABLE`-ing its own trigger. AmiGTA1 has the trigger go firing when he drives any car into its square. It starts its line only once the car he drives is the model its third number names. So a wrong car leaves it waiting for the right model anywhere. Open: does it start armed? Is that latch the original's? Do `DISABLE` and `ENABLE` clear it?
+  - **Overlays:** the runway map with a custom [1], written out in the header of `tools/dosprobe/scripts/correct_mod_trig.probe`. He stands beside a parked model 4. Four `CORRECT_MOD_TRIG`s share its square. 20 and 21 want model 4, and 22 and 23 want model M. 20 is never `ENABLE`d. A `TRIGGER` nine blocks east `DISABLE`s and `ENABLE`s 23.
+    - `ppc-modout`: M = 22.
+    - `ppc-modrc`: M = 47, the model car. After re-arming 23, the same line runs `START_MODEL`, so he drives the model car there, outside the square.
+  - **Probe:** `correct_mod_trig.probe`. He gets in at 17 s and drives east to the far `TRIGGER`. RAM dumps were taken before he gets in, once he sits in the car, and at the far square. The records were found by line and model at +8 and +0xc, block and radius at +0x10. Type 0x0f is at +4.
+  - **Measured (2026-12-11):**
+    - **It starts armed:** all four read 1 before he gets in, 20 included. 20 then fired like 21, though it was never `ENABLE`d.
+    - **The right car fires it:** in the model 4, 20 and 21 started their lines, which disabled them (4).
+    - **The wrong car latches it:** 22 and 23 read 0 (firing) in the model 4, and 22 still read 0 after he drove nine blocks off.
+    - **`DISABLE` then `ENABLE` clears the latch:** 23 read 1 again.
+    - **The latch fires out of the square:** in `ppc-modrc`, once he drove the model car at the far square, 22 started its line (4). The re-armed 23 stayed at 1.
+  - **Guessed, not measured:** on foot it does nothing, armed or latched. AmiGTA1 has it check his car, and the probe never left the car. The kill link (`SET_KILLTRIG`) works as on any trigger.
+  - **ppc-sim:** `TYPE_CORRECT_MOD_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the model in `Trigger::arg` and starts it armed. The latch is the trigger's own firing state, so a save keeps it. VM tests `*correct_mod_trig*`.
+
 - [x] **TARGET_SCORE**
   - One per city (`555 1 (0,0,0) TARGET_SCORE 1000000 0` in [1]; 2,000,000 to 5,000,000 in the others). AmiGTA1 names the kind and never reads it. `MISSION_VM.md` said the level's target came from the career data and ended every process once met. Open: what the declaration does, and what ends a level.
   - **Overlays:** `tools/dosprobe/target_score_scenarios.py` stages [1] with a `TRIGGER` on his start block (105,119) whose line waits 100 frames, pays 10,000, waits 200 and pays 3 (`-1`, so it fires again while he stands there). `target_score_low` cuts 555 to 7,001; `target_score_stock` keeps 1,000,000; `target_score_career` keeps it and cuts `PLAYER_A.DAT` +0x009 (100,000 as shipped) to 5,000. `target_score_big` pays 1,100,000 instead; `target_score_big_nocheck` does that with `8011 SCORE_CHECK 1000000 0 8010` blanked.

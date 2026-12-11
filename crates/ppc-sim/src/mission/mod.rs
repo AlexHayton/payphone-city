@@ -499,6 +499,7 @@ pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::ParkedPixels,
     DeclKind::Cartrigger,
     DeclKind::DumMissionTrig,
+    DeclKind::CorrectModTrig,
     DeclKind::CorrectCarTrig,
     DeclKind::CardestroyTrig,
     DeclKind::DamageTrig,

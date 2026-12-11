@@ -344,7 +344,11 @@ them.
     `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s (once `ENABLE`d, when the car he
     drove into their square, a model car included, is wrecked there),
     `CORRECT_CAR_TRIG`s (once `ENABLE`d, when he drives the car their
-    third number names into their square), `CARDESTROY_TRIG`s (once
+    third number names into their square), `CORRECT_MOD_TRIG`s (armed
+    from the start, when he drives a car of the model their third number
+    names into their square; a car of another model latches them, and the
+    right model then fires them anywhere until `DISABLE` and `ENABLE`
+    re-arm them: DOSBox-X), `CARDESTROY_TRIG`s (once
     `ENABLE`d, when the car their third number names is a wreck in their
     square and he is not at its wheel), `GUN_TRIG`s (when he fires a
     gun with his own block in their square,
@@ -404,7 +408,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 45 of them, 4554 of the 4568 lines (99.6%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 46 of them, 4556 of the 4568 lines (99.7%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -584,7 +588,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  64 | `PARKED_PIXELS`          |     4 |   0 |   0 |     0 |     0 |     2 |     2 | yes     |
 |  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 |         |
 |  65 | `CHOPPER_ENDPOINT`       |     2 |   0 |   0 |     0 |     0 |     1 |     1 |         |
-|  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 |         |
+|  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 | yes     |
 |  56 | `DAMAGE_TRIG`            |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  31 | `MODEL_BARRIER`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
 |  61 | `PEDCAR_TRIG`            |     2 |   0 |   0 |     1 |     0 |     0 |     1 |         |

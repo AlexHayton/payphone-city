@@ -69,6 +69,7 @@ pub const MAX_DOORS: usize = 64;
 const TYPE_TRIGGER: u8 = 4;
 const TYPE_CARTRIGGER: u8 = 9;
 const TYPE_DUM_MISSION_TRIG: u8 = 14;
+const TYPE_CORRECT_MOD_TRIG: u8 = 15;
 const TYPE_CORRECT_CAR_TRIG: u8 = 16;
 const TYPE_CARDESTROY_TRIG: u8 = 28;
 const TYPE_MPHONES: u8 = 12;
@@ -872,6 +873,19 @@ impl Vm {
                 {
                     t.arg = a;
                     t.state = TriggerState::Disabled;
+                }
+            }
+            // A `CORRECT_MOD_TRIG` keeps the model its third number names
+            // at +0xc and starts armed: DOSBox-X's record read 1 at load,
+            // and one never `ENABLE`d fired (docs/M6B_PROBES.md,
+            // CORRECT_MOD_TRIG).
+            Some(DeclKind::CorrectModTrig) => {
+                decl.handle = self.make_trigger(TYPE_CORRECT_MOD_TRIG, index, &decl, a, b);
+                if let Some(t) = usize::try_from(decl.handle)
+                    .ok()
+                    .and_then(|h| self.triggers.get_mut(h))
+                {
+                    t.arg = d.nums.get(2).copied().unwrap_or(-1);
                 }
             }
             Some(k) => {
@@ -1689,6 +1703,7 @@ impl Vm {
                         | TYPE_PHONE_TOGG
                         | TYPE_CARTRIGGER
                         | TYPE_DUM_MISSION_TRIG
+                        | TYPE_CORRECT_MOD_TRIG
                         | TYPE_CORRECT_CAR_TRIG
                         | TYPE_CARDESTROY_TRIG
                         | TYPE_DAMAGE_TRIG
@@ -1828,6 +1843,16 @@ impl Vm {
             if kind == TYPE_CORRECT_CAR_TRIG && !self.drives_car(self.triggers[t].arg, w) {
                 continue;
             }
+            // `CORRECT_MOD_TRIG`'s own check, in two steps. Armed, it goes
+            // firing when he drives any car into its square; firing, it
+            // starts its line once the car at his wheel is the model its
+            // third number names, in its square or not. In the wrong car
+            // it stays firing until `DISABLE` and `ENABLE` re-arm it
+            // (DOSBox-X, docs/M6B_PROBES.md, CORRECT_MOD_TRIG). On foot it
+            // waits.
+            if kind == TYPE_CORRECT_MOD_TRIG && car.is_none() {
+                continue;
+            }
             // The type's own check. `MPHONES` skips
             // a driver of model 47, and puts back a trigger still firing from
             // the frame before (its start waited), skipping it this frame.
@@ -1866,6 +1891,9 @@ impl Vm {
             // A trigger left firing runs its case every frame, in range or
             // not.
             if self.triggers[t].state != TriggerState::Firing {
+                continue;
+            }
+            if kind == TYPE_CORRECT_MOD_TRIG && car.map(i32::from) != Some(self.triggers[t].arg) {
                 continue;
             }
             self.fire(t, bx, by);
@@ -1913,6 +1941,7 @@ impl Vm {
             TYPE_TRIGGER
             | TYPE_CARTRIGGER
             | TYPE_DUM_MISSION_TRIG
+            | TYPE_CORRECT_MOD_TRIG
             | TYPE_CORRECT_CAR_TRIG
             | TYPE_CARDESTROY_TRIG
             | TYPE_DAMAGE_TRIG
@@ -5080,7 +5109,7 @@ fn trigger_type(k: DeclKind) -> Option<u8> {
         K::Mphones => 12,
         K::PhoneTogg => 13,
         K::DumMissionTrig => 14,
-        K::CorrectModTrig => 15,
+        K::CorrectModTrig => TYPE_CORRECT_MOD_TRIG,
         K::CorrectCarTrig => 16,
         K::ClockStart => 17,
         K::ClockStop => 18,
@@ -7362,6 +7391,90 @@ mod tests {
         frames(&mut v, &mut w, 2);
         assert_eq!(jobs(&v), vec![(4, 51, "SURVIVE")]);
         assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+    }
+
+    #[test]
+    fn a_correct_mod_trig_entered_in_the_wrong_car_waits_until_disable_and_enable_re_arm_it() {
+        // DOSBox-X's `ppc-modrc` run (docs/M6B_PROBES.md, CORRECT_MOD_TRIG):
+        // he drives a model 4 into two model 47 squares, both go firing;
+        // a `TRIGGER` nine blocks off `DISABLE`s and `ENABLE`s the second,
+        // which reads armed again; in the model car (47) there, only the
+        // first starts its line.
+        let script = "20 (34,128,4) CORRECT_MOD_TRIG 200 1 47\n\
+            21 (34,128,4) CORRECT_MOD_TRIG 210 1 47\n\
+            24 (43,128,4) TRIGGER 240 1\n-1\n\
+            0 DONOWT 0 0 0 0 0\n\
+            200 DISABLE 20 -1 0 0 100\n\
+            210 DISABLE 21 -1 0 0 1000\n\
+            240 DISABLE 24 0 0 0 0\n241 DISABLE 21 0 0 0 0\n242 ENABLE 21 -1 0 0 0\n-1\n";
+        let mut v = vm(script);
+        let mut w = Fake {
+            block: Some((34, 127)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.triggers[0].arg, 47);
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        // On foot in the square: nothing.
+        w.block = Some((34, 128));
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        // In the wrong car: both go firing, and stay so as he drives off.
+        w.car = Some(4);
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.triggers[0].state, TriggerState::Firing);
+        assert_eq!(v.triggers[1].state, TriggerState::Firing);
+        w.block = Some((43, 128));
+        frames(&mut v, &mut w, 3);
+        assert_eq!(v.triggers[0].state, TriggerState::Firing);
+        assert_eq!(v.triggers[1].state, TriggerState::Armed);
+        assert_eq!(v.triggers[2].state, TriggerState::Disabled);
+        // In the model car, out of their square: the first starts its line.
+        w.car = Some(47);
+        frames(&mut v, &mut w, 3);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        assert_eq!(v.triggers[1].state, TriggerState::Armed);
+        assert_eq!(w.paid, vec![100]);
+    }
+
+    #[test]
+    fn correct_mod_trig_checks_the_model_after_entering_its_square() {
+        for (label, line, model, x, y) in [(3270, 5062, 4, 192, 89), (14030, 24080, 22, 68, 197)] {
+            let script = format!(
+                "{label} ({x},{y},4) CORRECT_MOD_TRIG {line} 1 {model}\n-1\n\
+                0 DONOWT 0 0 0 0 0\n{line} DISABLE {label} 0 0 0 0\n\
+                {} SURVIVE 0 -1 0 1000 0\n-1\n",
+                line + 1
+            );
+            let mut v = vm(&script);
+            let mut w = Fake {
+                block: Some((x, y)),
+                ..Fake::default()
+            };
+            frames(&mut v, &mut w, 2);
+            assert_eq!(v.triggers[0].state, TriggerState::Armed);
+            w.block = Some((x + 2, y));
+            w.car = Some(model);
+            frames(&mut v, &mut w, 2);
+            assert!(jobs(&v).is_empty());
+
+            w.block = Some((x + 1, y - 1));
+            let mut direct = v.clone();
+            frames(&mut direct, &mut w, 2);
+            assert_eq!(jobs(&direct), vec![(4, line + 1, "SURVIVE")]);
+
+            w.car = Some(31);
+            frames(&mut v, &mut w, 2);
+            assert_eq!(v.triggers[0].state, TriggerState::Firing);
+            w.block = Some((x + 3, y));
+            w.car = None;
+            frames(&mut v, &mut w, 2);
+            assert!(jobs(&v).is_empty());
+            w.car = Some(model);
+            frames(&mut v, &mut w, 2);
+            assert_eq!(jobs(&v), vec![(4, line + 1, "SURVIVE")]);
+            assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        }
     }
 
     #[test]

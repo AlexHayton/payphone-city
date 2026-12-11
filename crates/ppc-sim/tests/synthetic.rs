@@ -1831,6 +1831,46 @@ fn a_carbomb_trig_moves_the_job_on_as_the_bomb_shop_fits_his_stolen_car() {
 }
 
 #[test]
+fn a_correct_mod_trig_starts_its_line_as_he_gets_into_its_model_in_its_square() {
+    // correct_mod_trig.probe's first half: two `CORRECT_MOD_TRIG`s, never
+    // `ENABLE`d, on the square of a parked saloon (model 0). The saloon's
+    // starts its line as he takes the wheel; the bus's (model 1) is
+    // latched, firing without a line, and stays so as he drives off
+    // (DOSBox-X, docs/M6B_PROBES.md, CORRECT_MOD_TRIG).
+    use ppc_sim::mission::vm::TriggerState;
+
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 1 (16,15,4) PARKED 0 512\n2 1 (15,15,4) PLAYER 1 256\n\
+         3 (16,15,4) CORRECT_MOD_TRIG 50 1 0\n4 (16,15,4) CORRECT_MOD_TRIG 60 1 1\n-1\n\
+         10 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 3 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 4 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 4);
+    assert_eq!(w.score.score, 0, "on foot beside the car: nothing");
+    w.step(press(Buttons::ENTER));
+    let mut ticks = 0;
+    while w.score.score != 1_000 {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 300, "the line never ran: score {}", w.score.score);
+    }
+    assert_eq!(w.doing, Doing::Driving);
+    let state = |w: &World, t: usize| w.mission.as_ref().unwrap().triggers[t].state;
+    assert_eq!(state(&w, 0), TriggerState::Disabled);
+    assert_eq!(state(&w, 1), TriggerState::Firing, "the bus's is latched");
+    run(&mut w, Buttons::UP, 60);
+    assert_eq!(state(&w, 1), TriggerState::Firing);
+    assert_eq!(w.score.score, 1_000);
+}
+
+#[test]
 fn expl_ped_uses_the_current_position_and_can_target_a_body_twice() {
     use ppc_sim::mission::Vm;
     use ppc_sim::peds::Killer;
