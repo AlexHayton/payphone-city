@@ -4,6 +4,8 @@
 //! - [AmiGTA1](https://github.com/angree/AmiGTA1) (MIT; `native/gta_script.c`
 //!   and `native/gta_script_run.c`) is the primary guide to what each command
 //!   is for and how the world serves it.
+//! - [Carnage3D](https://github.com/codenamecpp/carnage3d) (`docs/ped.txt`)
+//!   documents the script's ped types and guard rules.
 //! - Interoperability behavior for user-supplied 1997 `MISSION.INI` scripts is
 //!   specified in `docs/MISSION_VM.md` and verified via black-box DOSBox-X
 //!   probes and RAM dumps.
@@ -264,10 +266,10 @@ const DOOR_FRAME_DELAY: u8 = 15;
 const DOOR_RADIUS: i32 = 2;
 
 /// How near a `PED_BACK` walker comes to his car's centre before he gets in,
-/// in the original's pixels: GTA8.EXE's took his mode 6 (in) 22 pixels from
+/// in the original's pixels: the DOS original's took his mode 6 (in) 22 pixels from
 /// the taxi's, at its back door (`ped_back.probe`, docs/M6B_PROBES.md).
 const BOARD_REACH: i32 = 24;
-/// His pace there: 1.5 blocks a second, the nearest to the 1.4 GTA8.EXE's
+/// His pace there: 1.5 blocks a second, the nearest to the 1.4 the DOS original's
 /// made (`ped_back.probe`).
 const BOARD_PACE: i32 = 3;
 
@@ -2252,7 +2254,7 @@ impl Vm {
             return -1;
         }
         // A never-run KICKSTART with p4 = -1 selected the player's process
-        // in GTA8.EXE. An empty entry in an allocated record clears the link.
+        // in the DOS original. An empty entry in an allocated record clears the link.
         if cmd.p[3] == -1 {
             return PLAYER_SLOT;
         }
@@ -3465,7 +3467,7 @@ impl Vm {
             // CHANGE_BLOCK / CHANGE_TYPE: p1 is a BLOCK_INFO `(x,y,z) a b`.
             // CHANGE_BLOCK makes `a` the block's type word (bits 16 to 23 its
             // extra byte), CHANGE_TYPE makes face `a` (0 W, 1 E, 2 N, 3 S,
-            // 4 lid) tile `b`; as measured in GTA8.EXE
+            // 4 lid) tile `b`; as measured in the DOS original
             // (`change_block.probe`). A name that is no BLOCK_INFO changes
             // nothing (a guess). Pays p5, takes p2.
             Op::ChangeBlock | Op::ChangeType => {
@@ -3660,7 +3662,7 @@ impl Vm {
                 self.paid(slot, w)
             }
             // REMAP_CAR: p1's car takes paint p4, as a SPRAY shop's (London's
-            // gta8_uk.exe; GTA8.EXE pays and branches but leaves the paint;
+            // executable; the base game pays and branches but leaves the paint;
             // docs/M6B_PROBES.md). An unmade car changes nothing. Pays p5,
             // takes p2.
             Op::RemapCar => {
@@ -3685,7 +3687,7 @@ impl Vm {
             }
             // PED_BACK car _ _ ped: p4's pedestrian walks to p1's car and
             // gets in by its back door (step_boarding); the scripts wait for
-            // that with IS_PED_IN_CAR. It takes p2 at once, as GTA8.EXE's
+            // that with IS_PED_IN_CAR. It takes p2 at once, as the DOS original's
             // did (`ped_back.probe`); p3 when either is not there to do it,
             // and a car with no back door is the original's fatal error.
             Op::PedBack => {
@@ -9487,7 +9489,7 @@ mod tests {
 
     #[test]
     fn expl_last_blows_up_his_starting_car_then_the_car_he_is_in_or_last_left() {
-        // London's `733 EXPL_LAST 0 0 0 0 0`. In GTA8.EXE it blew up the
+        // London's `733 EXPL_LAST 0 0 0 0 0`. In the base game it blew up the
         // PLAYER's starting car before he had boarded any, the car he sat
         // in, and the car he had just got out of (docs/M6B_PROBES.md).
         let mut v = vm("1 1 (6,9,4) PARKED 31 0\n2 1 (7,9,4) PARKED 22 0\n\

@@ -57,7 +57,7 @@ the data-segment string tables, and DOSBox-X probes:
   succeeds. `DONOWT`, `DRIVEON` and the two `XXXX` entries are no-ops.
 
 All 20,130 command lines in GTA's single-player sections carry exactly five
-numbers, and every name they use is in GTA8.EXE's tables. The data test
+numbers, and every name they use is in the original's command table. The data test
 checks both.
 
 ## Sources for each command
@@ -66,7 +66,7 @@ checks both.
   command these sections use (129) and every declaration kind (50). Its
   `step()` has a case for each command, so it is the port source. Most of
   its numbers are the original's. It numbers eight from 150 and 200 up
-  because it did not know their place. GTA8.EXE's tables put them here:
+  because it did not know their place. the original's command table puts them here:
   - commands `PLAYER_ARE_BOTH_ONSCREEN` (84), `IS_PLAYER_ON_TRAIN` (125) and
     `WRECK_A_TRAIN` (126);
   - declarations `GTA_DEMAND` (36), `TARGET_SCORE` (41), `MISSION_COUNTER`
@@ -87,12 +87,12 @@ numbering has been read yet.
 - Only `Gta24_61.exe` has `PLAYER_DRIVE_BY` and `PLAYER_DRIVE_BY_OFF`.
   `MISSUKE.INI` uses them 8 and 13 times, but `gta8_61.exe` lacks both.
 - One `MOBILE_BRIEF` in `MISSUKE.INI` carries a sixth number (line 2604).
-  GTA8.EXE's reader would take it as the next command's label. That would
+  the original's reader would take it as the next command's label. That would
   insert an unknown command, and the next line would be read with label 0.
 
 The test `london_uses_commands_gta8_lacks` holds all three facts.
 
-Two commands in GTA8.EXE's table are used only by London's scripts:
+Two commands in the original's table are used only by London's scripts:
 `EXPL_LAST` (once in `MISSUK.INI`, once in `MISSUKE.INI`) and `REMAP_CAR`
 (42 lines in `MISSUK.INI`, 3 in `MISSUKE.INI`). ppc-sim runs both (see
 _What ppc-sim does_).
@@ -278,8 +278,8 @@ in GTA's multiplayer sections and 12 in `MISSUK.INI`'s.
     `REMAP_CAR` (London only) repaints the named car to paint p4, numbered
     as `SPRAY` and `CHECK_CAR` number paints (0 its own colours, 1 to 12
     its style remaps; any other paint, or an unmade car, changes nothing).
-    It pays p5 and takes p2. London's `gta8_uk.exe` repainted the car;
-    GTA8.EXE paid and branched but left the paint.
+    It pays p5 and takes p2. London's edition repainted the car;
+    the base game paid and branched but left the paint.
     `SETBOMB` fits a bomb of kind p4 to the named car, as the bomb shop
     fits one: 1 armed by the player's fire, 2 a five-second fuse, 4 off
     once its damage is above 10, 6 off when he slows down, 0 disarmed.
@@ -323,7 +323,7 @@ in GTA's multiplayer sections and 12 in `MISSUK.INI`'s.
     takes him with it.
   - map: `CHANGE_BLOCK` sets a `BLOCK_INFO`'s block type word (and, from
     bits 16–23, its extra byte), and `CHANGE_TYPE` one of its face tiles,
-    as measured in GTA8.EXE. The city is drawn again where it changed. Both
+    as measured in the DOS original. The city is drawn again where it changed. Both
     pay p5 and take p2.
   - blasts: `EXPLODE`, `PLAIN_EXPL_BUILDING` and `EXPL_NO_FIRE` set off a
     blast against face p4 of the block that p1's `DUMMY` (or `TARGET`)
