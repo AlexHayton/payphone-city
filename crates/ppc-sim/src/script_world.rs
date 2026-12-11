@@ -295,6 +295,13 @@ pub trait ScriptWorld {
         false
     }
 
+    /// `CARSTUCK_TRIG`'s extra test (AmiGTA1's `car_still` returning 2):
+    /// does the fleet's car with this handle stand on a block with no road
+    /// arrows?
+    fn car_off_road(&self, _car: u64) -> bool {
+        false
+    }
+
     /// Car `car`'s length in the original's pixels, which `PARK` reads as
     /// the car's +0x36 (a long car needs more room); `None` once it is gone.
     fn car_length(&self, car: u64) -> Option<i32>;
@@ -853,6 +860,19 @@ impl ScriptWorld for World {
             .iter()
             .find(|c| car != 0 && !c.done && c.serial == car)
             .is_some_and(|c| c.abandoned || c.speed == 0)
+    }
+
+    /// The nav grid has no arrows on the car's block, as AmiGTA1's
+    /// `script_car_still` reads it.
+    fn car_off_road(&self, car: u64) -> bool {
+        let n = self.traffic.n;
+        self.traffic.cars[..n]
+            .iter()
+            .find(|c| car != 0 && !c.done && c.serial == car)
+            .is_some_and(|c| {
+                let (bx, by) = c.block();
+                crate::traffic::roads::nav_dirs(&self.map, bx, by, c.layer) == 0
+            })
     }
 
     fn car_health(&self, car: u64) -> i32 {

@@ -677,6 +677,23 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   - **Guessed, not measured:** on foot it does nothing, armed or latched. AmiGTA1 has it check his car, and the probe never left the car. The kill link (`SET_KILLTRIG`) works as on any trigger.
   - **ppc-sim:** `TYPE_CORRECT_MOD_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the model in `Trigger::arg` and starts it armed. The latch is the trigger's own firing state, so a save keeps it. VM tests `*correct_mod_trig*`.
 
+- [x] **CARSTUCK_TRIG**
+  - 5 uses, all in Vice City, each `L (0,0,0) CARSTUCK_TRIG <line> <car>` on a `FUTURECAR` that the job drives with `DUMMYON`/`SENDTO`: [202]'s 23610 (car 175, the courier the first job sends to `DUM_MISSION_TRIG 179`), 23620 and 23631, and [203]'s 2190 and 15191. Three sit beside a `CARWAIT_TRIG` on the same car. The job `ENABLE`s it as the drive starts. Its line `DISABLE`s it and has the driver get out early (`GET_DRIVER_INFO`, `PED_OUT_OF_CAR`), as he would on arrival. AmiGTA1 plays it as `CARWAIT_TRIG` (still on screen for more than 64 ticks) with its car on a block with no road arrows. Open: is "off the road" the original's rule, or does a sent car held on the road count? Does it start armed?
+  - **Overlays:** [103] staged as `carwait.probe`, written out in the header of `tools/dosprobe/scripts/carstuck.probe`. Each trigger disables itself and pays its own digit:
+    - SF: on 31980, parked on grass at (12,104), pays 100.
+    - SB: on 225, sent to D and held on the road behind three parked cars that shut it, pays 1,000.
+    - SR: on 31982, one of those parked cars, standing on the road, pays 10,000.
+    - U: on 31980, never `ENABLE`d, pays 100,000.
+    - D: the destination's `DUM_MISSION_TRIG`, pays 1.
+    - Three runs: `carstuck` (blockers at y=105), `carstuck_low` (blockers at y=108, D moved to (14,112)) and `carstuck_east` (the same, with the player at (16,106), so the held car stands mid-view). In the first two, the held car stopped at the edge of the screen.
+  - **Probe:** `carstuck.probe`, timed as `carwait.probe`. The records were found by line at +8: 0x1d bytes each, type 0x20 at +4. Nobody touches a key.
+  - **Measured (2026-12-11), the same in all three runs:**
+    - **Off the road it counts:** SF's count, a byte at +0x17, read 34, then 57, then 65 (0x41), and it fired between 16 and 17 s. That is 2.5 to 3 s after its `ENABLE`, as `CARWAIT_TRIG`.
+    - **On the road nothing counts:** SR (parked) and SB (sent, held still and fully on screen from 30 s to the end in `carstuck_east`) kept +0x17 at 0 to the end. D never paid, so the blockers held.
+    - **Never `ENABLE`d, it has no car:** U read state 1 with -1 at +0xc to the end. `ENABLE` gives the record its car's handle at +0xc (180, 181, 183) and sets state 0.
+  - **Guessed, not measured:** his being at its wheel stops it, and a wreck counts as still (AmiGTA1's `car_still`); off screen it does not count (measured for `CARWAIT_TRIG`); a frame on the road starts the count again; the kill link (`SET_KILLTRIG`) works as on any trigger.
+  - **ppc-sim:** `TYPE_CARSTUCK_TRIG` (32) shares `CARWAIT_TRIG`'s check in `Vm::scan_triggers`, plus `ScriptWorld::car_off_road` (no nav arrows on the car's block). It is loaded disarmed with its car, which plays as the original's armed-with-no-car. VM tests `*carstuck_trig*`; synthetic `a_carstuck_trig_fires_for_a_car_standing_off_the_road_and_not_on_it`.
+
 - [x] **TARGET_SCORE**
   - One per city (`555 1 (0,0,0) TARGET_SCORE 1000000 0` in [1]; 2,000,000 to 5,000,000 in the others). AmiGTA1 names the kind and never reads it. `MISSION_VM.md` said the level's target came from the career data and ended every process once met. Open: what the declaration does, and what ends a level.
   - **Overlays:** `tools/dosprobe/target_score_scenarios.py` stages [1] with a `TRIGGER` on his start block (105,119) whose line waits 100 frames, pays 10,000, waits 200 and pays 3 (`-1`, so it fires again while he stands there). `target_score_low` cuts 555 to 7,001; `target_score_stock` keeps 1,000,000; `target_score_career` keeps it and cuts `PLAYER_A.DAT` +0x009 (100,000 as shipped) to 5,000. `target_score_big` pays 1,100,000 instead; `target_score_big_nocheck` does that with `8011 SCORE_CHECK 1000000 0 8010` blanked.

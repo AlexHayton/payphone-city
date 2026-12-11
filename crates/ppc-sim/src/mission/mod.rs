@@ -461,7 +461,7 @@ pub const PARTIAL_OPS: &[Op] = &[];
 /// VM fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s, `CARTRIGGER`s,
 /// `DUM_MISSION_TRIG`s, `CORRECT_CAR_TRIG`s, `CARDESTROY_TRIG`s,
 /// `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s, `GUN_TRIG`s, `GUN_SCREEN_TRIG`s,
-/// `CARWAIT_TRIG`s, `MOVING_TRIG_HIRED`s, `MOVING_TRIG`s and
+/// `CARWAIT_TRIG`s, `CARSTUCK_TRIG`s, `MOVING_TRIG_HIRED`s, `MOVING_TRIG`s and
 /// `CARBOMB_TRIG`s, counts with
 /// the counters, points at `TARGET`s, rings the `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
 /// `FUTURECAR` cars, puts down the `OBJECT`s, `FUTURE` drop-offs and
@@ -507,6 +507,7 @@ pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::GunTrig,
     DeclKind::GunScreenTrig,
     DeclKind::CarwaitTrig,
+    DeclKind::CarstuckTrig,
     DeclKind::MovingTrigHired,
     DeclKind::MovingTrig,
     DeclKind::CarbombTrig,

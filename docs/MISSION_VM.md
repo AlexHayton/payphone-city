@@ -1292,6 +1292,21 @@ trigger it checks every player:
   counts as still, as a car stuck off the road does (AmiGTA1); the edge of
   the screen is `GENERAL_ONSCREEN`'s view.
 
+**`CARSTUCK_TRIG` (type 32):**
+- Written `L (0,0,0) CARSTUCK_TRIG <line> <car>`, as `CARWAIT_TRIG`: all
+  five stock ones are in Vice City, on a car the job sends with `SENDTO`.
+  Their line has the driver get out early.
+- It is `CARWAIT_TRIG` with one more condition: the car stands on a block
+  with no road arrows. A still car on the road never counts, whether it is
+  parked, or sent and held there behind other cars (DOSBox-X,
+  `M6B_PROBES.md`). The count is a byte at record +0x17, and it fires at
+  65.
+- **It starts armed with no car** (record +0xc is -1), and does nothing
+  until an `ENABLE` gives it its car. ppc-sim loads it disarmed with its
+  car, which plays the same.
+- **Guessed, not measured:** as for `CARWAIT_TRIG` (his being at its
+  wheel, a wreck, the screen).
+
 **`MOVING_TRIG_HIRED` (type 22):**
 - Written `L (x,y,z) MOVING_TRIG_HIRED <car> <radius>`: its first number
   names the car, a `FUTURECAR` the job drives with `DUMMYON` in all 14
@@ -1368,7 +1383,8 @@ trigger it checks every player:
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
 `CORRECT_MOD_TRIG`, `CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`,
-`GUN_SCREEN_TRIG`, `CARWAIT_TRIG`, `CARBOMB_TRIG`, `SPRAY` and `COUNTER`,
+`GUN_SCREEN_TRIG`, `CARWAIT_TRIG`, `CARSTUCK_TRIG`, `CARBOMB_TRIG`, `SPRAY`
+and `COUNTER`,
 `ENABLE`
 simply re-arms the trigger. For `MOVING_TRIG_HIRED` and `MOVING_TRIG` it also gives the
 trigger its car. Doors/gates and watch triggers have additional per-kind behavior.

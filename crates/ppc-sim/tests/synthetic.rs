@@ -1871,6 +1871,46 @@ fn a_correct_mod_trig_starts_its_line_as_he_gets_into_its_model_in_its_square() 
 }
 
 #[test]
+fn a_carstuck_trig_fires_for_a_car_standing_off_the_road_and_not_on_it() {
+    // [202]'s `23610 (0,0,0) CARSTUCK_TRIG 280 175`, twice: car 1 stands
+    // on grass, car 2 on a road with arrows, both in his view and both
+    // ENABLEd. Only the one off the road counts its 65 frames and pays
+    // (DOSBox-X, docs/M6B_PROBES.md, CARSTUCK_TRIG).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (13,15,4) FUTURECAR 0 512\n2 (17,15,4) FUTURECAR 0 512\n\
+         3 1 (15,15,4) PLAYER 1 256\n\
+         4 (0,0,0) CARSTUCK_TRIG 50 1\n5 (0,0,0) CARSTUCK_TRIG 60 2\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 PARKED_ON 2 0 0 0 0\n\
+         12 ENABLE 4 0 0 0 0\n13 ENABLE 5 0 0 0 0\n14 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 4 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 5 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    // A road running north (its arrows) down column 17; grass at (13,15).
+    for y in 5..25 {
+        b.set(17, y, 2, block(ROAD | 0x01));
+    }
+    b.set(13, 15, 2, block(FIELD));
+    let mut w = world(&b, south(15, 15));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 30);
+    assert!(!log_has(&mut w, "starts line 50"), "not before 65 frames");
+    let mut ticks = 30;
+    while w.score.score == 0 {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 400, "the car on the grass never counted");
+    }
+    assert_eq!(w.score.score, 1_000);
+    // The car on the road never counts.
+    run(&mut w, Buttons::NONE, 400);
+    assert_eq!(w.score.score, 1_000);
+}
+
+#[test]
 fn expl_ped_uses_the_current_position_and_can_target_a_body_twice() {
     use ppc_sim::mission::Vm;
     use ppc_sim::peds::Killer;

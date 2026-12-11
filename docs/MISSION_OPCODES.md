@@ -359,6 +359,9 @@ them.
     `CARWAIT_TRIG`s (once `ENABLE`d, when the car their second number
     names has stood still on screen for 65 frames, parked or stopped where
     it was sent, and he is not at its wheel: DOSBox-X),
+    `CARSTUCK_TRIG`s (the same, with the car on a block with no road
+    arrows; a still car on the road never counts, even one sent and held
+    there: DOSBox-X),
     `MOVING_TRIG_HIRED`s (once `ENABLE`d, which gives one its car, when he
     comes within its radius of the car its first number names; it starts
     no line and does not send the car anywhere: DOSBox-X),
@@ -408,7 +411,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 46 of them, 4556 of the 4568 lines (99.7%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 47 of them, 4561 of the 4568 lines (99.8%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -583,7 +586,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |   3 | `PLAYER`                 |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  67 | `SECRET_MISSION_COUNTER` |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  41 | `TARGET_SCORE`           |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
-|  69 | `CARSTUCK_TRIG`          |     5 |   0 |   0 |     0 |     0 |     3 |     2 |         |
+|  69 | `CARSTUCK_TRIG`          |     5 |   0 |   0 |     0 |     0 |     3 |     2 | yes     |
 |  70 | `BASIC_BARRIER`          |     4 |   0 |   0 |     0 |     4 |     0 |     0 | yes     |
 |  64 | `PARKED_PIXELS`          |     4 |   0 |   0 |     0 |     0 |     2 |     2 | yes     |
 |  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 |         |

@@ -86,6 +86,10 @@ const TYPE_CARWAIT_TRIG: u8 = 0xff;
 /// fired one 2.5 to 3 s after its car stopped, 59 to 70 frames at 23.333 Hz
 /// (docs/M6B_PROBES.md, CARWAIT_TRIG).
 const CARWAIT_FRAMES: u32 = 64;
+/// `CARSTUCK_TRIG`: `CARWAIT_TRIG`'s count, off the road only. DOSBox-X
+/// counted to 65 at record +0x17 and fired (docs/M6B_PROBES.md,
+/// CARSTUCK_TRIG).
+const TYPE_CARSTUCK_TRIG: u8 = 32;
 const TYPE_ALT_DAMAGE_TRIG: u8 = 33;
 const TYPE_MOVING_TRIG_HIRED: u8 = 22;
 /// Plays as `MOVING_TRIG_HIRED` frame for frame with the stock third
@@ -591,8 +595,9 @@ pub struct Vm {
     /// the one he drove into its square.
     #[serde(skip)]
     pub(crate) damage_latch: BTreeMap<usize, u64>,
-    /// How many frames running each armed `CARWAIT_TRIG` (by trigger
-    /// index) has seen its car stand still on screen.
+    /// How many frames running each armed `CARWAIT_TRIG` or
+    /// `CARSTUCK_TRIG` (by trigger index) has seen its car stand still on
+    /// screen (off the road, for `CARSTUCK_TRIG`).
     #[serde(skip)]
     pub(crate) carwait_still: BTreeMap<usize, u32>,
     /// The car the player is parking (`PARK`), from the first
@@ -815,8 +820,13 @@ impl Vm {
             // disarmed: DOSBox-X fired neither until it was `ENABLE`d, though
             // its man was on screen as he shot, or its car stood there
             // (docs/M6B_PROBES.md, GUN_SCREEN_TRIG and CARWAIT_TRIG). Their
-            // position is unused, and their radius holds that label.
-            Some(k @ (DeclKind::GunScreenTrig | DeclKind::CarwaitTrig)) => {
+            // position is unused, and their radius holds that label. A
+            // `CARSTUCK_TRIG` is read the same: the original's record starts
+            // armed with no car and takes it at `ENABLE` (+0xc), which plays
+            // as disarmed (DOSBox-X, docs/M6B_PROBES.md, CARSTUCK_TRIG).
+            Some(
+                k @ (DeclKind::GunScreenTrig | DeclKind::CarwaitTrig | DeclKind::CarstuckTrig),
+            ) => {
                 let kind = trigger_type(k).unwrap_or(TYPE_GUN_SCREEN_TRIG);
                 decl.handle = self.make_trigger(kind, index, &decl, a, b);
                 if let Some(t) = usize::try_from(decl.handle)
@@ -1711,6 +1721,7 @@ impl Vm {
                         | TYPE_GUN_TRIG
                         | TYPE_GUN_SCREEN_TRIG
                         | TYPE_CARWAIT_TRIG
+                        | TYPE_CARSTUCK_TRIG
                         | TYPE_MOVING_TRIG_HIRED
                         | TYPE_MOVING_TRIG
                         | TYPE_CARBOMB_TRIG
@@ -1797,8 +1808,11 @@ impl Vm {
             // has stood still on screen for more than `CARWAIT_FRAMES`
             // frames running, he not at its wheel (DOSBox-X,
             // docs/M6B_PROBES.md, CARWAIT_TRIG). Its place plays no part.
-            if kind == TYPE_CARWAIT_TRIG {
-                if self.carwait_check(t, w) {
+            // `CARSTUCK_TRIG`'s is the same with the car on a block with no
+            // road arrows: a still car on the road never counts (DOSBox-X,
+            // docs/M6B_PROBES.md, CARSTUCK_TRIG; AmiGTA1's `car_still`).
+            if matches!(kind, TYPE_CARWAIT_TRIG | TYPE_CARSTUCK_TRIG) {
+                if self.carwait_check(t, w, kind == TYPE_CARSTUCK_TRIG) {
                     self.triggers[t].state = TriggerState::Firing;
                     self.fire(t, bx, by);
                     let kill = self.triggers[t].kill;
@@ -1949,6 +1963,7 @@ impl Vm {
             | TYPE_GUN_TRIG
             | TYPE_GUN_SCREEN_TRIG
             | TYPE_CARWAIT_TRIG
+            | TYPE_CARSTUCK_TRIG
             // AmiGTA1 makes a `CARBOMB_TRIG` a one-shot, disabled and
             // unlinked; every stock line `DISABLE`s its own trigger
             // first, so the two play the same.
@@ -2415,12 +2430,14 @@ impl Vm {
                 .is_some_and(|[x, y, _]| w.player_view().shows(x, y))
     }
 
-    /// `CARWAIT_TRIG` `t`'s count (AmiGTA1's `watch_tick`): while it is
-    /// armed, one more for each frame its car stands still on screen, back
-    /// to none the frame it does not. Met on the frame the count passes
+    /// `CARWAIT_TRIG` (or, `off_road`, `CARSTUCK_TRIG`) `t`'s count
+    /// (AmiGTA1's `watch_tick`): while it is armed, one more for each frame
+    /// its car stands still on screen (and off the road), back to none the
+    /// frame it does not. Met on the frame the count passes
     /// `CARWAIT_FRAMES`, which starts again.
-    fn carwait_check(&mut self, t: usize, w: &dyn ScriptWorld) -> bool {
-        if self.triggers[t].state != TriggerState::Armed || !self.watched_car_waits(t, w) {
+    fn carwait_check(&mut self, t: usize, w: &dyn ScriptWorld, off_road: bool) -> bool {
+        if self.triggers[t].state != TriggerState::Armed || !self.watched_car_waits(t, w, off_road)
+        {
             self.carwait_still.remove(&t);
             return false;
         }
@@ -2436,14 +2453,16 @@ impl Vm {
     /// Does the car `CARWAIT_TRIG` `t` watches stand still on screen? Not
     /// before it is made, once it is gone, or while he drives it. Parked
     /// or sent, a wreck or whole, any still car counts (DOSBox-X fired one
-    /// on a parked car never sent; AmiGTA1's `car_still`).
-    fn watched_car_waits(&self, t: usize, w: &dyn ScriptWorld) -> bool {
+    /// on a parked car never sent; AmiGTA1's `car_still`). With `off_road`,
+    /// only on a block with no road arrows.
+    fn watched_car_waits(&self, t: usize, w: &dyn ScriptWorld, off_road: bool) -> bool {
         let Some(i) = self.bound_car(self.decl_index(self.triggers[t].arg)) else {
             return false;
         };
         let car = self.cars[i];
         w.player_car() != Some(car)
             && w.car_still(car)
+            && (!off_road || w.car_off_road(car))
             && w.car_pos(car)
                 .is_some_and(|(x, y)| w.player_view().shows(x >> 16, y >> 16))
     }
@@ -5124,7 +5143,7 @@ fn trigger_type(k: DeclKind) -> Option<u8> {
         K::CardestroyTrig => 28,
         K::PedcarTrig => 30,
         K::CannonStart => 31,
-        K::CarstuckTrig => 32,
+        K::CarstuckTrig => TYPE_CARSTUCK_TRIG,
         K::AltDamageTrig => 33,
         K::CarwaitTrig => TYPE_CARWAIT_TRIG,
         _ => return None,
@@ -5222,6 +5241,8 @@ mod tests {
         dead_peds: Vec<u64>,
         /// Handles of the made cars that are moving; the rest stand still.
         moving: Vec<u64>,
+        /// Handles of the made cars standing on a road; the rest are off it.
+        on_road: Vec<u64>,
         /// Serials of the pedestrians lying on the ground alive.
         stunned: Vec<u64>,
         /// Who killed whom, by serial.
@@ -5462,6 +5483,9 @@ mod tests {
         }
         fn car_still(&self, car: u64) -> bool {
             self.made.iter().any(|c| c.handle == car) && !self.moving.contains(&car)
+        }
+        fn car_off_road(&self, car: u64) -> bool {
+            self.made.iter().any(|c| c.handle == car) && !self.on_road.contains(&car)
         }
         fn player_in_car(&self) -> Option<u8> {
             self.in_car
@@ -7856,6 +7880,129 @@ mod tests {
         frames(&mut v, &mut w, 200);
         assert_eq!(v.triggers[0].state, TriggerState::Armed);
         assert!(jobs(&v).is_empty());
+    }
+
+    /// [202]'s `23610 (0,0,0) CARSTUCK_TRIG 280 175` on the courier's car
+    /// `175 (110,101,4) FUTURECAR 70 256`; its line opens by `DISABLE`-ing
+    /// it, as `280 DISABLE 23610`.
+    const CARSTUCK_DECLS: &str = "175 (110,101,4) FUTURECAR 70 256\n\
+        23610 (0,0,0) CARSTUCK_TRIG 280 175\n-1\n";
+
+    #[test]
+    fn a_carstuck_trig_waits_for_enable_then_fires_after_its_car_stands_still_off_the_road_65_frames()
+     {
+        let mut v = vm(&format!(
+            "{CARSTUCK_DECLS}0 PARKED_ON 175 0 0 0 0\n1 SURVIVE 0 0 0 100 0\n\
+             2 ENABLE 23610 0 0 0 0\n3 DONOWT 0 0 0 0 0\n\
+             280 DISABLE 23610 0 0 0 0\n281 SURVIVE 0 -1 0 1000 0\n-1\n"
+        ));
+        assert_eq!(v.triggers[0].kind, TYPE_CARSTUCK_TRIG);
+        assert_eq!(v.triggers[0].arg, 175);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        // He stands a block south of it, off the road: in his view.
+        let mut w = Fake {
+            block: Some((110, 102)),
+            ..Fake::default()
+        };
+        // Still off the road for 100 frames before the ENABLE: nothing
+        // (DOSBox-X: never ENABLEd, it has no car).
+        let mut n = 0;
+        while v.triggers[0].state == TriggerState::Disabled {
+            frames(&mut v, &mut w, 1);
+            n += 1;
+            assert!(n < 200);
+        }
+        assert!(n > 100);
+        assert!(jobs(&v).is_empty());
+        // Moving: no count.
+        w.moving = vec![7000];
+        frames(&mut v, &mut w, 30);
+        assert!(jobs(&v).is_empty());
+        // Still for 64 frames: nothing; on the 65th it fires, and its line
+        // disables it.
+        w.moving.clear();
+        frames(&mut v, &mut w, 64);
+        assert!(jobs(&v).is_empty());
+        frames(&mut v, &mut w, 1);
+        assert!(!jobs(&v).is_empty());
+        frames(&mut v, &mut w, 1);
+        assert_eq!(jobs(&v), vec![(4, 281, "SURVIVE")]);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+    }
+
+    #[test]
+    fn a_carstuck_trig_never_counts_a_still_car_on_the_road_and_restarts_its_count_there() {
+        let mut v = vm(&format!(
+            "{CARSTUCK_DECLS}0 PARKED_ON 175 0 0 0 0\n1 ENABLE 23610 0 0 0 0\n\
+             2 DONOWT 0 0 0 0 0\n280 SURVIVE 0 -1 0 3 0\n-1\n"
+        ));
+        let mut w = Fake {
+            block: Some((110, 102)),
+            on_road: vec![7000],
+            ..Fake::default()
+        };
+        // Still on the road, on screen: nothing (DOSBox-X).
+        frames(&mut v, &mut w, 300);
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        assert!(jobs(&v).is_empty());
+        // Off it for 60 frames, back on for one: the count starts again.
+        w.on_road.clear();
+        frames(&mut v, &mut w, 60);
+        w.on_road = vec![7000];
+        frames(&mut v, &mut w, 1);
+        w.on_road.clear();
+        frames(&mut v, &mut w, 64);
+        assert!(jobs(&v).is_empty());
+        frames(&mut v, &mut w, 1);
+        assert!(!jobs(&v).is_empty());
+        assert_eq!(v.triggers[0].state, TriggerState::Started);
+    }
+
+    #[test]
+    fn a_carstuck_trig_counts_only_while_its_car_is_on_screen_and_not_his() {
+        let mut v = vm(&format!(
+            "{CARSTUCK_DECLS}0 PARKED_ON 175 0 0 0 0\n1 ENABLE 23610 0 0 0 0\n\
+             2 DONOWT 0 0 0 0 0\n280 DONOWT 0 0 0 0 0\n-1\n"
+        ));
+        // 27 blocks east of it: off screen.
+        let mut w = Fake {
+            block: Some((137, 101)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 200);
+        assert!(jobs(&v).is_empty());
+        // Beside it, at its wheel: nothing.
+        w.block = Some((110, 102));
+        w.driving = Some(7000);
+        frames(&mut v, &mut w, 100);
+        assert!(jobs(&v).is_empty());
+        // Out of it: it fires on the 65th frame.
+        w.driving = None;
+        frames(&mut v, &mut w, 64);
+        assert!(jobs(&v).is_empty());
+        frames(&mut v, &mut w, 1);
+        assert!(!jobs(&v).is_empty());
+    }
+
+    #[test]
+    fn set_killtrig_on_a_carstuck_trig_ends_the_linked_process() {
+        let mut v = vm(&format!(
+            "{CARSTUCK_DECLS}0 PARKED_ON 175 0 0 0 0\n1 KICKSTART 100 0 0 -1 -1\n\
+             2 SET_KILLTRIG 23610 0 0 1 1\n3 ENABLE 23610 0 0 0 0\n4 DONOWT 0 0 0 0 0\n\
+             100 DONOWT 0 0 0 0 0\n280 DISABLE 23610 -1 0 0 100\n-1\n"
+        ));
+        let mut w = Fake {
+            block: Some((110, 102)),
+            moving: vec![7000],
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 5);
+        assert_eq!(on(&v), (4, "DONOWT"));
+        assert!(v.procs[4].in_use);
+        w.moving.clear();
+        frames(&mut v, &mut w, 66);
+        assert_eq!(w.paid, [100]);
+        assert!(!v.procs[4].in_use);
     }
 
     /// [102]'s `3350 (0,0,0) CARBOMB_TRIG 162 1445` on the car he steals,
