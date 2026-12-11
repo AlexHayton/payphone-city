@@ -497,6 +497,33 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
   - **The owner's call:** the result does not fit the stock scripts, which blow up these cars (and [203] pays 20,000 for it), so the synthetic level is likely missing whatever makes them vulnerable. Assume an exploded car behaves as any other exploded car, and takes no more damage after. Nor does its blast pay the player: as measured for wrecks he did not cause.
   - **ppc-sim:** `Op::ExplodeCar` and `ScriptWorld::car_explode`. The car he drives goes up as a car bomb in it does, and the blast kills him; any other car is written off and goes up on the next game frame; a wreck is left alone. Synthetic tests `explode_car_blows_up_the_parked_car_across_a_checkpoint_and_pays_no_wreck_bonus` and `explode_car_blows_up_the_car_he_drives_and_the_blast_wastes_him`.
 
+- [x] **EXPL_LAST**
+  - Which car `EXPL_LAST` blows up. Only London uses it (`MISSUK.INI` 733, `missuke.ini` 4812, always `0 0 0 0 0`), but GTA8.EXE has it in its table. Nothing documents it; AmiGTA1 and Carnage3D lack it.
+  - **Overlays:** `cargo run -p ppc-tool -- probe-overlay <preset> --out tools/dosprobe/build/overlays/<preset>`, the `explode_car` layout and timings, but both Bulldogs are `PARKED` declarations (script-made cars came out unharmed above): A east of the player, named by his `PLAYER 1 256`, and B south-east as a control. The script makes no car. `expl_last`: two seconds after he is in A. `expl_last_left`: two seconds after he is out of it again. `expl_last_parked`: he stands three blocks west and never boards; two seconds in. The score keeps bits: 10 if it pays `p5`; three seconds later 100 if he is in a car, 1,000 if not; then 10,000 if A is dead, 100,000 if B is.
+  - **Probes:** `tools/dosprobe/scripts/expl_last.probe`, `expl_last_left.probe`, `expl_last_parked.probe`. Frames every 100 ms; the score from the frames and `gta8.py peds`.
+  - **Measured (2026-12-11):**
+    - **In A:** 10,110. A blew up with him at the wheel; he died (GTA8.EXE then stopped with `Error 174.219: No available hospital release location`, as the level has no hospital).
+    - **Out of A:** 11,010. A blew up and the blast killed him at its door; the same error followed.
+    - **Never boarded:** 11,010. A, his starting car, blew up while he stood three blocks off. He lived.
+    - **B stayed whole** every time. It pays `p5` and takes `p2` (here 0, the next line) every time.
+  - **Reading:** the car is the one `GET_CAR_INFO` captures for the `PLAYER` (_GET_CAR_INFO_ in docs/MISSION_VM.md: his starting car, then the last car he occupied, even on foot). `PARKED` cars do go up when a script explodes them; only the `PARKED_ON` ones above did not.
+  - **ppc-sim:** `Op::ExplLast` blows up `Vm::last_player_car` through `ScriptWorld::car_explode`. Unit test `expl_last_blows_up_his_starting_car_then_the_car_he_is_in_or_last_left`; synthetic test `expl_last_blows_up_his_starting_car_before_he_has_driven_any`.
+
+- [x] **REMAP_CAR**
+  - What `REMAP_CAR car p2 p3 paint p5` does. Only London uses it (45 lines, paints 1 to 6); GTA8.EXE has it in its table. Nothing documents it.
+  - **Overlay:** `cargo run -p ppc-tool -- probe-overlay remap_car --out tools/dosprobe/build/overlays/remap_car`: the `getin` layout with two model-18 `FUTURECAR`s made by `PARKED_ON`, one east of the player and a control two blocks further east. Model 18 has style remaps in both games (15, 33, 16, …); the Bulldog has none, so a first run on it showed nothing. `REMAP_CAR 1 103 104 3 10` repaints the first at once; he gets into it, and `CHECK_CAR`'s colour test reads its paint. The score keeps bits: 10 if it pays, 100 for `p2`, 1,000 for `p3`; then 10,000 for paint 3, 20,000 for 2, 40,000 for 4, 160,000 for 0, 80,000 for none of those.
+  - **London:** `python3 tools/dosprobe/uk_overlay.py tools/dosprobe/build/overlays/remap_car tools/dosprobe/build/overlays/remap_car_uk` restages it for `gta8_uk.exe` (`GTADATA/UK/MISSUK.INI` naming `uk\test.cmp`, the district sample set to 2), run with `--exe gta8_uk.exe`.
+  - **Probes:** `tools/dosprobe/scripts/remap_car.probe` (GTA8.EXE) and `remap_car_uk.probe` (`gta8_uk.exe`, London's front-end timings). `gta8.py` reads GTA8.EXE's score only; London's was read off the frames.
+  - **Measured (2026-12-11):**
+    - **GTA8.EXE:** 160,110. It paid and took `p2`, but `CHECK_CAR` read paint 0 and the car kept the same colours as the control.
+    - **`gta8_uk.exe`:** 10,110. It paid, took `p2`, and the car turned from the control's green to blue; `CHECK_CAR` matched paint 3. So `p4` numbers paints as `SPRAY` and `CHECK_CAR` do.
+  - **Edge cases:** the `remap_car_edges` overlay, restaged with `uk_overlay.py` as `remap_car_edges_uk` and run in `gta8_uk.exe` by `tools/dosprobe/scripts/remap_car_edges_uk.probe` (a frame a second). Model-18 cars made by `PARKED_ON`: car 1 east of the player, and a column of car 2, a control and car 3; car 6 is declared but never made. Two seconds apart: car 1 gets paint 3 then 0, car 6 paint 0, car 2 paint 13, car 3 paint -1; then he boards car 1 and `CHECK_CAR` reads it. The score bits are listed in `build_remap_car_edges`.
+  - **Measured (2026-12-11, `gta8_uk.exe`):** the score went 1, 3, 1,113, 3,113, then 13,113 once he was in. Every call paid and took `p2`, the unmade car's too.
+    - **Paint 0 brings back the car's own colours:** car 1 went blue at paint 3 and green again at 0, and `CHECK_CAR` then matched paint 0.
+    - **Paints 13 and -1 change nothing:** cars 2 and 3 kept the control's colours in every frame.
+    - **An unmade car** changes nothing.
+  - **ppc-sim:** follows London, its only user. `Op::RemapCar` and `ScriptWorld::car_remap`. Unit test `remap_car_repaints_the_made_car_pays_and_takes_p2`; synthetic tests `remap_car_repaints_the_parked_car_and_it_keeps_the_paint_across_a_checkpoint` and `remap_car_paint_0_restores_its_colours_and_13_or_minus_1_change_nothing`.
+
 - [x] **CHANGE_BLOCK**
   - What `CHANGE_BLOCK` and `CHANGE_TYPE` write into the map, above all whether `CHANGE_BLOCK` keeps a block's extra byte (`type_map_ext`: the traffic-light hint, remap, flips and railway). AmiGTA1 clears it; every stock edit's block has it at 0, so the stock game cannot tell.
   - **Overlay:** `cargo run -p ppc-tool -- probe-overlay change_block --out tools/dosprobe/build/overlays/change_block`: the `explode_car` layout without the car. Three cells by the player's start, (130–132,132) on layer 1 (the file's z 4), each get a block record of their own, marked by an extra byte of 0x58 and odd face tiles. Three seconds apart, the script runs `CHANGE_BLOCK 48` on the first, `CHANGE_BLOCK 131120` (0x20030) on the second, and `CHANGE_TYPE` face 2 := 9 on the third.
@@ -605,6 +632,118 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - **The radius is the block test of `TRIGGER`s, edge included:** firing from block 42, B's edge (x 38–42), paid 10,000.
     - **Shots from outside do not count:** in `gun_trig_short` he punched and then fired the pistol west from block 63, a block east of A's square, the bullets flying through it. A did not fire.
   - **Guessed, not measured:** any gun counts (only the pistol was tried); firing from a car is not tried; the stock scripts all `ENABLE` theirs first, as `TRIGGER`s start armed.
+
+- [x] **GUN_SCREEN_TRIG**
+  - 23 in [102], [103], [202] and [203], each `L (0,0,0) GUN_SCREEN_TRIG <line> <man>` on a `FUTUREPED`; most are `ENABLE`d by a job and open their line with a `DISABLE` of themselves. AmiGTA1 fires one when he shoots on foot with the man on screen, and arms none at load. `MISSION_VM.md`'s loader arms every trigger but `DUM_MISSION_TRIG`. [103]'s 1696 and 1820 are never `ENABLE`d. Open: whether it starts armed, and what sets it off.
+  - **Overlay:** `tools/dosprobe/gun_screen_trig_scenarios.py` on the `camera_runway` map: the player on foot at (72,128) facing west; a trigger on his block makes two men of type 0 with the player as goal (who stand, `PED_ON types`), P1 at (72,126) and P2 at (30,126), both off the line of fire, and `ENABLE`s E. U watches P1 and is never `ENABLE`d (its line pays 1,000); E watches P2 (10,000). Booted with `suckmyrocket` for the guns.
+  - **Probe:** `tools/dosprobe/scripts/gun_screen_trig.probe`: `x` to the pistol and fire west 1 s where he starts; run west 27.4 s to about (32,128) and fire 1 s. A dump after each act; score from `gta8.py peds`, the frames for the ammunition and who is on screen.
+  - **Measured (2026-12-11):**
+    - **It starts disabled.** In the first act he fired three rounds (pistol 99 to 96) with P1 on screen two blocks north: U never fired (score 0).
+    - **The man must be on screen.** E, `ENABLE`d, did not fire in that act with P2 42 blocks away; at (32,128), P2 in the top left of the frame, his shots paid 10,000.
+    - Both men stood where they were made throughout (type 25, mode 3).
+  - **Guessed, not measured:** shots from a car do not count, nor a dead man (AmiGTA1); any gun counts (only the pistol was tried); the edge of the screen is `GENERAL_ONSCREEN`'s view.
+
+- [x] **CARWAIT_TRIG**
+  - 22 in [102], [103], [202] and [203], each `L (0,0,0) CARWAIT_TRIG <line> <car>` on a `FUTURECAR`, most of them a car the job sends with `SENDTO` (as [102]'s `607 ENABLE 3045`, `612 SENDTO 136`, then line 613 `PED_OUT_OF_CAR`). AmiGTA1 fires one once its car has stood still on screen for more than 64 ticks, and arms none at load. [103]'s 1445 is named by nothing. Open: whether it starts armed, whether a parked car counts, whether the screen matters, and how long.
+  - **Overlay:** [103] staged as `sendto_swap.probe`'s parked set, the lines in `tools/dosprobe/scripts/carwait.probe`'s header: the player at (12,106); a trigger on his block runs `PARKED_ON 225`, parks 31980 (model 58) at (10,104) beside him and 31981 at (136,110) far off screen, `ENABLE`s D (235, a `DUM_MISSION_TRIG` on 225 at (14,106)), E3, E1 and E2, then `DUMMYON 225` and `SENDTO 225 … 235`. Each trigger disables itself and pays its own digit: D 1 (225 arrives), E3 100 (`CARWAIT_TRIG` on 225), U 1,000 (on 225, never `ENABLE`d), E1 10,000 (on 31980), E2 100,000 (on 31981).
+  - **Probe:** `tools/dosprobe/scripts/carwait.probe`: frames every 500 ms (the score is in the corner), a RAM dump every second from 14 to 45 s and every 5 s to 79 s, scores from `gta8.py peds`. Nobody touches a key.
+  - **Measured (2026-12-11):**
+    - **It starts disabled:** U never paid, though 225 stood still on screen from 17 s to the end.
+    - **A sent car counts once it stops:** 225 stopped at D between 16.5 and 17.0 s (D paid then), and E3 paid between 19.5 and 20.0 s, 2.5 to 3 s later: 59 to 70 frames at 23.333 Hz, AmiGTA1's 65.
+    - **A parked car never sent counts too:** E1 paid between 16.5 and 17.0 s, about 3 s after the start trigger `ENABLE`d it (the level was up by 15 s).
+    - **Off screen it does not:** E2 never paid in over a minute (final score 10,101).
+  - **Guessed, not measured:** the exact count; a wreck, or a car stuck off the road, counts as still (AmiGTA1's `car_still`); his being at its wheel stops it (AmiGTA1); the edge of the screen is `GENERAL_ONSCREEN`'s view.
+
+- [x] **MOVING_TRIG_HIRED**
+  - 14 in [102], [103], [202] and [203], each `L (x,y,z) MOVING_TRIG_HIRED <car> <radius>` on a `FUTURECAR` the job drives with `DUMMYON`, radius 1 in Liberty City and 0 elsewhere. It names no line. Where the job also sends the car with `SENDTO`, the trigger stands on the car's destination, beside the `DUM_MISSION_TRIG` that fires there ([102]'s Fu Ming job: `133` and `134` at (229,75) on car 131). Only [102]'s `510 ENABLE 133` `ENABLE`s one; [103]'s 1080, 1090 and 1100 and [202]'s 23630 are only `DISABLE`d, and the rest are never named. AmiGTA1 sends the car to the trigger's block once he is within its radius of the car, and stops. Open: whether it starts armed, what sets it off, and what it does.
+  - **Overlays:** [103] staged as `sendto_swap.probe`'s parked set without the `SENDTO`, the lines in `tools/dosprobe/scripts/moving_trig_hired.probe`'s header. The player stands at (12,106). A trigger on his block runs `PARKED_ON 225` at (17,99), `ENABLE`s three `DUM_MISSION_TRIG` sensors on 225 (D at (14,106) pays 1, S2 at (14,113) 10, S3 at (8,100) 100), then `DUMMYON 225`, and pays 1,000. As traffic, 225 (the white stretch car) goes west, then south in the far lane past him, through D and S2; it never reaches S3. A `MOVING_TRIG_HIRED` on 225 stands on S3:
+    - `mth6_stock` and `mth6_enabled`: radius 6, never `ENABLE`d, or `ENABLE`d before `DUMMYON`.
+    - `mth_stock` and `mth_enabled`: the same with radius 2, which the car never comes within of him (it passes in the far lane, about three blocks off).
+    - `mth_reach`: two, both `ENABLE`d: A at (40,140), far from everything, radius 5; B at (15,113) on the car's route south of S2, out of his reach, radius 1.
+  - **Probe:** `moving_trig_hired.probe`: frames every 500 ms, a RAM dump every second from 14 to 45 s and every 5 s to 79 s, scores from `gta8.py peds`, the trigger's record found in the dumps by its block and radius bytes. Nobody touches a key.
+  - **Measured (2026-12-11):**
+    - **The record:** state at +0 (1 armed, 3 started), type 0x16 at +4, a car handle at +8, -1 at +0xc, the block at +0x10 to +0x12 and the radius at +0x13.
+    - **It starts armed with no car, and `ENABLE` gives it one.** Never `ENABLE`d, its +8 reads -1 to the end, it stays armed, and nothing differs from a run without it. `ENABLE`d after `PARKED_ON`, +8 reads 180, the car's handle, which the sensors on 225 also hold.
+    - **He sets it off by coming within its radius of the car, wherever its own place is.** In `mth_reach`, A went from 1 to 3 between 16 and 17 s as the car passed him; B stayed armed though the car drove through its square (S2 beside it paid at about 23 s). With radius 2 it stayed armed, and every frame matched the never-`ENABLE`d run.
+    - **It fires once and stays started** (3 to 79 s), starting no line.
+    - **The car is not sent to its place.** In every run it drove on through D and S2 and never reached S3 or A's (40,140). Once it fired, the car was about half a second behind (D paid between 19 and 20 s against 17 and 18 s) and the rest of the traffic changed: every frame from 16.5 s on differs from the never-`ENABLE`d run's. What it did to the car beyond that is not decoded.
+  - **So:** of the 14 stock ones only [102]'s 133 acts, firing once as he comes within a block of Fu Ming's car, which is already on its way to that very place.
+  - **Guessed, not measured:** he counts on foot or in a car, by his block; it waits while he drives the car, or once the car is gone; an `ENABLE` before its car is made gives it none (every stock one is `ENABLE`d after); a second `ENABLE` re-arms it (AmiGTA1); the kill link (`SET_KILLTRIG`) works as on any trigger.
+  - **ppc-sim:** `TYPE_MOVING_TRIG_HIRED` in `Vm::scan_triggers` and `Vm::fire`; `Op::Enable` binds its car. VM tests `*moving_trig_hired*`; synthetic `an_enabled_moving_trig_hired_fires_as_its_car_passes_him_and_the_car_drives_on`.
+
+- [x] **MOVING_TRIG**
+  - 8 uses, all written `L (0,0,0) MOVING_TRIG <car> <radius> 4`. [103]'s 1770 to 1800 (radius 1) are on the four TV vans of the "TV crew" job (briefs 2277 to 2281), and [203]'s 13090 to 13120 (radius 0) are on the four cars of its destroy job. Each van or car is a `FUTURECAR` the job drives with `DUMMYON`. None is ever `ENABLE`d; [103]'s cleanup `DISABLE`s its four. The third number is always 4, and both sections have a command line 4 (`4 CRANE …`). AmiGTA1 has it do nothing. Open: whether it starts armed with its car, so that a van could react as he comes near; what the third number is; what it does.
+  - **Overlays:** `moving_trig_hired.probe`'s [103] staging with its `MOVING_TRIG_HIRED` swapped for a stock-shaped `31995 (0,0,0) MOVING_TRIG 225 6 4`. Radius 6 keeps car 225's pass south of him in reach. The lines are in `tools/dosprobe/scripts/moving_trig.probe`'s header.
+    - `mt6_stock`: never `ENABLE`d.
+    - `mt6_enab`: `ENABLE`d after `PARKED_ON`.
+    - `mt6_line`: `ENABLE`d, with third number 31940, a line that pays 10,000.
+    - The control is `mth6_stock`.
+  - **Probe:** `moving_trig.probe`, timed as `moving_trig_hired.probe`. The record was found in the dumps by type 0x0b at +4 and its block and radius bytes. Frames were compared with `cmp`. Nobody touches a key.
+  - **Measured (2026-12-11):**
+    - **The record is `MOVING_TRIG_HIRED`'s, type 0x0b:** state at +0, the car's handle at +8, and the third number at +0xc (4, or 31940).
+    - **It starts armed with no car,** and +8 reads -1 to the end unless `ENABLE`d. `ENABLE`d after `PARKED_ON`, +8 reads 180, the car's handle.
+    - **Never `ENABLE`d, it does nothing:** every frame of `mt6_stock` matches `mth6_stock` byte for byte, and the scores match (D at 18 s, S2 at 23 s).
+    - **`ENABLE`d, it is `MOVING_TRIG_HIRED`:** it went from 1 to 3 between 15 and 16 s as the car passed him, and stayed started. Every frame of `mt6_enab` matches `mth6_enabled` byte for byte. The car was delayed in the same way, D paying at 19 s.
+    - **The third number is not a line:** `mt6_line` fired at the same time and never paid 10,000. It does change what happens to the car, though. Its frames part from `mt6_enab`'s at 17.5 s, and S2 paid a second sooner (22 s). Not decoded: with 4, the only stock value, the run plays as `MOVING_TRIG_HIRED`'s.
+  - **So:** none of the eight stock ones ever acts, because none is `ENABLE`d. The vans and cars do not react to him.
+  - **Guessed, not measured:** as for `MOVING_TRIG_HIRED`, which this is frame for frame. He counts on foot or in a car. It waits while he drives the car, or once the car is gone. An `ENABLE` before its car is made gives it none. A second `ENABLE` re-arms it.
+  - **ppc-sim:** `TYPE_MOVING_TRIG` shares `TYPE_MOVING_TRIG_HIRED`'s load, `ENABLE`, check and case in `Vm`; the third number is kept but unused. VM tests `*moving_trig_*` (not `_hired`); synthetic `a_moving_trig_never_enabled_does_nothing_as_its_car_passes_him`.
+
+- [x] **CORRECT_MOD_TRIG**
+  - 2 uses: [102]'s `3270 (192,89,5) CORRECT_MOD_TRIG 5062 1 4` (`ENABLE`d at 5016 once he is in a model 4) and [203]'s `14030 (68,197,4) CORRECT_MOD_TRIG 24080 1 22`. [203]'s job `ENABLE`s it at 24073 while he drives a model 22, and `DISABLE`s it at 24077 when he gets out, then loops back to 24070. Each line opens by `DISABLE`-ing its own trigger. AmiGTA1 has the trigger go firing when he drives any car into its square. It starts its line only once the car he drives is the model its third number names. So a wrong car leaves it waiting for the right model anywhere. Open: does it start armed? Is that latch the original's? Do `DISABLE` and `ENABLE` clear it?
+  - **Overlays:** the runway map with a custom [1], written out in the header of `tools/dosprobe/scripts/correct_mod_trig.probe`. He stands beside a parked model 4. Four `CORRECT_MOD_TRIG`s share its square. 20 and 21 want model 4, and 22 and 23 want model M. 20 is never `ENABLE`d. A `TRIGGER` nine blocks east `DISABLE`s and `ENABLE`s 23.
+    - `ppc-modout`: M = 22.
+    - `ppc-modrc`: M = 47, the model car. After re-arming 23, the same line runs `START_MODEL`, so he drives the model car there, outside the square.
+  - **Probe:** `correct_mod_trig.probe`. He gets in at 17 s and drives east to the far `TRIGGER`. RAM dumps were taken before he gets in, once he sits in the car, and at the far square. The records were found by line and model at +8 and +0xc, block and radius at +0x10. Type 0x0f is at +4.
+  - **Measured (2026-12-11):**
+    - **It starts armed:** all four read 1 before he gets in, 20 included. 20 then fired like 21, though it was never `ENABLE`d.
+    - **The right car fires it:** in the model 4, 20 and 21 started their lines, which disabled them (4).
+    - **The wrong car latches it:** 22 and 23 read 0 (firing) in the model 4, and 22 still read 0 after he drove nine blocks off.
+    - **`DISABLE` then `ENABLE` clears the latch:** 23 read 1 again.
+    - **The latch fires out of the square:** in `ppc-modrc`, once he drove the model car at the far square, 22 started its line (4). The re-armed 23 stayed at 1.
+  - **Guessed, not measured:** on foot it does nothing, armed or latched. AmiGTA1 has it check his car, and the probe never left the car. The kill link (`SET_KILLTRIG`) works as on any trigger.
+  - **ppc-sim:** `TYPE_CORRECT_MOD_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the model in `Trigger::arg` and starts it armed. The latch is the trigger's own firing state, so a save keeps it. VM tests `*correct_mod_trig*`.
+
+- [x] **DUM_PED_BLOCK_TRIG**
+  - 3 uses, all in [103], each `L (x,y,z) DUM_PED_BLOCK_TRIG <line> <radius> <man>`. `747 (160,209,4) DUM_PED_BLOCK_TRIG 2440 2 741` is the bomb race (FXT 2217, "Let's race, flyboy! The bomb trigger is in Sunview…"). He sits frozen in stolen car 730, and `2186 PED_SENDTO 747 -1 0 741 0` sends man 741 to the block. Line 2440 is `EXPLODE_CAR 730 2460`, the fail branch. No line `ENABLE`s 747; only `29132 DISABLE 747` names it. 9550 and 9560, on man 9500, are a patrol, `ENABLE`d at 31035 and 31036 after `31001 PED_ON 9500`. Each line `DISABLE`s its own trigger and sends him to the next waypoint. AmiGTA1 fires one when its man is within its radius of its block, and arms none at load, which would leave the bomb race's fail branch dead. The owner did not know. Open: does it start armed, and where is the square's edge?
+  - **Overlay:** `tools/dosprobe/dum_ped_block_trig_scenarios.py` on the `camera_runway` map, the player on foot at (72,128). A trigger on his block makes two men of type 0, as the patrol's 9500 is made (`PED_ON … 0 0 0 0`): P1 at (66,124) and P2 at (66,132). It `ENABLE`s E only and walks both 12 blocks west at `SET_PED_SPEED` 2, each through a trigger of radius 2 at (60,y). U, on P1, is never `ENABLE`d and pays 1,000. E, on P2, pays 10,000. Each line `DISABLE`s its own trigger.
+  - **Probe:** `tools/dosprobe/scripts/dum_ped_block_trig.probe`. Nobody touches a key. It takes a dump and a frame every 250 ms from 12 to 18 s, then every 500 ms to 40 s. Score and the men's places come from `gta8.py peds`.
+  - **Measured (2026-12-11):**
+    - **It starts armed:** U paid as E did, though it was never `ENABLE`d. So [103]'s 747 blows up the car.
+    - **The edge is two blocks from its block, counted from the man's block:** at 17.75 s both men stood at x 63.03 and 63.07 (block 63), score 0. At 18 s they stood at 62.85 and 62.88 (block 62), score 11,000. Both fired on the frame their blocks came within 2 of block 60.
+    - The men walked 0.73 blocks a second (from 66.50 at 13 s to 54.10 at 30 s), as type 25 in mode 4.
+  - **Guessed, not measured:**
+    - A man not made yet, or dead, never fires it (AmiGTA1). [103] ends the race with `DESTROY 741` anyway.
+    - A seated man counts from his car's block (AmiGTA1's `live_pos`).
+    - The y edge is the same as the x edge, z is not looked at, and the kill link (`SET_KILLTRIG`) works as on any trigger.
+  - **ppc-sim:** `TYPE_DUM_PED_BLOCK_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the man's label in `Trigger::arg` and starts it armed. `Vm::watched_ped_block` gives his block. VM tests `*dum_ped_block_trig*`; synthetic `a_dum_ped_block_trig_fires_as_its_man_walks_onto_its_square_enabled_or_not`.
+
+- [x] **PEDCAR_TRIG** (no probe)
+  - 2 uses, each `L (0,0,0) PEDCAR_TRIG <line> <man> <car>`. [102]'s `280 PEDCAR_TRIG 1500 165 162`: `1475 PED_ON 165`, `1477 ENABLE 280`, `1490 CHANGE_PED_TYPE 165 0 -1 2 162`, then the job polls `1491 IS_PED_IN_CAR` and drives off with `1495 DUMMY_DRIVE_ON 162`. Line 1500 `DISABLE`s 280, waits 3 frames, blows up car 162 and ends the mission (35,000). [203]'s `1040 PEDCAR_TRIG 1170 1020 1000` is "Vice is Painless": `1133 ENABLE 1040`, the Rasta (1020) walks over, and `1160 CHANGE_PED_TYPE 1020 -1 -1 2 1000` sends him into the bombed car. Line 1170 is the only way to `1190 EXPLODE_CAR 1000 … 20000` and `MISSION_END`.
+  - **Why no probe:** both stock ones are `ENABLE`d before their man can get in, and he gets in only when `CHANGE_PED_TYPE` 2 sends him. Its starting state, and whether a passenger counts, do not show in any stock job.
+  - **Guessed, not measured (AmiGTA1's `watch_tick`):**
+    - It fires when the man sits in the car and starts its line as `TRIGGER` does. A line ending on `-1` re-arms it, and the kill link (`SET_KILLTRIG`) works as on any trigger.
+    - It starts disabled.
+    - It fires on the frame he is seated. AmiGTA1 also seats a type-2 man it finds beside the car; ppc-sim's own type-2 boarding does that.
+    - A passenger counts (AmiGTA1 has one "in a car" flag for both).
+  - **ppc-sim:** `TYPE_PEDCAR_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the man in `Trigger::arg` and starts it disabled. `Vm::pedcar_seated` reads the car from the declaration's third number. VM tests `*pedcar_trig*`; synthetic `a_pedcar_trig_fires_once_its_man_boards_its_car_and_survives_a_checkpoint`.
+
+- [x] **CARSTUCK_TRIG**
+  - 5 uses, all in Vice City, each `L (0,0,0) CARSTUCK_TRIG <line> <car>` on a `FUTURECAR` that the job drives with `DUMMYON`/`SENDTO`: [202]'s 23610 (car 175, the courier the first job sends to `DUM_MISSION_TRIG 179`), 23620 and 23631, and [203]'s 2190 and 15191. Three sit beside a `CARWAIT_TRIG` on the same car. The job `ENABLE`s it as the drive starts. Its line `DISABLE`s it and has the driver get out early (`GET_DRIVER_INFO`, `PED_OUT_OF_CAR`), as he would on arrival. AmiGTA1 plays it as `CARWAIT_TRIG` (still on screen for more than 64 ticks) with its car on a block with no road arrows. Open: is "off the road" the original's rule, or does a sent car held on the road count? Does it start armed?
+  - **Overlays:** [103] staged as `carwait.probe`, written out in the header of `tools/dosprobe/scripts/carstuck.probe`. Each trigger disables itself and pays its own digit:
+    - SF: on 31980, parked on grass at (12,104), pays 100.
+    - SB: on 225, sent to D and held on the road behind three parked cars that shut it, pays 1,000.
+    - SR: on 31982, one of those parked cars, standing on the road, pays 10,000.
+    - U: on 31980, never `ENABLE`d, pays 100,000.
+    - D: the destination's `DUM_MISSION_TRIG`, pays 1.
+    - Three runs: `carstuck` (blockers at y=105), `carstuck_low` (blockers at y=108, D moved to (14,112)) and `carstuck_east` (the same, with the player at (16,106), so the held car stands mid-view). In the first two, the held car stopped at the edge of the screen.
+  - **Probe:** `carstuck.probe`, timed as `carwait.probe`. The records were found by line at +8: 0x1d bytes each, type 0x20 at +4. Nobody touches a key.
+  - **Measured (2026-12-11), the same in all three runs:**
+    - **Off the road it counts:** SF's count, a byte at +0x17, read 34, then 57, then 65 (0x41), and it fired between 16 and 17 s. That is 2.5 to 3 s after its `ENABLE`, as `CARWAIT_TRIG`.
+    - **On the road nothing counts:** SR (parked) and SB (sent, held still and fully on screen from 30 s to the end in `carstuck_east`) kept +0x17 at 0 to the end. D never paid, so the blockers held.
+    - **Never `ENABLE`d, it has no car:** U read state 1 with -1 at +0xc to the end. `ENABLE` gives the record its car's handle at +0xc (180, 181, 183) and sets state 0.
+  - **Guessed, not measured:** his being at its wheel stops it, and a wreck counts as still (AmiGTA1's `car_still`); off screen it does not count (measured for `CARWAIT_TRIG`); a frame on the road starts the count again; the kill link (`SET_KILLTRIG`) works as on any trigger.
+  - **ppc-sim:** `TYPE_CARSTUCK_TRIG` (32) shares `CARWAIT_TRIG`'s check in `Vm::scan_triggers`, plus `ScriptWorld::car_off_road` (no nav arrows on the car's block). It is loaded disarmed with its car, which plays as the original's armed-with-no-car. VM tests `*carstuck_trig*`; synthetic `a_carstuck_trig_fires_for_a_car_standing_off_the_road_and_not_on_it`.
 
 - [x] **TARGET_SCORE**
   - One per city (`555 1 (0,0,0) TARGET_SCORE 1000000 0` in [1]; 2,000,000 to 5,000,000 in the others). AmiGTA1 names the kind and never reads it. `MISSION_VM.md` said the level's target came from the career data and ended every process once met. Open: what the declaration does, and what ends a level.

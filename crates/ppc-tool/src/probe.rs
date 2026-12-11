@@ -940,6 +940,193 @@ fn build_explode_car(mode: Boarded) -> Result<GeneratedOverlay> {
     })
 }
 
+/// Which car `EXPL_LAST` blows up (docs/M6B_PROBES.md, EXPL_LAST). Only
+/// London's scripts use it, always `0 0 0 0 0`. `build_explode_car`'s
+/// layout and timings, but both Bulldogs are `PARKED` declarations, as
+/// script-made cars came out unharmed (EXPLODE_CAR): A east of the player
+/// (the one he boards), B south-east as a control. The script makes no car.
+/// `expl_last`: two seconds after he is in A, `EXPL_LAST`. `expl_last_left`:
+/// two seconds after he is out of it again. `expl_last_parked`: he stands
+/// three blocks west, never boards, and it runs two seconds in. The score
+/// keeps bits: 10 if `EXPL_LAST` pays its `p5`; three seconds later 100 if
+/// he is in a car, 1,000 if not; then 10,000 if A is dead and 100,000 if B
+/// is.
+fn build_expl_last(mode: Boarded) -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|x, y| {
+        if (124..=130).contains(&x) && (124..=132).contains(&y) {
+            Cell::Road
+        } else {
+            Cell::Pavement
+        }
+    });
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe EXPL_LAST")?;
+    let ini_bytes = build_mission_ini_with_cmds(
+        "Probe EXPL_LAST",
+        &[
+            "1 1 (128,128,4) PARKED 31 0",
+            "2 1 (129,132,4) PARKED 31 0",
+            if mode == Boarded::Never {
+                "5 1 (125,128,4) PLAYER 1 256"
+            } else {
+                "5 1 (127,128,4) PLAYER 1 256"
+            },
+            if mode == Boarded::Never {
+                "9 1 (125,128,4) TRIGGER 100 1"
+            } else {
+                "9 1 (127,128,4) TRIGGER 100 1"
+            },
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            match mode {
+                Boarded::Never => "102 SURVIVE 0 0 0 47 0",
+                _ => "102 IS_PED_IN_CAR 5 103 102 -1 0",
+            },
+            match mode {
+                Boarded::GotOut => "103 IS_PED_IN_CAR 5 103 120 -1 0",
+                _ => "103 SURVIVE 0 0 0 47 0",
+            },
+            "104 EXPL_LAST 0 0 0 0 10",
+            "105 SURVIVE 0 0 0 70 0",
+            "106 IS_PED_IN_CAR 5 107 108 -1 0",
+            "107 ARROW_OFF 0 110 0 0 100",
+            "108 ARROW_OFF 0 110 0 0 1000",
+            "110 IS_GOAL_DEAD 1 111 111 0 10000",
+            "111 IS_GOAL_DEAD 2 112 112 0 100000",
+            "112 DONOWT 0 0 0 0 0",
+            "120 SURVIVE 0 104 0 47 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// What `REMAP_CAR car p2 p3 paint p5` does (docs/M6B_PROBES.md,
+/// REMAP_CAR). Only London's scripts use it, with paints 1 to 6. The
+/// `getin` layout, so `mission_incar.probe`'s get-in time holds. The car
+/// east of the player is a `FUTURECAR` made by `PARKED_ON`: model 18, whose
+/// style remaps are 15, 33, 16, ... (the Bulldog has none), and
+/// `REMAP_CAR 1 103 104 3 10` repaints it at once. A second one two blocks
+/// further east is left as made, for the frames to compare. The score keeps
+/// bits: 10 if it pays its `p5`, 100 for `p2`, 1,000 for `p3`. Once he is
+/// in, `CHECK_CAR`'s colour test (the paint `SPRAY` shops give) reads the
+/// paint: 10,000 for 3, 20,000 for 2, 40,000 for 4, 160,000 for 0 (the base
+/// colour), 80,000 for none of those.
+fn build_remap_car() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|x, y| {
+        if (124..=130).contains(&x) && (124..=132).contains(&y) {
+            Cell::Road
+        } else {
+            Cell::Pavement
+        }
+    });
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe REMAP_CAR")?;
+    let ini_bytes = build_mission_ini_with_cmds(
+        "Probe REMAP_CAR",
+        &[
+            "1 (128,128,4) FUTURECAR 18 0",
+            "2 (130,128,4) FUTURECAR 18 0",
+            "5 1 (127,128,4) PLAYER 1 256",
+            "9 1 (127,128,4) TRIGGER 100 1",
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            "101 PARKED_ON 1 0 0 0 0",
+            "111 PARKED_ON 2 0 0 0 0",
+            "102 REMAP_CAR 1 103 104 3 10",
+            "103 ARROW_OFF 0 105 0 0 100",
+            "104 ARROW_OFF 0 105 0 0 1000",
+            "105 IS_PED_IN_CAR 5 106 105 -1 0",
+            "106 SURVIVE 0 0 0 23 0",
+            "107 CHECK_CAR 1 120 108 3 10000",
+            "108 CHECK_CAR 1 120 109 2 20000",
+            "109 CHECK_CAR 1 120 110 4 40000",
+            "110 CHECK_CAR 1 120 112 0 160000",
+            "112 ARROW_OFF 0 120 0 0 80000",
+            "120 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// `REMAP_CAR`'s edge cases (docs/M6B_PROBES.md, REMAP_CAR), for London's
+/// `gta8_uk.exe` through `uk_overlay.py`. Model-18 cars made by `PARKED_ON`:
+/// car 1 east of the player (he boards it), and a column at x 125 of car 2
+/// (north), the control (middle) and car 3 (south). Car 6 is declared but
+/// never made. Two seconds apart: car 1 gets paint 3, then paint 0; car 6
+/// gets paint 0; car 2 paint 13; car 3 paint -1. Then he gets into car 1 and
+/// `CHECK_CAR` reads its paint. The score keeps bits: 1 and 2 if the two
+/// repaints of car 1 pay; for car 6, 10 if it pays, 100 for `p2`, 200 for
+/// `p3`; 1,000 if paint 13 pays, 2,000 if -1 does; 10,000 if car 1 reads
+/// paint 0, 20,000 for 3, 40,000 for neither. A `p3` taken by the others
+/// pays 100,000 (car 1's 3), 200,000 (its 0), 400,000 (13), 800,000 (-1).
+fn build_remap_car_edges() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|x, y| {
+        if (124..=130).contains(&x) && (124..=132).contains(&y) {
+            Cell::Road
+        } else {
+            Cell::Pavement
+        }
+    });
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe REMAP_CAR edges")?;
+    let ini_bytes = build_mission_ini_with_cmds(
+        "Probe REMAP_CAR edges",
+        &[
+            "1 (128,128,4) FUTURECAR 18 0",
+            "2 (125,127,4) FUTURECAR 18 0",
+            "3 (125,129,4) FUTURECAR 18 0",
+            "4 (125,128,4) FUTURECAR 18 0",
+            "6 (126,131,4) FUTURECAR 18 0",
+            "5 1 (127,128,4) PLAYER 1 256",
+            "9 1 (127,128,4) TRIGGER 100 1",
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            "101 PARKED_ON 1 0 0 0 0",
+            "102 PARKED_ON 2 0 0 0 0",
+            "103 PARKED_ON 3 0 0 0 0",
+            "104 PARKED_ON 4 0 0 0 0",
+            "105 SURVIVE 0 0 0 47 0",
+            "106 REMAP_CAR 1 107 150 3 1",
+            "107 SURVIVE 0 0 0 47 0",
+            "108 REMAP_CAR 1 109 151 0 2",
+            "109 SURVIVE 0 0 0 47 0",
+            "110 REMAP_CAR 6 111 152 0 10",
+            "111 ARROW_OFF 0 112 0 0 100",
+            "112 REMAP_CAR 2 113 153 13 1000",
+            "113 SURVIVE 0 0 0 47 0",
+            "114 REMAP_CAR 3 115 154 -1 2000",
+            "115 SURVIVE 0 0 0 47 0",
+            "116 IS_PED_IN_CAR 5 117 116 -1 0",
+            "117 SURVIVE 0 0 0 23 0",
+            "118 CHECK_CAR 1 130 119 0 10000",
+            "119 CHECK_CAR 1 130 120 3 20000",
+            "120 ARROW_OFF 0 130 0 0 40000",
+            "130 DONOWT 0 0 0 0 0",
+            "150 ARROW_OFF 0 107 0 0 100000",
+            "151 ARROW_OFF 0 109 0 0 200000",
+            "152 ARROW_OFF 0 112 0 0 200",
+            "153 ARROW_OFF 0 113 0 0 400000",
+            "154 ARROW_OFF 0 115 0 0 800000",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
 /// What a flamethrower (`PED_WEAPON` 4) does in a gunman's hands
 /// (docs/M6B_PROBES.md, PED_WEAPON). An open road. Far off to the south-west,
 /// out of sight, five type-0 peds stand armed with nothing, 1, 2, 3 and 4,
@@ -1793,12 +1980,17 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         "explode_car" => build_explode_car(Boarded::Inside)?,
         "explode_car_parked" => build_explode_car(Boarded::Never)?,
         "explode_car_left" => build_explode_car(Boarded::GotOut)?,
+        "expl_last" => build_expl_last(Boarded::Inside)?,
+        "expl_last_left" => build_expl_last(Boarded::GotOut)?,
+        "expl_last_parked" => build_expl_last(Boarded::Never)?,
+        "remap_car" => build_remap_car()?,
+        "remap_car_edges" => build_remap_car_edges()?,
         "change_block" => build_change_block()?,
         "ped_weapon" => build_ped_weapon()?,
         _ => match ped_score_preset(preset) {
             Some(built) => built?,
             None => bail!(
-                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
+                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
             ),
         },
     };

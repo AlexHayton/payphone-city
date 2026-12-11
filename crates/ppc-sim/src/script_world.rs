@@ -288,6 +288,20 @@ pub trait ScriptWorld {
     /// it is written off or gone.
     fn car_health(&self, car: u64) -> i32;
 
+    /// `CARWAIT_TRIG`'s test (AmiGTA1's `car_still`): does the fleet's car
+    /// with this handle stand still, parked, left, wrecked or stopped where
+    /// it was sent? Not the car he drives or is getting into.
+    fn car_still(&self, _car: u64) -> bool {
+        false
+    }
+
+    /// `CARSTUCK_TRIG`'s extra test (AmiGTA1's `car_still` returning 2):
+    /// does the fleet's car with this handle stand on a block with no road
+    /// arrows?
+    fn car_off_road(&self, _car: u64) -> bool {
+        false
+    }
+
     /// Car `car`'s length in the original's pixels, which `PARK` reads as
     /// the car's +0x36 (a long car needs more room); `None` once it is gone.
     fn car_length(&self, car: u64) -> Option<i32>;
@@ -335,6 +349,11 @@ pub trait ScriptWorld {
     /// `EXPLODE_CAR`: car `car` blows up as any wrecked car does. A burnt-out
     /// wreck takes no more harm.
     fn car_explode(&mut self, _car: u64) {}
+
+    /// `REMAP_CAR`: car `car` repainted to `paint`, the number `SPRAY` shops
+    /// and `CHECK_CAR` use: 0 its own colours, 1 to 12 its style remaps.
+    /// Any other number leaves it as it is.
+    fn car_remap(&mut self, _car: u64, _paint: i32) {}
 
     /// Car `car` taken away (0x1eb60), if it is still there.
     fn car_remove(&mut self, _car: u64) {}
@@ -836,6 +855,31 @@ impl ScriptWorld for World {
         orig(x, y)
     }
 
+    /// A car in the fleet with no driver (parked, left, a wreck), or with
+    /// one and not moving (stopped where it was sent, or in a queue), as
+    /// AmiGTA1's `car_still` reads its traffic. The car he drives or is
+    /// getting into is not in the fleet.
+    fn car_still(&self, car: u64) -> bool {
+        let n = self.traffic.n;
+        self.traffic.cars[..n]
+            .iter()
+            .find(|c| car != 0 && !c.done && c.serial == car)
+            .is_some_and(|c| c.abandoned || c.speed == 0)
+    }
+
+    /// The nav grid has no arrows on the car's block, as AmiGTA1's
+    /// `script_car_still` reads it.
+    fn car_off_road(&self, car: u64) -> bool {
+        let n = self.traffic.n;
+        self.traffic.cars[..n]
+            .iter()
+            .find(|c| car != 0 && !c.done && c.serial == car)
+            .is_some_and(|c| {
+                let (bx, by) = c.block();
+                crate::traffic::roads::nav_dirs(&self.map, bx, by, c.layer) == 0
+            })
+    }
+
     fn car_health(&self, car: u64) -> i32 {
         let damage = if let crate::world::Doing::Entering(e) = &self.doing
             && e.serial == car
@@ -1048,6 +1092,27 @@ impl ScriptWorld for World {
         {
             self.say(format!("car: {car} written off - it goes up"));
         }
+    }
+
+    /// Wherever the car is: at his wheel, being got into, or in the fleet,
+    /// each keeping the paint its own way.
+    fn car_remap(&mut self, car: u64, paint: i32) {
+        if car == 0 || !(0..=ppc_formats::style::CAR_REMAPS as i32).contains(&paint) {
+            return;
+        }
+        let paint = paint as u8;
+        if let Some(d) = self.driven.as_mut().filter(|d| d.serial == car) {
+            d.veh.remap = (paint > 0).then_some(paint);
+        } else if let crate::world::Doing::Entering(e) = &mut self.doing
+            && e.serial == car
+        {
+            e.car.remap = paint;
+        } else if let Some(c) = self.traffic.car_mut(car) {
+            c.remap = i32::from(paint) - 1;
+        } else {
+            return;
+        }
+        self.say(format!("car: {car} repainted {paint}"));
     }
 
     /// AmiGTA1's `script_setbomb`: the car's own slot, else the first free

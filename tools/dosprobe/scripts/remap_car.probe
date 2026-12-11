@@ -1,0 +1,28 @@
+# What REMAP_CAR does (the `remap_car` overlay; docs/M6B_PROBES.md,
+# REMAP_CAR): PARKED_ON makes the model-18 car east of the player and
+# REMAP_CAR 1 103 104 3 10 repaints it at once. He gets in at
+# mission_incar.probe's time, and CHECK_CAR's colour test reads the paint.
+#
+#     cargo run -p ppc-tool -- probe-overlay remap_car --out tools/dosprobe/build/overlays/remap_car
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/remap_car \
+#         --script tools/dosprobe/scripts/remap_car.probe --out tools/dosprobe/out/remap_car \
+#         --cycles 150000 --fast --png
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/remap_car/*.bin
+#
+# The frames show the car's colour; the dumps give the score bits (10: it
+# paid, 100: p2, 1000: p3; once he is in, 10000: paint 3, 20000: 2,
+# 40000: 4, 160000: 0, the base colour, 80000: none of those). A second
+# model-18 car two blocks east is left unpainted, for comparison.
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+15000 shot start
+16000 memdump b160 0 a00000
+17000 shot before
+17130 tap enter 70
+19500 memdump b195 0 a00000
+21000 memdump b210 0 a00000
+21001 shot s210
+21500 quit

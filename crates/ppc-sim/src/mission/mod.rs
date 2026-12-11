@@ -407,6 +407,8 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::Arrowcar,
     Op::Arrowped,
     Op::RemapPed,
+    Op::RemapCar,
+    Op::ExplLast,
     Op::ChangePedType,
     Op::PedBack,
     Op::PedSendto,
@@ -459,9 +461,11 @@ pub const PARTIAL_OPS: &[Op] = &[];
 /// shops with the level (`World::load_section`, `Pickups::from_section`);
 /// when the mission runs, the crates are the script's `POWERUP_ON`s'. The
 /// VM fires `TRIGGER`s, `MPHONES`, `PHONE_TOGG`s, `CARTRIGGER`s,
-/// `DUM_MISSION_TRIG`s, `CORRECT_CAR_TRIG`s, `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s and
-/// `GUN_TRIG`s, counts with the counters, points at `TARGET`s, rings the
-/// `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
+/// `DUM_MISSION_TRIG`s, `CORRECT_CAR_TRIG`s, `CARDESTROY_TRIG`s,
+/// `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s, `GUN_TRIG`s, `GUN_SCREEN_TRIG`s,
+/// `CARWAIT_TRIG`s, `CARSTUCK_TRIG`s, `MOVING_TRIG_HIRED`s, `MOVING_TRIG`s,
+/// `CARBOMB_TRIG`s, `DUM_PED_BLOCK_TRIG`s and `PEDCAR_TRIG`s, counts with
+/// the counters, points at `TARGET`s, rings the `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
 /// `FUTURECAR` cars, puts down the `OBJECT`s, `FUTURE` drop-offs and
 /// `MAKEOBJ`'s `FUTURE` objects, makes
 /// the `DOOR`s in the map and opens and shuts
@@ -497,10 +501,20 @@ pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::ParkedPixels,
     DeclKind::Cartrigger,
     DeclKind::DumMissionTrig,
+    DeclKind::CorrectModTrig,
     DeclKind::CorrectCarTrig,
+    DeclKind::CardestroyTrig,
     DeclKind::DamageTrig,
     DeclKind::AltDamageTrig,
     DeclKind::GunTrig,
+    DeclKind::GunScreenTrig,
+    DeclKind::CarwaitTrig,
+    DeclKind::CarstuckTrig,
+    DeclKind::MovingTrigHired,
+    DeclKind::MovingTrig,
+    DeclKind::CarbombTrig,
+    DeclKind::DumPedBlockTrig,
+    DeclKind::PedcarTrig,
     DeclKind::Hells,
     DeclKind::Future,
     // Kept by the original, but nothing in a single-player game acts on it

@@ -1048,6 +1048,70 @@ fn dummy_drive_on_waits_for_the_assigned_driver_then_departs() {
 }
 
 #[test]
+fn a_pedcar_trig_fires_once_its_man_boards_its_car_and_survives_a_checkpoint() {
+    // [102]'s shape: `280 PEDCAR_TRIG 1500 165 162`. The job makes the man,
+    // `ENABLE`s the trigger and orders him into the car (type 2), then polls
+    // IS_PED_IN_CAR and drives off; the trigger's line blows the car up.
+    let text = b"[102]\nT, 22, sanb.cmp, 0,\n1 1\n\
+        2 1 (25,29,4) PLAYER 3280 256\n3280 1 (28,29,4) PARKED 0 0\n\
+        139 1 (1984,1888,256) FUTUREPED 0 0\n\
+        280 (0,0,0) PEDCAR_TRIG 1500 139 3280\n-1\n\
+        820 PED_ON 139 0 -1 147 0\n822 ENABLE 280 0 0 0 0\n\
+        823 CHANGE_PED_TYPE 139 0 -1 2 3280\n824 IS_PED_IN_CAR 139 0 824 0 0\n\
+        826 DUMMY_DRIVE_ON 3280 827 827 0 0\n827 DONOWT 0 0 0 0 0\n\
+        1500 DISABLE 280 0 0 0 0\n1501 SURVIVE 0 0 0 3 0\n\
+        1505 EXPLODE_CAR 3280 0 0 0 35000\n1510 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text).unwrap()[0];
+    let fresh = || {
+        let mut map = ped_arena();
+        for x in 5..45 {
+            map.set(x, 29, 2, block(ROAD | 0x08));
+        }
+        let mut w = world(&map, south(25, 29));
+        w.load_section(section);
+        assert!(w.start_mission());
+        w
+    };
+    let lines = |w: &World| {
+        w.mission
+            .as_ref()
+            .unwrap()
+            .running()
+            .iter()
+            .map(|j| j.1)
+            .collect::<Vec<_>>()
+    };
+    let mut w = fresh();
+    run(&mut w, Buttons::NONE, 8);
+    // He is on his way: the job polls, and the trigger waits.
+    assert_eq!(lines(&w), [824]);
+    assert_eq!(w.score.score, 0);
+    let parked = w.traffic.standing().find(|c| c.mission).unwrap().clone();
+    let saved = w.checkpoint().unwrap();
+    let mut w = fresh();
+    w.restore_checkpoint(&saved).unwrap();
+    let mut fired = false;
+    for _ in 0..250 {
+        if lines(&w).contains(&1501) {
+            fired = true;
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+    }
+    assert!(fired, "its line starts as he takes his seat");
+    assert!(w.traffic.has_driver(parked.serial));
+    for _ in 0..20 {
+        if lines(&w).contains(&1510) {
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+    }
+    // The job has sent the car off, and the trigger's line has blown it up.
+    assert_eq!(lines(&w), [827, 1510]);
+    assert_eq!(w.score.score, 35000);
+}
+
+#[test]
 fn dummy_drive_on_waits_with_a_car_on_driver() {
     let text = b"[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
         1 (12,15,4) FUTURECAR 0 0\n2 1 (8,12,4) PLAYER 1 256\n\
@@ -1575,6 +1639,88 @@ fn sendto_drives_the_car_to_its_trigger_which_fires_and_it_stops_there() {
 }
 
 #[test]
+fn an_enabled_moving_trig_hired_fires_as_its_car_passes_him_and_the_car_drives_on() {
+    // moving_trig_hired.probe's `mth_reach` staging: car 1 sent off as
+    // traffic by `DUMMYON`, passing him on a road two blocks away, and a
+    // `MOVING_TRIG_HIRED` on it `ENABLE`d, its own place far off. In
+    // DOSBox-X it fired as the car came within its radius of him, and the
+    // car drove on through D and S2: it is not sent to the trigger's place
+    // (docs/M6B_PROBES.md, MOVING_TRIG_HIRED).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (12,15,4) FUTURECAR 0 256\n2 1 (20,13,4) PLAYER 1 256\n\
+         3 (24,15,3) DUM_MISSION_TRIG 50 1 1\n4 (34,15,3) DUM_MISSION_TRIG 60 1 1\n\
+         5 (40,6,3) MOVING_TRIG_HIRED 1 3\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 ENABLE 3 0 0 0 0\n12 ENABLE 4 0 0 0 0\n\
+         13 ENABLE 5 0 0 0 0\n14 DUMMYON 1 0 0 0 0\n15 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 3 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 4 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..45, 5..25);
+    for x in 5..45 {
+        b.set(x, 15, 2, block(ROAD | 0x08));
+    }
+    let mut w = world(&b, south(20, 13));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    let mut fired = false;
+    let mut ticks = 0;
+    while w.score.score < 11000 {
+        run(&mut w, Buttons::NONE, 1);
+        fired |= log_has(&mut w, "he comes near car 1");
+        ticks += 1;
+        assert!(
+            ticks < 2000,
+            "the car never passed D and S2: score {}",
+            w.score.score
+        );
+    }
+    assert!(fired, "the trigger fired as the car passed him");
+}
+
+#[test]
+fn a_moving_trig_never_enabled_does_nothing_as_its_car_passes_him() {
+    // moving_trig.probe's `mt6_stock` staging: a stock-shaped
+    // `MOVING_TRIG` on car 1, never `ENABLE`d, as all eight stock ones
+    // are. In DOSBox-X the car passed him and every frame matched a run
+    // without it (docs/M6B_PROBES.md, MOVING_TRIG).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (12,15,4) FUTURECAR 0 256\n2 1 (20,13,4) PLAYER 1 256\n\
+         3 (24,15,3) DUM_MISSION_TRIG 50 1 1\n4 (34,15,3) DUM_MISSION_TRIG 60 1 1\n\
+         5 (0,0,0) MOVING_TRIG 1 3 4\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 ENABLE 3 0 0 0 0\n12 ENABLE 4 0 0 0 0\n\
+         14 DUMMYON 1 0 0 0 0\n15 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 3 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 4 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..45, 5..25);
+    for x in 5..45 {
+        b.set(x, 15, 2, block(ROAD | 0x08));
+    }
+    let mut w = world(&b, south(20, 13));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    let mut fired = false;
+    let mut ticks = 0;
+    while w.score.score < 11000 {
+        run(&mut w, Buttons::NONE, 1);
+        fired |= log_has(&mut w, "comes near car");
+        ticks += 1;
+        assert!(
+            ticks < 2000,
+            "the car never passed D and S2: score {}",
+            w.score.score
+        );
+    }
+    assert!(!fired, "a MOVING_TRIG never ENABLEd never fires");
+}
+
+#[test]
 fn a_service_car_is_kept_on_its_run_and_swept_as_traffic_once_released() {
     // service.rs hands a finished ambulance back to traffic with
     // `set_mission(false)` then `wake`; `wake` must not keep it.
@@ -1706,6 +1852,181 @@ fn explode_car_blows_up_the_car_he_drives_and_the_blast_wastes_him() {
         "it stays as a wreck"
     );
     assert_eq!(w.score.score, 0);
+}
+
+#[test]
+fn a_carbomb_trig_moves_the_job_on_as_the_bomb_shop_fits_his_stolen_car() {
+    // [102]'s `1430 ENABLE 3350` on `3350 (0,0,0) CARBOMB_TRIG 162 1445`:
+    // he steals car 162 and takes it to a bomb shop. Its line runs as the
+    // shop fits the bomb, while he still sits in the car (the owner,
+    // 2026-12-11), and its own DISABLE leaves it off. Here the car stands
+    // in the shop, so the bomb goes in as he gets in.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (16,15,4) FUTURECAR 0 512\n2 1 (15,15,4) PLAYER 1 256\n\
+         3 (0,0,0) CARBOMB_TRIG 1 50\n4 1 (16,15,4) BOMBSHOP 0 0\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 ENABLE 3 0 0 0 0\n12 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 3 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.score.score = 5_000;
+    run(&mut w, Buttons::NONE, 4);
+    assert!(!log_has(&mut w, "starts line 50"), "not before the bomb");
+    w.step(press(Buttons::ENTER));
+    let mut ticks = 0;
+    while w.score.score != 1_000 {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(
+            ticks < 300,
+            "the job never moved on: score {}",
+            w.score.score
+        );
+    }
+    assert_eq!(w.doing, Doing::Driving, "he is still at the wheel");
+    assert_eq!(w.bombs.iter().filter(|b| b.kind != 0).count(), 1);
+    // Spent: sitting on in the bombed car pays nothing more.
+    run(&mut w, Buttons::NONE, 50);
+    assert_eq!(w.score.score, 1_000);
+}
+
+#[test]
+fn a_correct_mod_trig_starts_its_line_as_he_gets_into_its_model_in_its_square() {
+    // correct_mod_trig.probe's first half: two `CORRECT_MOD_TRIG`s, never
+    // `ENABLE`d, on the square of a parked saloon (model 0). The saloon's
+    // starts its line as he takes the wheel; the bus's (model 1) is
+    // latched, firing without a line, and stays so as he drives off
+    // (DOSBox-X, docs/M6B_PROBES.md, CORRECT_MOD_TRIG).
+    use ppc_sim::mission::vm::TriggerState;
+
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 1 (16,15,4) PARKED 0 512\n2 1 (15,15,4) PLAYER 1 256\n\
+         3 (16,15,4) CORRECT_MOD_TRIG 50 1 0\n4 (16,15,4) CORRECT_MOD_TRIG 60 1 1\n-1\n\
+         10 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 3 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 4 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 4);
+    assert_eq!(w.score.score, 0, "on foot beside the car: nothing");
+    w.step(press(Buttons::ENTER));
+    let mut ticks = 0;
+    while w.score.score != 1_000 {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 300, "the line never ran: score {}", w.score.score);
+    }
+    assert_eq!(w.doing, Doing::Driving);
+    let state = |w: &World, t: usize| w.mission.as_ref().unwrap().triggers[t].state;
+    assert_eq!(state(&w, 0), TriggerState::Disabled);
+    assert_eq!(state(&w, 1), TriggerState::Firing, "the bus's is latched");
+    run(&mut w, Buttons::UP, 60);
+    assert_eq!(state(&w, 1), TriggerState::Firing);
+    assert_eq!(w.score.score, 1_000);
+}
+
+#[test]
+fn a_carstuck_trig_fires_for_a_car_standing_off_the_road_and_not_on_it() {
+    // [202]'s `23610 (0,0,0) CARSTUCK_TRIG 280 175`, twice: car 1 stands
+    // on grass, car 2 on a road with arrows, both in his view and both
+    // ENABLEd. Only the one off the road counts its 65 frames and pays
+    // (DOSBox-X, docs/M6B_PROBES.md, CARSTUCK_TRIG).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (13,15,4) FUTURECAR 0 512\n2 (17,15,4) FUTURECAR 0 512\n\
+         3 1 (15,15,4) PLAYER 1 256\n\
+         4 (0,0,0) CARSTUCK_TRIG 50 1\n5 (0,0,0) CARSTUCK_TRIG 60 2\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 PARKED_ON 2 0 0 0 0\n\
+         12 ENABLE 4 0 0 0 0\n13 ENABLE 5 0 0 0 0\n14 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 4 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 5 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    // A road running north (its arrows) down column 17; grass at (13,15).
+    for y in 5..25 {
+        b.set(17, y, 2, block(ROAD | 0x01));
+    }
+    b.set(13, 15, 2, block(FIELD));
+    let mut w = world(&b, south(15, 15));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 30);
+    assert!(!log_has(&mut w, "starts line 50"), "not before 65 frames");
+    let mut ticks = 30;
+    while w.score.score == 0 {
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 400, "the car on the grass never counted");
+    }
+    assert_eq!(w.score.score, 1_000);
+    // The car on the road never counts.
+    run(&mut w, Buttons::NONE, 400);
+    assert_eq!(w.score.score, 1_000);
+}
+
+#[test]
+fn a_dum_ped_block_trig_fires_as_its_man_walks_onto_its_square_enabled_or_not() {
+    // dum_ped_block_trig.probe on a street: two men walk 12 blocks west,
+    // each through a `DUM_PED_BLOCK_TRIG` of radius 2. U (on man 30) is
+    // never `ENABLE`d, E (on 31) is; both start their lines as the man's
+    // block comes two blocks from theirs, and not before (DOSBox-X,
+    // docs/M6B_PROBES.md, DUM_PED_BLOCK_TRIG).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         3 1 (15,15,4) PLAYER 1 256\n\
+         30 (1312,544,256) FUTUREPED 0 0\n31 (1312,1440,256) FUTUREPED 0 0\n\
+         50 (8,8,4) DUMMY 0 0\n51 (8,22,4) DUMMY 0 0\n\
+         40 (14,8,4) DUM_PED_BLOCK_TRIG 300 2 30\n\
+         41 (14,22,4) DUM_PED_BLOCK_TRIG 400 2 31\n-1\n\
+         10 PED_ON 30 0 0 0 0\n11 PED_ON 31 0 0 0 0\n12 ENABLE 41 0 0 0 0\n\
+         13 SET_PED_SPEED 30 0 0 2 0\n14 SET_PED_SPEED 31 0 0 2 0\n\
+         15 PED_SENDTO 50 0 0 30 0\n16 PED_SENDTO 51 0 0 31 0\n17 DONOWT 0 0 0 0 0\n\
+         300 DISABLE 40 0 0 0 0\n301 ARROW_OFF 0 -1 0 0 1000\n\
+         400 DISABLE 41 0 0 0 0\n401 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.traffic.clear();
+    w.peds.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 10);
+    let slot = |w: &World, label: i32| {
+        let vm = w.mission.as_ref().unwrap();
+        let d = vm.decls.iter().find(|d| d.label == label).unwrap();
+        usize::try_from(d.handle).unwrap()
+    };
+    let (p1, p2) = (slot(&w, 30), slot(&w, 31));
+    let block_x = |w: &World, s: usize| w.peds.p[s].x >> 21;
+    assert_eq!(block_x(&w, p1), 20);
+    let mut ticks = 0;
+    while w.score.score != 11_000 {
+        let (x1, x2) = (block_x(&w, p1), block_x(&w, p2));
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 2_000, "never fired: score {}", w.score.score);
+        // Not paid while a man's block was still three or more off.
+        if x1 > 16 {
+            assert_eq!(w.score.score % 10_000, 0, "U fired from block {x1}");
+        }
+        if x2 > 16 {
+            assert!(w.score.score < 10_000, "E fired from block {x2}");
+        }
+    }
+    assert!(block_x(&w, p1) >= 15 && block_x(&w, p2) >= 15);
+    // Each line disabled its own: walking on, nothing more.
+    run(&mut w, Buttons::NONE, 300);
+    assert_eq!(w.score.score, 11_000);
 }
 
 #[test]
@@ -7929,6 +8250,87 @@ fn a_chasing_cop_keeps_shoving_the_car_it_has_caught() {
 }
 
 #[test]
+fn remap_car_repaints_the_parked_car_and_it_keeps_the_paint_across_a_checkpoint() {
+    // MISSUK.INI's `3292 PARKED_ON 1008`, then `3305 REMAP_CAR 1008 0 0 3 0`.
+    // In gta8_uk.exe the car took paint 3, as CHECK_CAR reads it
+    // (docs/M6B_PROBES.md, REMAP_CAR).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (20,15,4) FUTURECAR 0 512\n2 1 (15,15,4) PLAYER 1 256\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 REMAP_CAR 1 0 0 3 10\n12 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || {
+        let mut w = world(&b, south(15, 15));
+        w.load_section(section);
+        assert!(w.start_mission());
+        w.drain_log();
+        w
+    };
+    let mut w = fresh();
+    let mut ticks = 0;
+    loop {
+        let log: Vec<String> = w.drain_log().into_iter().map(|l| l.text).collect();
+        if log.iter().any(|l| l.contains("mission: car 1 repainted 3")) {
+            let world = |l: &String| l.starts_with("car: ") && l.ends_with(" repainted 3");
+            assert!(log.iter().any(world), "{log:?}");
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 200, "REMAP_CAR never ran");
+    }
+    assert_eq!(w.score.score, 10, "p5");
+    let paints = |w: &World| w.traffic.standing().map(|c| c.remap).collect::<Vec<_>>();
+    assert_eq!(paints(&w), [2], "the fleet keeps paint 3 as remap 2");
+    let saved = w.checkpoint().unwrap();
+    let mut w = fresh();
+    w.restore_checkpoint(&saved).unwrap();
+    assert_eq!(paints(&w), [2]);
+}
+
+#[test]
+fn expl_last_blows_up_his_starting_car_before_he_has_driven_any() {
+    // London's `733 EXPL_LAST 0 0 0 0 0`. In GTA8.EXE, with the player never
+    // in a car, it blew up the car his PLAYER declaration names, not another
+    // parked one (docs/M6B_PROBES.md, EXPL_LAST).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 1 (20,15,4) PARKED 0 512\n3 1 (20,20,4) PARKED 0 512\n\
+         2 1 (15,15,4) PLAYER 1 256\n-1\n\
+         10 SURVIVE 0 0 0 5 0\n11 EXPL_LAST 0 0 0 0 10\n12 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    let mut ticks = 0;
+    loop {
+        let log: Vec<String> = w.drain_log().into_iter().map(|l| l.text).collect();
+        if log.iter().any(|l| l.contains("mission: his last car")) {
+            assert!(log.iter().any(|l| l.contains("blew up")), "{log:?}");
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+        ticks += 1;
+        assert!(ticks < 200, "EXPL_LAST never ran");
+    }
+    assert_eq!(w.score.score, 10, "p5 only: the blast pays nothing");
+    let wrecks: Vec<i64> = w
+        .traffic
+        .standing()
+        .filter(|c| c.wrecked)
+        .map(|c| c.y >> 16)
+        .collect();
+    assert_eq!(wrecks.len(), 1, "only his car");
+    assert!(
+        wrecks[0] < 18 * 64,
+        "the car at (20,15), not (20,20): {wrecks:?}"
+    );
+}
+
+#[test]
 fn a_cop_ahead_of_a_man_driving_on_stops_across_his_way() {
     // Owner, in the original: a police car that arrives in front of him does not ram, it stops
     // where he must swerve to miss it. He drives east at 3 px a tick along y = 13 towards a cop
@@ -7978,4 +8380,48 @@ fn a_cop_on_foot_shoots_at_a_guilty_man_driving_away() {
     let fired = w.weapons.stats.fired;
     run(&mut w, Buttons::UP, 150);
     assert!(w.weapons.stats.fired > fired, "the cop fired at his car");
+}
+
+#[test]
+fn remap_car_paint_0_restores_its_colours_and_13_or_minus_1_change_nothing() {
+    // Measured in gta8_uk.exe (docs/M6B_PROBES.md, REMAP_CAR): paint 0 after
+    // 3 brought back the car's own colours, and 13 and -1 left it as it was;
+    // each paid p5 and took p2, as did a car not yet made.
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (20,15,4) FUTURECAR 0 512\n6 (20,20,4) FUTURECAR 0 512\n\
+         2 1 (15,15,4) PLAYER 1 256\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 REMAP_CAR 1 0 0 3 1\n\
+         12 REMAP_CAR 1 0 0 13 2\n13 REMAP_CAR 1 0 0 -1 4\n\
+         14 REMAP_CAR 6 0 0 2 8\n15 REMAP_CAR 1 0 0 0 16\n16 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 15));
+    w.load_section(section);
+    assert!(w.start_mission());
+    let paints = |w: &World| w.traffic.standing().map(|c| c.remap).collect::<Vec<_>>();
+    let mut seen = Vec::new();
+    for _ in 0..200 {
+        run(&mut w, Buttons::NONE, 1);
+        if seen.last() != Some(&(w.score.score, paints(&w))) {
+            seen.push((w.score.score, paints(&w)));
+        }
+        if w.score.score == 31 {
+            break;
+        }
+    }
+    assert_eq!(
+        seen.iter()
+            .skip_while(|(s, _)| *s == 0)
+            .cloned()
+            .collect::<Vec<_>>(),
+        [
+            (1, vec![2]),
+            (3, vec![2]),
+            (7, vec![2]),
+            (15, vec![2]),
+            (31, vec![-1])
+        ],
+        "{seen:?}"
+    );
 }

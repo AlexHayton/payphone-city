@@ -92,13 +92,19 @@ numbering has been read yet.
 
 The test `london_uses_commands_gta8_lacks` holds all three facts.
 
+Two commands in GTA8.EXE's table are used only by London's scripts:
+`EXPL_LAST` (once in `MISSUK.INI`, once in `MISSUKE.INI`) and `REMAP_CAR`
+(42 lines in `MISSUK.INI`, 3 in `MISSUKE.INI`). ppc-sim runs both (see
+_What ppc-sim does_).
+
 ## Multiplayer
 
 The multiplayer sections are deathmatch and the Canonball Runs, numbered
 1000 and up in all three games. Multiplayer is out of scope. Four of their
 declaration kinds appear in no single-player section: `MIDPOINT_MULTI`,
 `MID_MULTI_SETUP`, `FINAL_MULTI` and `CANNON_START`. AmiGTA1 has none of
-them.
+them. One command appears only there too: `WAIT_FOR_PLAYERS`, on 60 lines
+in GTA's multiplayer sections and 12 in `MISSUK.INI`'s.
 
 ## What ppc-sim does
 
@@ -112,8 +118,8 @@ them.
     `KEEP_THIS_PROC`, `KILL_PROCESS`, `KILL_SIDE_PROC`, `KILL_SPEC_PROC`;
   - `SET_KILLTRIG` links a trigger to one recorded child process slot.
     The trigger ends that slot's occupant when it fires, except for
-    `ALT_DAMAGE_TRIG`. Twelve of the fourteen stock calls target
-    `CARDESTROY_TRIG`, whose firing condition is still unimplemented.
+    `ALT_DAMAGE_TRIG`. Twelve of the fourteen stock calls target a
+    `CARDESTROY_TRIG`.
   - triggers and counters: `ENABLE`, `DISABLE`, `COMPARE`, `INCCOUNT`, `DECCOUNT`;
   - player score and pursuit: `SCORE_CHECK` tests the current score against
     p1. As in AmiGTA1, the separate flag for having passed the threshold
@@ -265,6 +271,15 @@ them.
     owner's call; DOSBox-X left the probe's car whole), with the player in
     it if he drives it. Nobody is paid for the blast; a wreck takes no more
     harm. It pays p5 and takes p2.
+    `EXPL_LAST` (London only) blows up the player's last car the same way:
+    the car he sits in, else the one he last got out of, else the car his
+    `PLAYER` declaration names (DOSBox-X: all three went up, and the blast
+    killed him in or beside it). It pays p5 and takes p2.
+    `REMAP_CAR` (London only) repaints the named car to paint p4, numbered
+    as `SPRAY` and `CHECK_CAR` number paints (0 its own colours, 1 to 12
+    its style remaps; any other paint, or an unmade car, changes nothing).
+    It pays p5 and takes p2. London's `gta8_uk.exe` repainted the car;
+    GTA8.EXE paid and branched but left the paint.
     `SETBOMB` fits a bomb of kind p4 to the named car, as the bomb shop
     fits one: 1 armed by the player's fire, 2 a five-second fuse, 4 off
     once its damage is above 10, 6 off when he slows down, 0 disarmed.
@@ -344,10 +359,37 @@ them.
     `DAMAGE_TRIG`s and `ALT_DAMAGE_TRIG`s (once `ENABLE`d, when the car he
     drove into their square, a model car included, is wrecked there),
     `CORRECT_CAR_TRIG`s (once `ENABLE`d, when he drives the car their
-    third number names into their square) and `GUN_TRIG`s (when he fires a
+    third number names into their square), `CORRECT_MOD_TRIG`s (armed
+    from the start, when he drives a car of the model their third number
+    names into their square; a car of another model latches them, and the
+    right model then fires them anywhere until `DISABLE` and `ENABLE`
+    re-arm them: DOSBox-X), `CARDESTROY_TRIG`s (once
+    `ENABLE`d, when the car their third number names is a wreck in their
+    square and he is not at its wheel), `GUN_TRIG`s (when he fires a
     gun with his own block in their square,
     edge included; a punch, or a shot into the square from outside, does
-    not count: DOSBox-X, `M6B_PROBES.md`), counts
+    not count: DOSBox-X, `M6B_PROBES.md`), `GUN_SCREEN_TRIG`s (once
+    `ENABLE`d, when he fires a gun on foot while the man their second
+    number names is made, alive and on screen: DOSBox-X),
+    `CARWAIT_TRIG`s (once `ENABLE`d, when the car their second number
+    names has stood still on screen for 65 frames, parked or stopped where
+    it was sent, and he is not at its wheel: DOSBox-X),
+    `CARSTUCK_TRIG`s (the same, with the car on a block with no road
+    arrows; a still car on the road never counts, even one sent and held
+    there: DOSBox-X),
+    `MOVING_TRIG_HIRED`s (once `ENABLE`d, which gives one its car, when he
+    comes within its radius of the car its first number names; it starts
+    no line and does not send the car anywhere: DOSBox-X),
+    `MOVING_TRIG`s (the same, frame for frame; none of the eight stock
+    ones is ever `ENABLE`d, so none acts: DOSBox-X),
+    `CARBOMB_TRIG`s (once `ENABLE`d, when he is at the wheel of the car
+    their first number names and it has a bomb in it: the job moves on as
+    the bomb shop fits it, the owner says; their second number is the
+    line), `DUM_PED_BLOCK_TRIG`s (armed from the start, when the man
+    their third number names comes within their radius: DOSBox-X) and
+    `PEDCAR_TRIG`s (once `ENABLE`d, when the man their second number
+    names sits in the car their third number names; their first is the
+    line: AmiGTA1, not measured), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
     and places each `PARKED` car in the fleet. A `HELLS` is a parked bike
     and stands from the start in the same way. This is a guess: [2]'s
@@ -388,7 +430,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 39 of them, 4455 of the 4568 lines (97.5%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 49 of them, 4566 of the 4568 lines (99.9%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -546,32 +588,32 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  11 | `FUTURE`                 |    25 |   3 |   4 |    10 |     2 |     5 |     1 | yes     |
 |  17 | `BARRIER`                |    24 |   0 |   8 |     8 |     8 |     0 |     0 | yes     |
 |  13 | `CRANE`                  |    24 |   4 |   4 |     4 |     4 |     4 |     4 | yes     |
-|  59 | `CARDESTROY_TRIG`        |    23 |   0 |   0 |     1 |     4 |     9 |     9 |         |
-|  58 | `GUN_SCREEN_TRIG`        |    23 |   0 |   0 |     3 |     6 |     2 |    12 |         |
-|  60 | `CARWAIT_TRIG`           |    22 |   0 |   0 |     6 |     8 |     2 |     6 |         |
+|  59 | `CARDESTROY_TRIG`        |    23 |   0 |   0 |     1 |     4 |     9 |     9 | yes     |
+|  58 | `GUN_SCREEN_TRIG`        |    23 |   0 |   0 |     3 |     6 |     2 |    12 | yes     |
+|  60 | `CARWAIT_TRIG`           |    22 |   0 |   0 |     6 |     8 |     2 |     6 | yes     |
 |  57 | `GUN_TRIG`               |    20 |   3 |   3 |     0 |     0 |     5 |     9 | yes     |
 |  40 | `SPECIFIC_DOOR`          |    19 |   0 |   0 |     4 |     2 |    11 |     2 | yes     |
-|  53 | `MOVING_TRIG_HIRED`      |    14 |   0 |   0 |     3 |     5 |     4 |     2 |         |
+|  53 | `MOVING_TRIG_HIRED`      |    14 |   0 |   0 |     3 |     5 |     4 |     2 | yes     |
 |  34 | `MPHONES`                |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
 |  39 | `PHONE_TOGG`             |    12 |   1 |   1 |     2 |     2 |     3 |     3 | yes     |
-|  55 | `CARBOMB_TRIG`           |     9 |   0 |   0 |     2 |     1 |     3 |     3 |         |
+|  55 | `CARBOMB_TRIG`           |     9 |   0 |   0 |     2 |     1 |     3 |     3 | yes     |
 |  66 | `MISSION_COUNTER`        |     8 |   2 |   2 |     1 |     1 |     1 |     1 | yes     |
-|  32 | `MOVING_TRIG`            |     8 |   0 |   0 |     0 |     4 |     0 |     4 |         |
+|  32 | `MOVING_TRIG`            |     8 |   0 |   0 |     0 |     4 |     0 |     4 | yes     |
 |  27 | `HELLS`                  |     7 |   4 |   3 |     0 |     0 |     0 |     0 | yes     |
 |  68 | `MISSION_TOTAL`          |     7 |   1 |   1 |     1 |     2 |     1 |     1 | yes     |
 |  36 | `GTA_DEMAND`             |     6 |   3 |   3 |     0 |     0 |     0 |     0 | yes     |
 |   3 | `PLAYER`                 |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  67 | `SECRET_MISSION_COUNTER` |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
 |  41 | `TARGET_SCORE`           |     6 |   1 |   1 |     1 |     1 |     1 |     1 | yes     |
-|  69 | `CARSTUCK_TRIG`          |     5 |   0 |   0 |     0 |     0 |     3 |     2 |         |
+|  69 | `CARSTUCK_TRIG`          |     5 |   0 |   0 |     0 |     0 |     3 |     2 | yes     |
 |  70 | `BASIC_BARRIER`          |     4 |   0 |   0 |     0 |     4 |     0 |     0 | yes     |
 |  64 | `PARKED_PIXELS`          |     4 |   0 |   0 |     0 |     0 |     2 |     2 | yes     |
-|  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 |         |
+|  63 | `DUM_PED_BLOCK_TRIG`     |     3 |   0 |   0 |     0 |     3 |     0 |     0 | yes     |
 |  65 | `CHOPPER_ENDPOINT`       |     2 |   0 |   0 |     0 |     0 |     1 |     1 |         |
-|  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 |         |
+|  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 | yes     |
 |  56 | `DAMAGE_TRIG`            |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  31 | `MODEL_BARRIER`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
-|  61 | `PEDCAR_TRIG`            |     2 |   0 |   0 |     1 |     0 |     0 |     1 |         |
+|  61 | `PEDCAR_TRIG`            |     2 |   0 |   0 |     1 |     0 |     0 |     1 | yes     |
 |  33 | `SPECIFIC_BARR`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
 |  71 | `ALT_DAMAGE_TRIG`        |     1 |   0 |   0 |     1 |     0 |     0 |     0 | yes     |
 |  38 | `BOMBSHOP_COST`          |     1 |   0 |   1 |     0 |     0 |     0 |     0 | yes     |
@@ -579,3 +621,10 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 
 In the original's table but used by none of these sections: `CAR`, `DRIVER`, `MODEL`, `CLOCK`, `ESCORT`, `CARBOMB`, `ESCORTED`, `STOPPED`, `INIT`, `FUTUREDROP`, `DRIVER_PARK`, `ONETRIGGER`, `MODEL_DOOR`, `MY_MODEL`, `CLOCK_START`, `CLOCK_STOP`, `MIDPOINT_MULTI`, `MID_MULTI_SETUP`, `FINAL_MULTI`, `SPECIFIC_DOOR_BOMB`, `SETUP_SPEED`, `CANNON_START`.
 <!-- END ppc-tool mission coverage --markdown -->
+
+The two "used by none" lists count GTA's single-player sections only.
+Of their names, `WAIT_FOR_PLAYERS` and the four declaration kinds named
+under Multiplayer appear in multiplayer sections, and `EXPL_LAST` and
+`REMAP_CAR` appear in London's scripts. No mission file of the three games
+uses any of the rest, in single-player or multiplayer sections: 17 commands
+and 18 declaration kinds.

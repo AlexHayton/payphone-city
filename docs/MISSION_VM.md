@@ -522,6 +522,21 @@ missions.
     player caused pays). A burnt-out wreck takes no more harm, so a second
     `EXPLODE_CAR` on it does nothing. An unmade car, or a name that is no
     car, changes nothing; both pay and take `p2`.
+- **`EXPL_LAST`** blows up the player's last car as `EXPLODE_CAR` blows up
+  its car, then pays `p5` and takes `p2`. Only London uses it, always
+  `0 0 0 0 0`. In `MISSUK.INI`, 730 waits for him in any car, 80 frames
+  later 733 runs it, and 734 says "You dodgy fiddler!".
+  - **Which car** was measured in GTA8.EXE (docs/M6B_PROBES.md,
+    _EXPL_LAST_). It is the car `GET_CAR_INFO` captures for the `PLAYER`:
+    the one he sits in, else the one he last got out of, else the car his
+    `PLAYER` declaration names. Another parked car stayed whole each time.
+    The VM's `last_player_car` holds it.
+  - **He died** with it in GTA8.EXE: at the wheel, and standing at its door
+    after he got out. Here it goes up as under `EXPLODE_CAR` above: the car
+    he drives as a car bomb in it does, any other with the fleet's usual
+    blasts.
+  - With no car of his (no `PLAYER` car and none boarded), nothing
+    happens; it still pays and takes `p2`.
 - **`SETBOMB`** fits a bomb of kind `p4` to the car `p1` names, or takes
   its bomb away for kind 0, then pays `p5` and takes `p2` (AmiGTA1's
   `GTA_CMD_SETBOMB` and `script_setbomb`). The bomb is the bomb shop's
@@ -917,6 +932,21 @@ missions.
   compares the fleet serial and reads the current paint on each visit. A
   declaration without a bound car takes `p3`, including the single `HELLS`
   target while its bike is unspawned.
+- **`REMAP_CAR`** repaints `p1`'s car to paint `p4`, then pays `p5` and
+  takes `p2`. Only London uses it: 45 lines, paints 1 to 6, on cars the
+  script made with `PARKED_ON` (30) or `CAR_ON` (15). In `MISSUK.INI`'s
+  [4], 3298–3307 paint ten new cars 1 and 3 in turn.
+  - **Measured** (docs/M6B_PROBES.md, _REMAP_CAR_): in London's
+    `gta8_uk.exe`, `REMAP_CAR 1 103 104 3 10` paid 10, took `p2`, and the
+    car took the style's third remap. `CHECK_CAR` then matched paint 3, so
+    `p4` numbers paints as `SPRAY` and `CHECK_CAR` do. GTA8.EXE paid and
+    took `p2` too, but left the car's own colours; ppc-sim follows London,
+    the only user.
+  - Paint 0 brings back the car's own colours. A paint outside 0–12 (13
+    and -1 were measured), or an unmade car, changes nothing; each still
+    pays and takes `p2` (`gta8_uk.exe`, the same probes). The paint stays
+    with the car wherever it is: at his wheel, being got into, or in the
+    fleet.
 - **`IS_GOAL_DEAD`**: if `p1` has no health left, it pays and takes `p2`,
   otherwise `p3`. Health by `p1`'s kind:
   - a car (`CAR`, `PARKED`, `MODEL`, `ESCORT`, `ESCORTED`, `STOPPED`,
@@ -1090,7 +1120,9 @@ missions.
 
 There are up to 210 trigger records, numbered in load order. A declaration
 that creates a trigger stores the trigger index in its handle. Every trigger
-starts armed (state 1), but `DUM_MISSION_TRIG` starts disabled (state 4):
+starts armed (state 1), but `DUM_MISSION_TRIG`, `GUN_SCREEN_TRIG` and
+`CARWAIT_TRIG` start disabled (state 4), as DOSBox-X found them
+(`M6B_PROBES.md`):
 
 | Field    | Holds                                                                  |
 | -------- | ---------------------------------------------------------------------- |
@@ -1218,6 +1250,181 @@ trigger it checks every player:
   own trigger. Not measured: the two starting states differ only if he
   drives the car into the square before its `ENABLE`.
 
+**`CORRECT_MOD_TRIG` (type 15):**
+- Its line is its first number and its radius its second. Its third is a
+  car model (record +0xc): 4 in [102], 22 in [203].
+- It starts armed (DOSBox-X, `M6B_PROBES.md`). Both stock ones are
+  `ENABLE`d first anyway.
+- Armed, it goes firing when he drives any car into its square, edge
+  included. Firing, it starts its line as `TRIGGER` does once the car at
+  his wheel is its model, in its square or not. So the right model fires
+  it on entry. A wrong one latches it, and the right model then fires it
+  anywhere on the map.
+- The latch holds until a `DISABLE` and then an `ENABLE` re-arm it. [203]'s
+  job does this each time he leaves the model 22.
+- On foot it waits, armed or latched (AmiGTA1; not measured).
+
+**`DUM_PED_BLOCK_TRIG` (type 21):**
+- Its line is its first number and its radius its second. Its third names
+  a man (record +0xc), a `FUTUREPED`: [103]'s 741 in the bomb race and
+  9500 on patrol.
+- It starts armed (DOSBox-X, `M6B_PROBES.md`). [103]'s 747 is never
+  `ENABLE`d, and it fires as 741 reaches Sunview.
+- Armed, it starts its line as `TRIGGER` does once his block is within its
+  radius of its block, edge included (DOSBox-X). His car's block counts
+  while he sits in one. z is not looked at. The player's own block plays
+  no part.
+- Before he is made, and once he is dead or gone, it waits (AmiGTA1; not
+  measured).
+
+**`PEDCAR_TRIG` (type 30):**
+- Written `L (0,0,0) PEDCAR_TRIG <line> <man> <car>`: its line is its first
+  number, its second names a man (ppc-sim keeps him at record +0xc) and its
+  third a car. Both stock ones name a `FUTUREPED` and a `FUTURECAR`: [102]'s
+  280 on man 165 and car 162, and [203]'s 1040 on the Rasta, 1020, and the
+  bombed car, 1000. It has no radius, and its place is unused.
+- It fires when that man sits in that car, at the wheel or as a passenger.
+  It starts its line as `TRIGGER` does, ends its `SET_KILLTRIG` process,
+  and a process that ends on `-1` puts it back (AmiGTA1's `watch_tick`).
+  `CHANGE_PED_TYPE` type 2 seats him on the frame he reaches the car, and
+  the trigger fires on that frame. Before either is made, or once the car
+  is gone, it waits.
+- It starts disabled, as AmiGTA1 has it (not measured). Each stock job
+  `ENABLE`s it before `CHANGE_PED_TYPE` sends the man to the car, and its
+  line opens by `DISABLE`-ing it, so the starting state does not show.
+- In [102] the job's own `1491 IS_PED_IN_CAR` poll also sees him seated
+  and sends the car off with `DUMMY_DRIVE_ON`. The trigger's line waits 3
+  frames and blows the car up. In [203] the trigger is the only way to the
+  job's 20,000.
+- A passenger counting is a guess: AmiGTA1 has one "in a car" flag for
+  both, and no stock job puts the man in the back.
+
+**`CARDESTROY_TRIG` (type 28):**
+- Its line is its first number and its radius its second. Its third names
+  the car (record +0xc), a `FUTURECAR` in every stock one; most stand on
+  the same square as a `CORRECT_CAR_TRIG` for the same car ([202]'s 290
+  and 291 on bomb truck 283).
+- It fires when that car is written off with its own block in its square,
+  edge included, and the player is not at its wheel; where he stands plays
+  no part. A wreck he is still in fires once he is out of it. It starts its
+  line as `TRIGGER` does, ends its `SET_KILLTRIG` process, and a process
+  that ends on `-1` puts it back (AmiGTA1's `watch_tick`). Before the car
+  exists, or once it is gone, it waits.
+- It starts disabled, as AmiGTA1 has it; every stock one is `ENABLE`d
+  before its job needs it. Not measured.
+
+**`GUN_SCREEN_TRIG` (type 27):**
+- Written `L (0,0,0) GUN_SCREEN_TRIG <line> <man>`: its line is its first
+  number, and its second names the man it watches (record +0xc), a
+  `FUTUREPED` in every stock one. Its place plays no part.
+- It fires when he fires a gun on foot while that man is made, alive and on
+  screen: his pixel, or his car's while he sits in one, inside the view
+  `GENERAL_ONSCREEN` tests. It starts its line as `TRIGGER` does, ends its
+  `SET_KILLTRIG` process, and a process that ends on `-1` puts it back
+  (AmiGTA1's `watch_tick`). 21 of the 23 stock ones are `ENABLE`d by a
+  job, and 20 open their line by `DISABLE`-ing themselves.
+- **It starts disabled** (DOSBox-X, `M6B_PROBES.md`): one never `ENABLE`d
+  did not fire while he shot with its man on screen. So [103]'s 1696 and
+  1820, which no line `ENABLE`s, never fire: 1696 names line 6855, which
+  [103] lacks, and 1820's 7210 is reached anyway as its job runs on.
+- **Measured:** an `ENABLE`d one did not fire while he shot with its man 42
+  blocks away, and fired once he shot with the man on screen.
+- **Guessed, not measured:** shots from a car do not count, nor a dead man
+  (AmiGTA1); any gun counts (only the pistol was tried).
+
+**`CARWAIT_TRIG`:**
+- Written `L (0,0,0) CARWAIT_TRIG <line> <car>`: its line is its first
+  number, and its second names the car it watches, a `FUTURECAR` in all 22
+  stock ones. Its place plays no part. The original gives its record the
+  type of the declaration it watches, which is not decoded; ppc-sim gives
+  it a type of its own.
+- It fires when that car has stood still on screen for 65 frames running
+  (AmiGTA1: more than 64 of its ticks), and he is not at its wheel. Any
+  still car counts: one parked and never sent, or one sent with `SENDTO`
+  and stopped where it was sent. A frame it moves, leaves the screen, or
+  he drives it starts the count again. It starts its line as `TRIGGER`
+  does, ends its `SET_KILLTRIG` process, and a process that ends on `-1`
+  puts it back (AmiGTA1's `watch_tick`). Before the car exists, or once it
+  is gone, it waits.
+- **It starts disabled** (DOSBox-X, `M6B_PROBES.md`). 21 of the stock ones
+  are `ENABLE`d by a job, most just before it sends the car. [103]'s 1445,
+  which nothing names, never fires.
+- **Measured:** an `ENABLE`d one fired 2.5 to 3 s after its sent car
+  stopped (59 to 70 frames), and one on a car parked beside him, never
+  sent, fired about as long after its `ENABLE`. One on a car parked off
+  screen never fired in a minute.
+- **Guessed, not measured:** the exact count (AmiGTA1's 65); a wreck
+  counts as still, as a car stuck off the road does (AmiGTA1); the edge of
+  the screen is `GENERAL_ONSCREEN`'s view.
+
+**`CARSTUCK_TRIG` (type 32):**
+- Written `L (0,0,0) CARSTUCK_TRIG <line> <car>`, as `CARWAIT_TRIG`: all
+  five stock ones are in Vice City, on a car the job sends with `SENDTO`.
+  Their line has the driver get out early.
+- It is `CARWAIT_TRIG` with one more condition: the car stands on a block
+  with no road arrows. A still car on the road never counts, whether it is
+  parked, or sent and held there behind other cars (DOSBox-X,
+  `M6B_PROBES.md`). The count is a byte at record +0x17, and it fires at
+  65.
+- **It starts armed with no car** (record +0xc is -1), and does nothing
+  until an `ENABLE` gives it its car. ppc-sim loads it disarmed with its
+  car, which plays the same.
+- **Guessed, not measured:** as for `CARWAIT_TRIG` (his being at its
+  wheel, a wreck, the screen).
+
+**`MOVING_TRIG_HIRED` (type 22):**
+- Written `L (x,y,z) MOVING_TRIG_HIRED <car> <radius>`: its first number
+  names the car, a `FUTURECAR` the job drives with `DUMMYON` in all 14
+  stock ones, and its second is its radius. It names no line. Where the
+  job also `SENDTO`s the car, it stands on the car's destination.
+- **It starts armed with no car** (record +8 is -1), and an `ENABLE` gives
+  it the car's handle (DOSBox-X, `M6B_PROBES.md`). So one never `ENABLE`d
+  never fires: of the stock ones, only [102]'s 133, on Fu Ming's car,
+  ever acts.
+- It fires when his block is within its radius of the car's block,
+  wherever its own place is. It starts no line and is left started, so it
+  fires once until another `ENABLE`.
+- **The car is not sent to its place,** as AmiGTA1 has it: in DOSBox-X it
+  drove on as traffic, about half a second behind, and the rest of the
+  traffic changed. That effect is not decoded; ppc-sim does nothing to the
+  car.
+- **Guessed, not measured:** he counts on foot or in a car; it waits while
+  he drives the car, or once the car is gone; an `ENABLE` before the car
+  is made gives it none.
+
+**`CARBOMB_TRIG` (type 24):**
+- Written `L (x,y,z) CARBOMB_TRIG <car> <line>`: its first number names
+  the car and its second is its line. It has no radius, and its place is
+  unused (AmiGTA1); all but [102]'s 3110 stand at (0,0,0).
+- In 8 of the 9 stock ones he steals the car (`STEAL`, or `GET_CAR_INFO`
+  binds a `DUMMY` to the car he drives), the script `ENABLE`s the trigger
+  and an `ARROW` points at a bomb shop. The line moves the job on and
+  starts by `DISABLE`ing its own trigger. [103]'s 1680 watches a `DUMMY`
+  never bound and names a line that does not exist: it never acts.
+- It fires when he is at the wheel of its car and the car has a bomb in
+  it (AmiGTA1's `watch_tick`). The job moves on as the bomb shop fits the
+  bomb, while he still sits in the car (the owner, 2026-12-11).
+- **Guessed, not measured:** it starts disarmed (every stock one that
+  acts is `ENABLE`d first); any bomb counts, the shop's armed or not, or
+  a `SETBOMB`'s (no stock `SETBOMB` names one of these cars); it waits
+  before its car is made and once it is gone; it is started and linked to
+  its line like a `TRIGGER`, where AmiGTA1 makes it a one-shot, which
+  plays the same because each stock line `DISABLE`s it first.
+
+**`MOVING_TRIG` (type 11):**
+- Written `L (0,0,0) MOVING_TRIG <car> <radius> 4` in all 8 stock uses:
+  [103]'s four TV vans (radius 1) and [203]'s four cars to destroy
+  (radius 0), each a `FUTURECAR` the job drives with `DUMMYON`. None is
+  ever `ENABLE`d.
+- **It is a `MOVING_TRIG_HIRED`** (DOSBox-X, `M6B_PROBES.md`). It has the
+  same record, starts armed with no car, and takes its car's handle from
+  an `ENABLE`. Staged with the stock third number, it played frame for
+  frame as a `MOVING_TRIG_HIRED`, `ENABLE`d or not. So none of the stock
+  ones ever acts: the vans and cars do not react to him.
+- Its third number is kept at record +0xc. It is not a line. A value
+  other than 4 changed the car's course after it fired, which is not
+  decoded. ppc-sim drops it.
+
 **`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
 - Its line is its first number and its radius its second.
 - It latches on to the car he drives when that car comes within its radius
@@ -1240,9 +1447,12 @@ trigger it checks every player:
   shots from a car. ppc-sim counts any gun he fires on foot.
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
-`CORRECT_CAR_TRIG`, `SPRAY` and `COUNTER`, `ENABLE` simply re-arms the
-trigger. Doors/gates and watch
-triggers have additional per-kind behavior.
+`CORRECT_MOD_TRIG`, `CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`,
+`GUN_SCREEN_TRIG`, `CARWAIT_TRIG`, `CARSTUCK_TRIG`, `CARBOMB_TRIG`,
+`DUM_PED_BLOCK_TRIG`, `SPRAY` and `COUNTER`,
+`ENABLE`
+simply re-arms the trigger. For `MOVING_TRIG_HIRED` and `MOVING_TRIG` it also gives the
+trigger its car. Doors/gates and watch triggers have additional per-kind behavior.
 
 ## Crates
 

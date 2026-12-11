@@ -1,0 +1,161 @@
+# DUM_PED_BLOCK_TRIG in GTA8.EXE (docs/M6B_PROBES.md, DUM_PED_BLOCK_TRIG), on
+# the `dum_ped_block_trig` overlay (tools/dosprobe/dum_ped_block_trig_scenarios.py).
+# Three stock uses, all in [103]: `747 (160,209,4) DUM_PED_BLOCK_TRIG 2440 2
+# 741`, the bomb race, which no line ENABLEs, and the patrol's 9550 and 9560
+# on man 9500, both ENABLEd. AmiGTA1 fires one when its man (third number) is
+# within its radius of its block, and arms none at load.
+#
+# A trigger on his start block makes P1 at (66,124) and P2 at (66,132) and
+# walks both 12 blocks west, P1 through U (never ENABLEd, pays 1,000) and P2
+# through E (ENABLEd, pays 10,000), each at (60,y) with radius 2. Nobody
+# touches a key; a dump and a frame every quarter second from 12 to 18 s,
+# while they walk into the squares, then every half second to 40 s.
+#
+#     python3 tools/dosprobe/dum_ped_block_trig_scenarios.py tools/dosprobe/build/overlays/dum_ped_block_trig
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/dum_ped_block_trig \
+#         --script tools/dosprobe/scripts/dum_ped_block_trig.probe --out tools/dosprobe/out/dum_ped_block_trig \
+#         --cycles 150000 --fast --png --timeout 900
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/dum_ped_block_trig/d*.bin
+3500 tap esc 80
+5500 tap enter 80
+8500 tap enter 80
+10000 tap enter 80
+12000 memdump d12000 0 a00000
+12001 shot s12000
+12250 memdump d12250 0 a00000
+12251 shot s12250
+12500 memdump d12500 0 a00000
+12501 shot s12500
+12750 memdump d12750 0 a00000
+12751 shot s12750
+13000 memdump d13000 0 a00000
+13001 shot s13000
+13250 memdump d13250 0 a00000
+13251 shot s13250
+13500 memdump d13500 0 a00000
+13501 shot s13500
+13750 memdump d13750 0 a00000
+13751 shot s13750
+14000 memdump d14000 0 a00000
+14001 shot s14000
+14250 memdump d14250 0 a00000
+14251 shot s14250
+14500 memdump d14500 0 a00000
+14501 shot s14500
+14750 memdump d14750 0 a00000
+14751 shot s14750
+15000 memdump d15000 0 a00000
+15001 shot s15000
+15250 memdump d15250 0 a00000
+15251 shot s15250
+15500 memdump d15500 0 a00000
+15501 shot s15500
+15750 memdump d15750 0 a00000
+15751 shot s15750
+16000 memdump d16000 0 a00000
+16001 shot s16000
+16250 memdump d16250 0 a00000
+16251 shot s16250
+16500 memdump d16500 0 a00000
+16501 shot s16500
+16750 memdump d16750 0 a00000
+16751 shot s16750
+17000 memdump d17000 0 a00000
+17001 shot s17000
+17250 memdump d17250 0 a00000
+17251 shot s17250
+17500 memdump d17500 0 a00000
+17501 shot s17500
+17750 memdump d17750 0 a00000
+17751 shot s17750
+18000 memdump d18000 0 a00000
+18001 shot s18000
+18500 memdump d18500 0 a00000
+18501 shot s18500
+19000 memdump d19000 0 a00000
+19001 shot s19000
+19500 memdump d19500 0 a00000
+19501 shot s19500
+20000 memdump d20000 0 a00000
+20001 shot s20000
+20500 memdump d20500 0 a00000
+20501 shot s20500
+21000 memdump d21000 0 a00000
+21001 shot s21000
+21500 memdump d21500 0 a00000
+21501 shot s21500
+22000 memdump d22000 0 a00000
+22001 shot s22000
+22500 memdump d22500 0 a00000
+22501 shot s22500
+23000 memdump d23000 0 a00000
+23001 shot s23000
+23500 memdump d23500 0 a00000
+23501 shot s23500
+24000 memdump d24000 0 a00000
+24001 shot s24000
+24500 memdump d24500 0 a00000
+24501 shot s24500
+25000 memdump d25000 0 a00000
+25001 shot s25000
+25500 memdump d25500 0 a00000
+25501 shot s25500
+26000 memdump d26000 0 a00000
+26001 shot s26000
+26500 memdump d26500 0 a00000
+26501 shot s26500
+27000 memdump d27000 0 a00000
+27001 shot s27000
+27500 memdump d27500 0 a00000
+27501 shot s27500
+28000 memdump d28000 0 a00000
+28001 shot s28000
+28500 memdump d28500 0 a00000
+28501 shot s28500
+29000 memdump d29000 0 a00000
+29001 shot s29000
+29500 memdump d29500 0 a00000
+29501 shot s29500
+30000 memdump d30000 0 a00000
+30001 shot s30000
+30500 memdump d30500 0 a00000
+30501 shot s30500
+31000 memdump d31000 0 a00000
+31001 shot s31000
+31500 memdump d31500 0 a00000
+31501 shot s31500
+32000 memdump d32000 0 a00000
+32001 shot s32000
+32500 memdump d32500 0 a00000
+32501 shot s32500
+33000 memdump d33000 0 a00000
+33001 shot s33000
+33500 memdump d33500 0 a00000
+33501 shot s33500
+34000 memdump d34000 0 a00000
+34001 shot s34000
+34500 memdump d34500 0 a00000
+34501 shot s34500
+35000 memdump d35000 0 a00000
+35001 shot s35000
+35500 memdump d35500 0 a00000
+35501 shot s35500
+36000 memdump d36000 0 a00000
+36001 shot s36000
+36500 memdump d36500 0 a00000
+36501 shot s36500
+37000 memdump d37000 0 a00000
+37001 shot s37000
+37500 memdump d37500 0 a00000
+37501 shot s37500
+38000 memdump d38000 0 a00000
+38001 shot s38000
+38500 memdump d38500 0 a00000
+38501 shot s38500
+39000 memdump d39000 0 a00000
+39001 shot s39000
+39500 memdump d39500 0 a00000
+39501 shot s39500
+40000 memdump d40000 0 a00000
+40001 shot s40000
+40500 quit
