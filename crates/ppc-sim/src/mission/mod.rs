@@ -462,7 +462,7 @@ pub const PARTIAL_OPS: &[Op] = &[];
 /// `DUM_MISSION_TRIG`s, `CORRECT_CAR_TRIG`s, `CARDESTROY_TRIG`s,
 /// `DAMAGE_TRIG`s, `ALT_DAMAGE_TRIG`s, `GUN_TRIG`s, `GUN_SCREEN_TRIG`s,
 /// `CARWAIT_TRIG`s, `CARSTUCK_TRIG`s, `MOVING_TRIG_HIRED`s, `MOVING_TRIG`s,
-/// `CARBOMB_TRIG`s and `DUM_PED_BLOCK_TRIG`s, counts with
+/// `CARBOMB_TRIG`s, `DUM_PED_BLOCK_TRIG`s and `PEDCAR_TRIG`s, counts with
 /// the counters, points at `TARGET`s, rings the `TELEPHONE`s, makes the `PARKED`, `PARKED_PIXELS`, `HELLS` and
 /// `FUTURECAR` cars, puts down the `OBJECT`s, `FUTURE` drop-offs and
 /// `MAKEOBJ`'s `FUTURE` objects, makes
@@ -512,6 +512,7 @@ pub const READ_DECLS: &[DeclKind] = &[
     DeclKind::MovingTrig,
     DeclKind::CarbombTrig,
     DeclKind::DumPedBlockTrig,
+    DeclKind::PedcarTrig,
     DeclKind::Hells,
     DeclKind::Future,
     // Kept by the original, but nothing in a single-player game acts on it

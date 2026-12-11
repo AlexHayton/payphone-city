@@ -691,6 +691,16 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - The y edge is the same as the x edge, z is not looked at, and the kill link (`SET_KILLTRIG`) works as on any trigger.
   - **ppc-sim:** `TYPE_DUM_PED_BLOCK_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the man's label in `Trigger::arg` and starts it armed. `Vm::watched_ped_block` gives his block. VM tests `*dum_ped_block_trig*`; synthetic `a_dum_ped_block_trig_fires_as_its_man_walks_onto_its_square_enabled_or_not`.
 
+- [x] **PEDCAR_TRIG** (no probe)
+  - 2 uses, each `L (0,0,0) PEDCAR_TRIG <line> <man> <car>`. [102]'s `280 PEDCAR_TRIG 1500 165 162`: `1475 PED_ON 165`, `1477 ENABLE 280`, `1490 CHANGE_PED_TYPE 165 0 -1 2 162`, then the job polls `1491 IS_PED_IN_CAR` and drives off with `1495 DUMMY_DRIVE_ON 162`. Line 1500 `DISABLE`s 280, waits 3 frames, blows up car 162 and ends the mission (35,000). [203]'s `1040 PEDCAR_TRIG 1170 1020 1000` is "Vice is Painless": `1133 ENABLE 1040`, the Rasta (1020) walks over, and `1160 CHANGE_PED_TYPE 1020 -1 -1 2 1000` sends him into the bombed car. Line 1170 is the only way to `1190 EXPLODE_CAR 1000 … 20000` and `MISSION_END`.
+  - **Why no probe:** both stock ones are `ENABLE`d before their man can get in, and he gets in only when `CHANGE_PED_TYPE` 2 sends him. Its starting state, and whether a passenger counts, do not show in any stock job.
+  - **Guessed, not measured (AmiGTA1's `watch_tick`):**
+    - It fires when the man sits in the car and starts its line as `TRIGGER` does. A line ending on `-1` re-arms it, and the kill link (`SET_KILLTRIG`) works as on any trigger.
+    - It starts disabled.
+    - It fires on the frame he is seated. AmiGTA1 also seats a type-2 man it finds beside the car; ppc-sim's own type-2 boarding does that.
+    - A passenger counts (AmiGTA1 has one "in a car" flag for both).
+  - **ppc-sim:** `TYPE_PEDCAR_TRIG` in `Vm::scan_triggers` and `Vm::fire`. The loader keeps the man in `Trigger::arg` and starts it disabled. `Vm::pedcar_seated` reads the car from the declaration's third number. VM tests `*pedcar_trig*`; synthetic `a_pedcar_trig_fires_once_its_man_boards_its_car_and_survives_a_checkpoint`.
+
 - [x] **CARSTUCK_TRIG**
   - 5 uses, all in Vice City, each `L (0,0,0) CARSTUCK_TRIG <line> <car>` on a `FUTURECAR` that the job drives with `DUMMYON`/`SENDTO`: [202]'s 23610 (car 175, the courier the first job sends to `DUM_MISSION_TRIG 179`), 23620 and 23631, and [203]'s 2190 and 15191. Three sit beside a `CARWAIT_TRIG` on the same car. The job `ENABLE`s it as the drive starts. Its line `DISABLE`s it and has the driver get out early (`GET_DRIVER_INFO`, `PED_OUT_OF_CAR`), as he would on arrival. AmiGTA1 plays it as `CARWAIT_TRIG` (still on screen for more than 64 ticks) with its car on a block with no road arrows. Open: is "off the road" the original's rule, or does a sent car held on the road count? Does it start armed?
   - **Overlays:** [103] staged as `carwait.probe`, written out in the header of `tools/dosprobe/scripts/carstuck.probe`. Each trigger disables itself and pays its own digit:

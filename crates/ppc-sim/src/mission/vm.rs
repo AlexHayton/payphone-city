@@ -98,6 +98,9 @@ const TYPE_MOVING_TRIG: u8 = 11;
 const TYPE_CARBOMB_TRIG: u8 = 24;
 /// Fires when the man its third number names comes within its radius.
 const TYPE_DUM_PED_BLOCK_TRIG: u8 = 21;
+/// Fires when the man its second number names sits in the car its third
+/// number names.
+const TYPE_PEDCAR_TRIG: u8 = 30;
 /// `HELL_ON`'s car: the original makes this model (a bike) whatever its
 /// `FUTURECAR` says (AmiGTA1's `GTA_HELL_MODEL`).
 const HELL_MODEL: i32 = 3;
@@ -910,6 +913,22 @@ impl Vm {
                     .and_then(|h| self.triggers.get_mut(h))
                 {
                     t.arg = d.nums.get(2).copied().unwrap_or(-1);
+                }
+            }
+            // A `PEDCAR_TRIG`, `L (0,0,0) PEDCAR_TRIG <line> <man> <car>`,
+            // keeps its man at +0xc; its car is read from the declaration's
+            // third number. It has no radius, and its place is unused
+            // (AmiGTA1). It starts disarmed, as AmiGTA1 has it (not
+            // measured): both stock ones are `ENABLE`d before
+            // `CHANGE_PED_TYPE` sends their man to the car.
+            Some(DeclKind::PedcarTrig) => {
+                decl.handle = self.make_trigger(TYPE_PEDCAR_TRIG, index, &decl, a, 0);
+                if let Some(t) = usize::try_from(decl.handle)
+                    .ok()
+                    .and_then(|h| self.triggers.get_mut(h))
+                {
+                    t.arg = b;
+                    t.state = TriggerState::Disabled;
                 }
             }
             Some(k) => {
@@ -1740,6 +1759,7 @@ impl Vm {
                         | TYPE_MOVING_TRIG
                         | TYPE_CARBOMB_TRIG
                         | TYPE_DUM_PED_BLOCK_TRIG
+                        | TYPE_PEDCAR_TRIG
                 )
             {
                 continue;
@@ -1811,6 +1831,22 @@ impl Vm {
                         .watched_ped_block(t, w)
                         .is_some_and(|(px, py)| near(trig.block, trig.radius, px, py))
                 {
+                    self.triggers[t].state = TriggerState::Firing;
+                    self.fire(t, bx, by);
+                    let kill = self.triggers[t].kill;
+                    if kill > -1 {
+                        self.kill(kill as usize);
+                    }
+                }
+                continue;
+            }
+            // `PEDCAR_TRIG`'s own check: the man it names sits in the car
+            // its declaration's third number names (AmiGTA1's
+            // `watch_tick`). `step_boarding` has seated this frame's
+            // arrivals already. Before either is made, or once the car is
+            // gone, it waits. His block and its place play no part.
+            if kind == TYPE_PEDCAR_TRIG {
+                if state == TriggerState::Armed && self.pedcar_seated(t, w) {
                     self.triggers[t].state = TriggerState::Firing;
                     self.fire(t, bx, by);
                     let kill = self.triggers[t].kill;
@@ -2000,6 +2036,7 @@ impl Vm {
             | TYPE_CARWAIT_TRIG
             | TYPE_CARSTUCK_TRIG
             | TYPE_DUM_PED_BLOCK_TRIG
+            | TYPE_PEDCAR_TRIG
             // AmiGTA1 makes a `CARBOMB_TRIG` a one-shot, disabled and
             // unlinked; every stock line `DISABLE`s its own trigger
             // first, so the two play the same.
@@ -2464,6 +2501,21 @@ impl Vm {
             && self
                 .target_pixels(label, w)
                 .is_some_and(|[x, y, _]| w.player_view().shows(x, y))
+    }
+
+    /// Does the man `PEDCAR_TRIG` `t` names sit in the car its
+    /// declaration's third number names, at the wheel or as a passenger?
+    /// AmiGTA1 has one "in a car" flag for both; a passenger counting is a
+    /// guess, as no stock one has one.
+    fn pedcar_seated(&self, t: usize, w: &dyn ScriptWorld) -> bool {
+        let trig = &self.triggers[t];
+        let Some(&car_label) = self.decls[trig.decl].nums.get(2) else {
+            return false;
+        };
+        let Some(car) = self.bound_car(self.decl_index(car_label)) else {
+            return false;
+        };
+        self.occupied_seat(trig.arg, w) == Some(self.cars[car])
     }
 
     /// The block of the man `DUM_PED_BLOCK_TRIG` `t` watches: his car's
@@ -5197,7 +5249,7 @@ fn trigger_type(k: DeclKind) -> Option<u8> {
         K::GunTrig => 26,
         K::GunScreenTrig => 27,
         K::CardestroyTrig => 28,
-        K::PedcarTrig => 30,
+        K::PedcarTrig => TYPE_PEDCAR_TRIG,
         K::CannonStart => 31,
         K::CarstuckTrig => TYPE_CARSTUCK_TRIG,
         K::AltDamageTrig => 33,
@@ -5351,6 +5403,9 @@ mod tests {
         model_returns: usize,
         /// He fired a gun this frame.
         fired: bool,
+        /// Type-2 drivers to seat next frame (slot, serial, car): each car
+        /// then has a driver at its wheel.
+        boards: Vec<(usize, u64, u64)>,
     }
 
     /// A car `car_on` made: its handle, what it was asked for, and where it
@@ -5464,6 +5519,12 @@ mod tests {
         fn ped_remap(&mut self, _: u64, _: i32) {}
         fn ped_type(&mut self, serial: u64, ty: i32, goal: PedGoal) {
             self.ped_types.push((serial, ty, goal));
+        }
+        fn board_mission_drivers(&mut self) -> Vec<(usize, u64, u64)> {
+            let boards = std::mem::take(&mut self.boards);
+            self.drivers_in
+                .extend(boards.iter().map(|&(_, _, car)| car));
+            boards
         }
         fn ped_sendto(&mut self, serial: u64, at: [i32; 3], _: i32) {
             self.sent.push((serial, at));
@@ -7947,6 +8008,120 @@ mod tests {
         // Enabled after the wait: it fires, pays, and the linked process
         // ends.
         frames(&mut v, &mut w, 10);
+        assert_eq!(w.paid, [100]);
+        assert!(!v.procs[4].in_use);
+    }
+
+    /// [102]'s `280 (0,0,0) PEDCAR_TRIG 1500 165 162`: man
+    /// `165 (10590,8734,256) FUTUREPED 0 0` and car
+    /// `162 (165,134,4) FUTURECAR 1 256`. 163 is a second car and 166 a
+    /// second man, as no stock section has them.
+    const PEDCAR_DECLS: &str = "162 (165,134,4) FUTURECAR 1 256\n\
+        163 (167,134,4) FUTURECAR 1 256\n\
+        165 (10590,8734,256) FUTUREPED 0 0\n\
+        166 (10600,8734,256) FUTUREPED 0 0\n\
+        280 (0,0,0) PEDCAR_TRIG 1500 165 162\n-1\n";
+
+    #[test]
+    fn a_pedcar_trig_starts_disabled_and_fires_once_enabled_with_its_man_in_its_car() {
+        let mut v = vm(&format!(
+            "{PEDCAR_DECLS}0 PARKED_ON 162 0 0 0 0\n1 PED_ON 165 0 0 0 0\n\
+             2 SURVIVE 0 0 0 6 0\n3 ENABLE 280 0 0 0 0\n4 DONOWT 0 0 0 0 0\n\
+             1500 DISABLE 280 0 0 0 0\n1501 SURVIVE 0 -1 0 1000 0\n-1\n"
+        ));
+        assert_eq!(v.triggers[0].kind, TYPE_PEDCAR_TRIG);
+        assert_eq!(v.triggers[0].line, 1500);
+        assert_eq!(v.triggers[0].arg, 165);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+        let mut w = Fake {
+            block: Some((10, 10)),
+            spawns_peds: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 3);
+        assert_eq!(on(&v), (2, "SURVIVE"));
+        // He sits in car 162 while it is disabled: nothing.
+        w.boards.push((0, 9001, 7000));
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.seated_drivers, BTreeMap::from([(165, 7000)]));
+        assert!(jobs(&v).is_empty());
+        // Enabled with him already in it: it fires on the next scan, and
+        // its line disables it.
+        while on(&v).0 != 4 {
+            frames(&mut v, &mut w, 1);
+        }
+        frames(&mut v, &mut w, 2);
+        assert_eq!(jobs(&v), vec![(4, 1501, "SURVIVE")]);
+        assert_eq!(v.triggers[0].state, TriggerState::Disabled);
+    }
+
+    #[test]
+    fn a_pedcar_trig_wants_its_own_man_in_its_own_car_and_rearms_on_minus_one() {
+        let script = |boards: &[(usize, u64, u64)]| {
+            let mut v = vm(&format!(
+                "{PEDCAR_DECLS}0 PARKED_ON 162 0 0 0 0\n1 PARKED_ON 163 0 0 0 0\n\
+                 2 PED_ON 165 0 0 0 0\n3 PED_ON 166 0 0 0 0\n4 ENABLE 280 0 0 0 0\n\
+                 5 DONOWT 0 0 0 0 0\n1500 SURVIVE 0 -1 0 4 0\n-1\n"
+            ));
+            let mut w = Fake {
+                block: Some((10, 10)),
+                spawns_peds: true,
+                ..Fake::default()
+            };
+            frames(&mut v, &mut w, 6);
+            assert_eq!(on(&v), (5, "DONOWT"));
+            assert_eq!(v.triggers[0].state, TriggerState::Armed);
+            w.boards.extend_from_slice(boards);
+            frames(&mut v, &mut w, 1);
+            (v, w)
+        };
+        // 165 is 9001 and 166 is 9002; 162 is 7000 and 163 is 7001. The
+        // other man in its car, or its man in the other car: nothing.
+        for boards in [[(0, 9002, 7000)], [(0, 9001, 7001)]] {
+            let (mut v, mut w) = script(&boards);
+            frames(&mut v, &mut w, 8);
+            assert!(jobs(&v).is_empty(), "{boards:?}");
+            assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        }
+        // Its man in its car: it fires the frame he is seated. Its line's
+        // -1 puts it back, and as he still sits there, it fires again.
+        let (mut v, mut w) = script(&[(0, 9001, 7000)]);
+        assert_eq!(jobs(&v), vec![(4, 1500, "SURVIVE")]);
+        assert_eq!(v.triggers[0].state, TriggerState::Started);
+        for _ in 0..10 {
+            if v.triggers[0].state == TriggerState::Armed {
+                break;
+            }
+            frames(&mut v, &mut w, 1);
+        }
+        assert!(jobs(&v).is_empty());
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(jobs(&v), vec![(4, 1500, "SURVIVE")]);
+        // Its car gone: the seat is gone, and it waits.
+        w.made.remove(0);
+        frames(&mut v, &mut w, 8);
+        assert!(jobs(&v).is_empty());
+        assert_eq!(v.triggers[0].state, TriggerState::Armed);
+    }
+
+    #[test]
+    fn a_pedcar_trig_ends_its_set_killtrig_process_when_it_fires() {
+        let mut v = vm(&format!(
+            "{PEDCAR_DECLS}0 PARKED_ON 162 0 0 0 0\n1 PED_ON 165 0 0 0 0\n\
+             2 KICKSTART 100 0 0 -1 -1\n3 SET_KILLTRIG 280 0 0 2 1\n\
+             4 ENABLE 280 0 0 0 0\n5 DONOWT 0 0 0 0 0\n\
+             100 DONOWT 0 0 0 0 0\n1500 DISABLE 280 -1 0 0 100\n-1\n"
+        ));
+        let mut w = Fake {
+            block: Some((10, 10)),
+            spawns_peds: true,
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 6);
+        assert!(v.procs[4].in_use);
+        w.boards.push((0, 9001, 7000));
+        frames(&mut v, &mut w, 2);
         assert_eq!(w.paid, [100]);
         assert!(!v.procs[4].in_use);
     }

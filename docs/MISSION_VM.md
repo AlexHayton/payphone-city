@@ -1247,6 +1247,28 @@ trigger it checks every player:
 - Before he is made, and once he is dead or gone, it waits (AmiGTA1; not
   measured).
 
+**`PEDCAR_TRIG` (type 30):**
+- Written `L (0,0,0) PEDCAR_TRIG <line> <man> <car>`: its line is its first
+  number, its second names a man (ppc-sim keeps him at record +0xc) and its
+  third a car. Both stock ones name a `FUTUREPED` and a `FUTURECAR`: [102]'s
+  280 on man 165 and car 162, and [203]'s 1040 on the Rasta, 1020, and the
+  bombed car, 1000. It has no radius, and its place is unused.
+- It fires when that man sits in that car, at the wheel or as a passenger.
+  It starts its line as `TRIGGER` does, ends its `SET_KILLTRIG` process,
+  and a process that ends on `-1` puts it back (AmiGTA1's `watch_tick`).
+  `CHANGE_PED_TYPE` type 2 seats him on the frame he reaches the car, and
+  the trigger fires on that frame. Before either is made, or once the car
+  is gone, it waits.
+- It starts disabled, as AmiGTA1 has it (not measured). Each stock job
+  `ENABLE`s it before `CHANGE_PED_TYPE` sends the man to the car, and its
+  line opens by `DISABLE`-ing it, so the starting state does not show.
+- In [102] the job's own `1491 IS_PED_IN_CAR` poll also sees him seated
+  and sends the car off with `DUMMY_DRIVE_ON`. The trigger's line waits 3
+  frames and blows the car up. In [203] the trigger is the only way to the
+  job's 20,000.
+- A passenger counting is a guess: AmiGTA1 has one "in a car" flag for
+  both, and no stock job puts the man in the back.
+
 **`CARDESTROY_TRIG` (type 28):**
 - Its line is its first number and its radius its second. Its third names
   the car (record +0xc), a `FUTURECAR` in every stock one; most stand on

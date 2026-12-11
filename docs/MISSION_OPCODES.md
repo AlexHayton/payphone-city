@@ -92,13 +92,18 @@ numbering has been read yet.
 
 The test `london_uses_commands_gta8_lacks` holds all three facts.
 
+Two commands in GTA8.EXE's table are used only by London's scripts:
+`EXPL_LAST` (once in `MISSUK.INI`, once in `MISSUKE.INI`) and `REMAP_CAR`
+(42 lines in `MISSUK.INI`, 3 in `MISSUKE.INI`).
+
 ## Multiplayer
 
 The multiplayer sections are deathmatch and the Canonball Runs, numbered
 1000 and up in all three games. Multiplayer is out of scope. Four of their
 declaration kinds appear in no single-player section: `MIDPOINT_MULTI`,
 `MID_MULTI_SETUP`, `FINAL_MULTI` and `CANNON_START`. AmiGTA1 has none of
-them.
+them. One command appears only there too: `WAIT_FOR_PLAYERS`, on 60 lines
+in GTA's multiplayer sections and 12 in `MISSUK.INI`'s.
 
 ## What ppc-sim does
 
@@ -370,8 +375,11 @@ them.
     `CARBOMB_TRIG`s (once `ENABLE`d, when he is at the wheel of the car
     their first number names and it has a bomb in it: the job moves on as
     the bomb shop fits it, the owner says; their second number is the
-    line) and `DUM_PED_BLOCK_TRIG`s (armed from the start, when the man
-    their third number names comes within their radius: DOSBox-X), counts
+    line), `DUM_PED_BLOCK_TRIG`s (armed from the start, when the man
+    their third number names comes within their radius: DOSBox-X) and
+    `PEDCAR_TRIG`s (once `ENABLE`d, when the man their second number
+    names sits in the car their third number names; their first is the
+    line: AmiGTA1, not measured), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
     and places each `PARKED` car in the fleet. A `HELLS` is a parked bike
     and stands from the start in the same way. This is a guess: [2]'s
@@ -412,7 +420,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 48 of them, 4564 of the 4568 lines (99.9%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 49 of them, 4566 of the 4568 lines (99.9%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -595,7 +603,7 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  43 | `CORRECT_MOD_TRIG`       |     2 |   0 |   0 |     1 |     0 |     0 |     1 | yes     |
 |  56 | `DAMAGE_TRIG`            |     2 |   0 |   0 |     0 |     2 |     0 |     0 | yes     |
 |  31 | `MODEL_BARRIER`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
-|  61 | `PEDCAR_TRIG`            |     2 |   0 |   0 |     1 |     0 |     0 |     1 |         |
+|  61 | `PEDCAR_TRIG`            |     2 |   0 |   0 |     1 |     0 |     0 |     1 | yes     |
 |  33 | `SPECIFIC_BARR`          |     2 |   0 |   0 |     2 |     0 |     0 |     0 | yes     |
 |  71 | `ALT_DAMAGE_TRIG`        |     1 |   0 |   0 |     1 |     0 |     0 |     0 | yes     |
 |  38 | `BOMBSHOP_COST`          |     1 |   0 |   1 |     0 |     0 |     0 |     0 | yes     |
@@ -603,3 +611,10 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 
 In the original's table but used by none of these sections: `CAR`, `DRIVER`, `MODEL`, `CLOCK`, `ESCORT`, `CARBOMB`, `ESCORTED`, `STOPPED`, `INIT`, `FUTUREDROP`, `DRIVER_PARK`, `ONETRIGGER`, `MODEL_DOOR`, `MY_MODEL`, `CLOCK_START`, `CLOCK_STOP`, `MIDPOINT_MULTI`, `MID_MULTI_SETUP`, `FINAL_MULTI`, `SPECIFIC_DOOR_BOMB`, `SETUP_SPEED`, `CANNON_START`.
 <!-- END ppc-tool mission coverage --markdown -->
+
+The two "used by none" lists count GTA's single-player sections only.
+Of their names, `WAIT_FOR_PLAYERS` and the four declaration kinds named
+under Multiplayer appear in multiplayer sections, and `EXPL_LAST` and
+`REMAP_CAR` appear in London's scripts. No mission file of the three games
+uses any of the rest, in single-player or multiplayer sections: 17 commands
+and 18 declaration kinds.

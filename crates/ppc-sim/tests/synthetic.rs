@@ -1048,6 +1048,70 @@ fn dummy_drive_on_waits_for_the_assigned_driver_then_departs() {
 }
 
 #[test]
+fn a_pedcar_trig_fires_once_its_man_boards_its_car_and_survives_a_checkpoint() {
+    // [102]'s shape: `280 PEDCAR_TRIG 1500 165 162`. The job makes the man,
+    // `ENABLE`s the trigger and orders him into the car (type 2), then polls
+    // IS_PED_IN_CAR and drives off; the trigger's line blows the car up.
+    let text = b"[102]\nT, 22, sanb.cmp, 0,\n1 1\n\
+        2 1 (25,29,4) PLAYER 3280 256\n3280 1 (28,29,4) PARKED 0 0\n\
+        139 1 (1984,1888,256) FUTUREPED 0 0\n\
+        280 (0,0,0) PEDCAR_TRIG 1500 139 3280\n-1\n\
+        820 PED_ON 139 0 -1 147 0\n822 ENABLE 280 0 0 0 0\n\
+        823 CHANGE_PED_TYPE 139 0 -1 2 3280\n824 IS_PED_IN_CAR 139 0 824 0 0\n\
+        826 DUMMY_DRIVE_ON 3280 827 827 0 0\n827 DONOWT 0 0 0 0 0\n\
+        1500 DISABLE 280 0 0 0 0\n1501 SURVIVE 0 0 0 3 0\n\
+        1505 EXPLODE_CAR 3280 0 0 0 35000\n1510 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text).unwrap()[0];
+    let fresh = || {
+        let mut map = ped_arena();
+        for x in 5..45 {
+            map.set(x, 29, 2, block(ROAD | 0x08));
+        }
+        let mut w = world(&map, south(25, 29));
+        w.load_section(section);
+        assert!(w.start_mission());
+        w
+    };
+    let lines = |w: &World| {
+        w.mission
+            .as_ref()
+            .unwrap()
+            .running()
+            .iter()
+            .map(|j| j.1)
+            .collect::<Vec<_>>()
+    };
+    let mut w = fresh();
+    run(&mut w, Buttons::NONE, 8);
+    // He is on his way: the job polls, and the trigger waits.
+    assert_eq!(lines(&w), [824]);
+    assert_eq!(w.score.score, 0);
+    let parked = w.traffic.standing().find(|c| c.mission).unwrap().clone();
+    let saved = w.checkpoint().unwrap();
+    let mut w = fresh();
+    w.restore_checkpoint(&saved).unwrap();
+    let mut fired = false;
+    for _ in 0..250 {
+        if lines(&w).contains(&1501) {
+            fired = true;
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+    }
+    assert!(fired, "its line starts as he takes his seat");
+    assert!(w.traffic.has_driver(parked.serial));
+    for _ in 0..20 {
+        if lines(&w).contains(&1510) {
+            break;
+        }
+        run(&mut w, Buttons::NONE, 1);
+    }
+    // The job has sent the car off, and the trigger's line has blown it up.
+    assert_eq!(lines(&w), [827, 1510]);
+    assert_eq!(w.score.score, 35000);
+}
+
+#[test]
 fn dummy_drive_on_waits_with_a_car_on_driver() {
     let text = b"[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
         1 (12,15,4) FUTURECAR 0 0\n2 1 (8,12,4) PLAYER 1 256\n\
