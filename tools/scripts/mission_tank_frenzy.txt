@@ -11,7 +11,9 @@
 #   KF_BRIEF_TIMED 100: the clock from 2500 script frames, whose 3502 is
 #   the clock's text, not a payout.
 # - Left alone, they write the tank off: FRENZY FAILED!, and RESET_KF ends
-#   the frenzy's other processes.
+#   the frenzy's other processes. How soon depends on where the gunmen
+#   have walked to and which of their shots a wall stops (tick 958 with
+#   the crowd of 2026-12-07), so the wait leaves a wide margin.
 #
 # section: 202
 # mission: on
@@ -35,4 +37,4 @@ start 248 133
 wait 300
 goto 247 130
 enter
-wait 400
+wait 1000

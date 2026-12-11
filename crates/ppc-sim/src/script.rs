@@ -21,8 +21,22 @@
 //!
 //! `expect` text must appear in some log line, `reject` text in none.
 //! `# mission: on` runs the section's mission script as the level does.
+//!
+//! `mission …` lines give the script its own mission instead: each is one
+//! line of a `MISSION.INI` section, declarations, `-1`, commands, `-1`,
+//! run by the real interpreter in place of the section's. They turn the
+//! mission on:
+//!
+//! ```text
+//! mission 10 1 (4128,3880,256) FUTUREPED 0 0
+//! mission -1
+//! mission 1 PED_ON 10 0 0 0 0
+//! mission -1
+//! ```
 
 use std::fmt;
+
+use ppc_formats::mission::{Cmd, Decl, Section};
 
 /// One line of a script.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,8 +118,12 @@ pub struct Script {
     pub game: Option<String>,
     /// `# section: N`.
     pub section: Option<u32>,
-    /// `# mission: on`: run the section's mission script (M7).
+    /// `# mission: on`: run the section's mission script (M7), or the
+    /// script's own `mission` lines.
     pub mission: bool,
+    /// `mission …` lines: a mission section's declarations and commands,
+    /// as `MISSION.INI` writes them, that replace the section's.
+    pub mission_lines: Vec<String>,
     pub lines: Vec<Line>,
     /// `# expect:` texts.
     pub expect: Vec<String>,
@@ -179,6 +197,10 @@ impl Script {
                 continue;
             }
             if line.is_empty() {
+                continue;
+            }
+            if let Some(text) = line.strip_prefix("mission ") {
+                script.mission_lines.push(text.trim().to_string());
                 continue;
             }
             let err = |why| ParseError {
@@ -270,7 +292,39 @@ impl Script {
             };
             script.push(number, order);
         }
+        if !script.mission_lines.is_empty() {
+            script.mission_decls_and_cmds().map_err(|why| ParseError {
+                line: 0,
+                text: why,
+                why: "the mission lines do not read as a section",
+            })?;
+            script.mission = true;
+        }
         Ok(script)
+    }
+
+    /// The `mission` lines read as a section's declarations and commands.
+    fn mission_decls_and_cmds(&self) -> Result<(Vec<Decl>, Vec<Cmd>), String> {
+        let text = format!("[0]\nT,\n0\n{}\n", self.mission_lines.join("\n"));
+        let mut sections =
+            ppc_formats::mission::parse(text.as_bytes()).map_err(|e| e.to_string())?;
+        let section = sections.pop().ok_or("no section")?;
+        Ok((section.decls, section.cmds))
+    }
+
+    /// `base` with its declarations and commands replaced by the script's
+    /// `mission` lines; `None` when the script has none.
+    pub fn mission_section(&self, base: &Section) -> Option<Section> {
+        if self.mission_lines.is_empty() {
+            return None;
+        }
+        // Read once already, when the script was parsed.
+        let (decls, cmds) = self.mission_decls_and_cmds().ok()?;
+        Some(Section {
+            decls,
+            cmds,
+            ..base.clone()
+        })
     }
 
     fn push(&mut self, number: usize, order: Order) {
@@ -333,6 +387,42 @@ fn ticks(t: i32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mission_lines_replace_the_sections_script_and_turn_it_on() {
+        let s = Script::parse(
+            "# section: 1\nstart 64 60\nmission 10 1 (4128,3880,256) FUTUREPED 0 0\n\
+             mission -1\nmission 1 PED_ON 10 0 0 0 0\nmission -1\nfire 5\n",
+        )
+        .unwrap();
+        assert!(s.mission);
+        assert_eq!(s.lines.len(), 1);
+        assert_eq!(s.mission_lines.len(), 4);
+        let base = &ppc_formats::mission::parse(
+            b"[1]\nT, 22, nyc.cmp, 0,\n1 1\n7 (1,1,4) TRIGGER 1 0\n-1\n1 DONOWT 0 0 0 0 0\n-1\n",
+        )
+        .unwrap()[0];
+        let own = s.mission_section(base).unwrap();
+        assert_eq!(own.id, 1);
+        assert_eq!(own.map().as_deref(), Some("nyc.cmp"));
+        assert_eq!(own.decls.len(), 1);
+        assert_eq!(own.decls[0].id, 10);
+        assert_eq!(own.cmds.len(), 1);
+        assert_eq!(own.cmds[0].id, 1);
+        assert!(
+            Script::parse("fire 5\n")
+                .unwrap()
+                .mission_section(base)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn mission_lines_that_are_no_section_are_refused() {
+        let e = Script::parse("mission 10 FUTUREPED 0 0\nmission -1\nmission -1\n").unwrap_err();
+        assert_eq!(e.why, "the mission lines do not read as a section");
+        assert!(Script::parse("mission 1 DONOWT 0 0 0 0 0\n").is_err());
+    }
 
     #[test]
     fn both_formats() {

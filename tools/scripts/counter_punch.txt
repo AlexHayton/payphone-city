@@ -3,10 +3,16 @@
 # GTA8.EXE (M6b, read from the code and watched in DOSBox-X): a punch counter
 # runs 0..9 for blows that land, and on step 10 the victim turns to face the
 # puncher and hits back: the player goes down for about two seconds, with no
-# harm to his health or armour, and the counter starts again. A fresh man is
-# walked up to him for every blow (16 px ahead, so he is in the fist's box
-# when the blow lands); the tenth knocks the player down
-# (no walking or punching until he gets up), then blows land again.
+# harm to his health or armour, and the counter starts again.
+#
+# He stands facing south and holds fire; a punch lands 8 ticks after each
+# swing, in a box 4 px ahead of him, 3 px either way. The script's own
+# mission puts a fresh man in that box for every blow: each FUTUREPED is
+# type 0, who stands, at (4128,3880,256) in the original's pixels (4 px
+# south of him in ours). PED_ON makes one, IS_PED_STUNNED waits until he is
+# punched down, and the next is made. The tenth man punches back instead
+# of going down, so he stands there until the player gets up and lands the
+# next blow on him.
 #
 # section: 1
 # expect: player: punch - ped
@@ -14,40 +20,46 @@
 # reject: no walkable layer
 start 64 60
 
+mission 10 1 (4128,3880,256) FUTUREPED 0 0
+mission 11 1 (4128,3880,256) FUTUREPED 0 0
+mission 12 1 (4128,3880,256) FUTUREPED 0 0
+mission 13 1 (4128,3880,256) FUTUREPED 0 0
+mission 14 1 (4128,3880,256) FUTUREPED 0 0
+mission 15 1 (4128,3880,256) FUTUREPED 0 0
+mission 16 1 (4128,3880,256) FUTUREPED 0 0
+mission 17 1 (4128,3880,256) FUTUREPED 0 0
+mission 18 1 (4128,3880,256) FUTUREPED 0 0
+mission 19 1 (4128,3880,256) FUTUREPED 0 0
+mission 20 1 (4128,3880,256) FUTUREPED 0 0
+mission 21 1 (4128,3880,256) FUTUREPED 0 0
+mission -1
+mission 100 PED_ON 10 0 0 0 0
+mission 101 IS_PED_STUNNED 10 102 101 0 0
+mission 102 PED_ON 11 0 0 0 0
+mission 103 IS_PED_STUNNED 11 104 103 0 0
+mission 104 PED_ON 12 0 0 0 0
+mission 105 IS_PED_STUNNED 12 106 105 0 0
+mission 106 PED_ON 13 0 0 0 0
+mission 107 IS_PED_STUNNED 13 108 107 0 0
+mission 108 PED_ON 14 0 0 0 0
+mission 109 IS_PED_STUNNED 14 110 109 0 0
+mission 110 PED_ON 15 0 0 0 0
+mission 111 IS_PED_STUNNED 15 112 111 0 0
+mission 112 PED_ON 16 0 0 0 0
+mission 113 IS_PED_STUNNED 16 114 113 0 0
+mission 114 PED_ON 17 0 0 0 0
+mission 115 IS_PED_STUNNED 17 116 115 0 0
+mission 116 PED_ON 18 0 0 0 0
+mission 117 IS_PED_STUNNED 18 118 117 0 0
+mission 118 PED_ON 19 0 0 0 0
+mission 119 IS_PED_STUNNED 19 120 119 0 0
+mission 120 PED_ON 20 0 0 0 0
+mission 121 IS_PED_STUNNED 20 122 121 0 0
+mission 122 PED_ON 21 0 0 0 0
+mission 123 IS_PED_STUNNED 21 124 123 0 0
+mission 124 DONOWT 0 0 0 0 0
+mission -1
+
 0 0 0 20
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
-ped 0 12 0
-fire 90
-0 0 0 130
+fire 600
+0 0 0 60

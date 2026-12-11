@@ -243,6 +243,10 @@ cargo run -p ppc-tool -- run tools/scripts/walk_ramp.txt     # play a test scrip
 `# expect:` and `# reject:` lines. `--hash-every 50` prints state hashes,
 `--trace` the player's state every tick, `--out shots/f` a picture for each
 `dump`, and `--record input.txt` the input as a replay.
+`# mission: on` runs the section's mission script. A script can bring its
+own instead: each `mission …` line is one line of a `MISSION.INI` section
+(declarations, `-1`, commands, `-1`), run by the real interpreter in place
+of the section's (`tools/scripts/counter_punch.txt`).
 
 The web build uses Trunk, Clang and LLVM’s `llvm-ar` for SQLite. On macOS with Homebrew LLVM, set `AR_wasm32_unknown_unknown="$(brew --prefix llvm)/bin/llvm-ar"` in your environment.
 

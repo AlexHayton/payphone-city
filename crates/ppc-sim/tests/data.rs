@@ -1198,7 +1198,10 @@ fn the_car_ahead_pulls_over_for_the_horn() {
 /// going straight across stays within a pixel of its line, and a turn
 /// lands within a pixel of the lane it turns into, still there 40 ticks on
 /// (AmiGTA1's corner landing; decision log, 2026-11-21). A crossing or
-/// landing with a lane change, a knock or a reverse in it is not counted.
+/// landing with a lane change, a knock or a reverse in it is not counted,
+/// nor a crossing begun off its line: a car still easing onto its lane
+/// (after a lane change or a rescue) holds its heading across a junction,
+/// as AmiGTA1's do, so where it ends up says nothing about the junction.
 #[test]
 #[ignore = "needs game data (cargo data-test)"]
 fn cars_keep_their_lanes_through_junctions() {
@@ -1233,9 +1236,12 @@ fn cars_keep_their_lanes_through_junctions() {
                         .unwrap_or((c.turn, c.angle));
                     let began = turn_was == 0 && c.turn != 0;
                     if t.is_junction(bx, by, c.layer) {
+                        // Entering square to its lane and within a pixel
+                        // of its line, or not counted.
+                        let unsettled = c.face != c.angle || (across - c.lane_off).abs() > 1 << 16;
                         let e = inside
                             .entry(c.serial)
-                            .or_insert((c.angle, across, 0, 0, false, false));
+                            .or_insert((c.angle, across, 0, 0, false, unsettled));
                         if c.angle != angle_was {
                             e.3 += 1;
                         }

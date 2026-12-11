@@ -255,6 +255,20 @@ pub fn run_recorded(
     mut each_tick: impl FnMut(&World, bool),
 ) -> Report {
     let total = opts.ticks.unwrap_or_else(|| script.ticks());
+    // The script's own `mission` lines stand in for the section's.
+    if world.mission.is_none()
+        && let Some(own) = world
+            .section
+            .as_ref()
+            .and_then(|base| script.mission_section(base))
+    {
+        world.say(format!(
+            "script: the script's own mission, {} declarations and {} commands",
+            own.decls.len(),
+            own.cmds.len()
+        ));
+        world.section = Some(own);
+    }
     if script.mission && world.mission.is_none() && !world.start_mission() {
         world.say("script: # mission: on, but the world has no section".to_string());
     }
