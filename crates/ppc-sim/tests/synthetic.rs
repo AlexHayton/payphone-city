@@ -6124,6 +6124,70 @@ fn vehicles_knock_over_barrels() {
 }
 
 #[test]
+fn vehicles_smash_crate_stacks() {
+    use ppc_formats::cmp::StartupObject;
+    use ppc_sim::boxes::OBJ_CRATE_STACK;
+    use ppc_sim::pickups::CRATE_SMASH_LIFE;
+
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let crate_at = |x: i32, y: i32, remap: u8| StartupObject {
+        x: ((x * 32 + 16) * 2) as i16,
+        y: ((y * 32 + 16) * 2) as i16,
+        z: 255,
+        kind: OBJ_CRATE_STACK,
+        remap,
+        rotation: 0,
+        pitch: 0,
+        roll: 0,
+    };
+    b.object(crate_at(15, 13, 0));
+    b.object(crate_at(18, 12, 0));
+    // A parked car whose model is 0x59 is not a crate.
+    b.object(crate_at(21, 12, 128));
+
+    let mut w = world(&b, south(15, 10));
+    assert_eq!(w.crates.c.len(), 2);
+    assert!(w.crates.c.iter().all(|c| c.intact()));
+
+    // Player drives south through crate 0; crate 1 is left alone.
+    w.put_in_car(0, 15, 10, 128);
+    run(&mut w, Buttons::UP, 45);
+    assert!(!w.crates.c[0].intact(), "the car should smash crate 0");
+    assert!(w.crates.c[1].intact(), "crate 1 should still be whole");
+    assert_eq!(w.crates.stat_smashed, 1);
+    assert!(w.crates.c[0].smash_frame().is_some(), "the splinters play");
+
+    let saved = w.checkpoint().expect("checkpoint");
+    let hash_before = w.hash();
+    w.restore_checkpoint(&saved).expect("restore");
+    assert_eq!(w.hash(), hash_before);
+
+    run(&mut w, Buttons::NONE, CRATE_SMASH_LIFE as u32 + 2);
+    assert_eq!(
+        w.crates.c[0].smash_frame(),
+        Some(ppc_sim::pickups::CRATE_SMASH_FRAMES),
+        "the debris stays"
+    );
+    assert_ne!(w.hash(), hash_before, "the smashed crate is in the hash");
+
+    // A stationary parked car on crate 1 leaves it whole; a knocked one smashes it.
+    w.traffic.clear();
+    w.park(0, 0, 0, 128);
+    w.traffic.cars[0].x = w.crates.c[1].x;
+    w.traffic.cars[0].y = w.crates.c[1].y;
+    run(&mut w, Buttons::NONE, 10);
+    assert!(w.crates.c[1].intact(), "a parked car does not smash it");
+    let tc = &mut w.traffic.cars[0];
+    tc.y = w.crates.c[1].y - (32 << 16);
+    tc.knock = 20;
+    tc.kvy = 3 << 16;
+    run(&mut w, Buttons::NONE, 20);
+    assert!(!w.crates.c[1].intact(), "moving traffic smashes crate 1");
+    assert_eq!(w.crates.stat_smashed, 2);
+}
+
+#[test]
 fn vehicles_knock_over_trash_cans() {
     use ppc_formats::cmp::StartupObject;
     use ppc_sim::bins::{OBJ_BIN, OBJ_BIN_LID};

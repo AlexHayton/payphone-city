@@ -3,6 +3,7 @@
 use crate::barrels::Barrels;
 use crate::barricades::Barricades;
 use crate::bins::Bins;
+use crate::boxes::Crates;
 use crate::cars::{
     self, BIKE_ENTER_FIRST, BIKE_EXIT_FIRST, BIKE_FRAMES, BIKE_SIT, DOOR_OPEN, Driven, ENTER_SEQ,
     ENTER_TICKS, EXIT_FIRST, EXIT_FRAMES, EXIT_TICKS, PED_CAR_MARGIN, Parked, REACH, body_hit,
@@ -335,6 +336,7 @@ pub struct World {
     pub barricades: Barricades,
     pub barrels: Barrels,
     pub bins: Bins,
+    pub crates: Crates,
     pub marks: Marks,
     pub service: Service,
     pub score: Score,
@@ -673,6 +675,7 @@ checkpoint_fields!(
     barricades,
     barrels,
     bins,
+    crates,
     marks,
     service,
     score,
@@ -738,6 +741,7 @@ impl World {
         let barricades = Barricades::from_map(&map);
         let barrels = Barrels::from_map(&map);
         let bins = Bins::from_map(&map);
+        let crates = Crates::from_map(&map);
         let mut world = World {
             tick: 0,
             map,
@@ -766,6 +770,7 @@ impl World {
             barricades,
             barrels,
             bins,
+            crates,
             marks: Marks::new(),
             service: Service::new(),
             score,
@@ -1112,6 +1117,7 @@ impl World {
         self.barricades.tick(&self.map);
         self.barrels.tick(&self.map);
         self.bins.tick(&self.map);
+        self.crates.tick();
         // The shots fly after the people have moved.
         let was_shot: Vec<bool> = self.peds.p.iter().map(|p| p.shot != 0).collect();
         self.street(|w, st| w.tick(st, dos_frame));
@@ -1126,6 +1132,7 @@ impl World {
         self.barricades_tick();
         self.barrels_tick();
         self.bins_tick();
+        self.crates_tick();
         self.aim_at_player();
         self.harm();
         self.run_over();
@@ -1977,6 +1984,42 @@ impl World {
             let knocked = self.bins.hit_vehicle(cx, cy, face, hl, hw, layer, vx, vy);
             if knocked > 0 {
                 self.emit_sfx(crate::audio::snd::IMPACT_LIGHT, cx as i32, cy as i32, layer);
+            }
+        }
+    }
+
+    /// Moving vehicles (player's car and traffic) smash the crate stacks they hit.
+    fn crates_tick(&mut self) {
+        if self.crates.c.is_empty() {
+            return;
+        }
+        if let Some(d) = &self.driven
+            && (d.veh.vx != 0 || d.veh.vy != 0)
+        {
+            let v = &d.veh;
+            let smashed =
+                self.crates
+                    .hit_vehicle(v.ox, v.oy, v.angle(), v.len / 2, v.wid / 2, d.layer);
+            if smashed > 0 {
+                self.emit_sfx(
+                    crate::audio::snd::IMPACT_MED,
+                    v.ox as i32,
+                    v.oy as i32,
+                    d.layer,
+                );
+            }
+        }
+        for i in 0..self.traffic.n {
+            let c = &self.traffic.cars[i];
+            if c.done || (c.speed == 0 && c.knock <= 0) {
+                continue;
+            }
+            let ci = &self.cars[c.model];
+            let (cx, cy, face, layer) = (c.x, c.y, c.face, c.layer);
+            let (hl, hw) = (crate::traffic::half_len(ci), crate::traffic::half_wid(ci));
+            let smashed = self.crates.hit_vehicle(cx, cy, face, hl, hw, layer);
+            if smashed > 0 {
+                self.emit_sfx(crate::audio::snd::IMPACT_MED, cx as i32, cy as i32, layer);
             }
         }
     }
@@ -4644,6 +4687,7 @@ impl World {
         self.barricades.sim_hash(&mut h);
         self.barrels.sim_hash(&mut h);
         self.bins.sim_hash(&mut h);
+        self.crates.sim_hash(&mut h);
         self.marks.sim_hash(&mut h);
         self.service.sim_hash(&mut h);
         self.score.sim_hash(&mut h);

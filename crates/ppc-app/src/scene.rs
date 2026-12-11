@@ -139,12 +139,13 @@ impl Scene {
         );
         let mut statics = SpriteBatch::default();
         let skipped = push_startup_objects(&level.map, &level.style, &atlas, &mut statics, |o| {
-            // The simulation owns the parked vehicles, cones, barricades, barrels, and bins and draws them itself.
+            // The simulation owns the parked vehicles, cones, barricades, barrels, bins, and crates and draws them itself.
             ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_none()
                 && !ppc_sim::cones::is_cone(o)
                 && !ppc_sim::barricades::is_barricade(o)
                 && !ppc_sim::barrels::is_barrel(o)
                 && !ppc_sim::bins::is_bin(o)
+                && !ppc_sim::boxes::is_crate(o)
         });
         if skipped > 0 {
             log::warn!("{skipped} startup objects have no sprite");
@@ -158,6 +159,7 @@ impl Scene {
                 || ppc_sim::barricades::is_barricade(o)
                 || ppc_sim::barrels::is_barrel(o)
                 || ppc_sim::bins::is_bin(o)
+                || ppc_sim::boxes::is_crate(o)
             {
                 continue;
             }
@@ -466,6 +468,26 @@ impl Scene {
                 sim_angle(bar.angle),
             ) {
                 if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
+        }
+        for c in &world.crates.c {
+            let pos = ground(c.x, c.y, c.layer, 0);
+            let (obj, frame) = match c.smash_frame() {
+                Some(f) => (ppc_sim::boxes::OBJ_CRATE_SMASH, f),
+                None if c.intact() => (usize::from(ppc_sim::boxes::OBJ_CRATE_STACK), 0),
+                None => continue,
+            };
+            if let Some(inst) =
+                object_sprite(style, &self.atlas, obj, frame, pos, sim_angle(c.angle))
+            {
+                if shadows && c.intact() {
                     out.push(shadow_of(
                         inst,
                         self.entity_shadow_offset(pos, 4.0),
@@ -1267,6 +1289,11 @@ impl Scene {
             }
             for barrel in &world.barrels.b {
                 push_occ(ground(barrel.x, barrel.y, barrel.layer, 0), 7.5);
+            }
+            for c in &world.crates.c {
+                if c.intact() {
+                    push_occ(ground(c.x, c.y, c.layer, 0), 8.5);
+                }
             }
             for bin in &world.bins.b {
                 if !bin.is_lid() && !bin.knocked {
