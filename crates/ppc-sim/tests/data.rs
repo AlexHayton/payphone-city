@@ -1318,6 +1318,7 @@ fn new_guernsey_accepts_two_nyc_taxis() {
         true,
     )
     .unwrap();
+    w.traffic.fleet_cap = 0;
     assert!(w.start_mission());
     // Begin at the bank-job briefing, with the chapter's own trigger, command
     // stream, car values, collision map and exit animation.

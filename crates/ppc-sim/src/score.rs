@@ -171,6 +171,13 @@ pub struct Score {
     /// the world takes them for its log ([`Score::take_gouranga`]).
     gouranga: i64,
     pub heat: i32,
+    /// A crime he committed himself since the heat was last cleared. Owner, in the
+    /// original: the police chase on heat alone, but only pull a driver out of
+    /// his car once he has done something (a shunt did it; `INC_HEADS` did not).
+    pub guilty: bool,
+    /// The police shout this crime calls (VOCALCOM kind `0x13` a car taken, `0x14` a shot), for the
+    /// world to give to the nearest cop; owner, in the original: "hold it" at once.
+    pub shout: u8,
     /// 0..=4, read off the heat at every change.
     pub level: i32,
     /// The police cheat: the level reads 0 while the heat keeps rising.
@@ -196,6 +203,8 @@ impl Score {
             kills: 0,
             gouranga: 0,
             heat: 0,
+            guilty: false,
+            shout: 0,
             level: 0,
             no_police: false,
             crimes: [0; crime::COUNT],
@@ -292,6 +301,12 @@ impl Score {
     /// Returns a line when the level changed.
     pub fn crime(&mut self, c: usize) -> Option<String> {
         let before = self.level;
+        self.guilty = true;
+        match c {
+            crime::CARJACK | crime::HIJACK | crime::GTA => self.shout = 0x13,
+            crime::FIREARM => self.shout = 0x14,
+            _ => {}
+        }
         if c < crime::COUNT {
             self.crimes[c] += 1;
             self.total[c] += 1;
@@ -308,6 +323,7 @@ impl Score {
 
     /// Mission INC_HEADS sets the base heat, then reports crime 7.
     pub(crate) fn inc_heads(&mut self, count: i32) -> Option<String> {
+        let (was_guilty, was_shout) = (self.guilty, self.shout);
         if self.level == WANTED_MAX {
             return None;
         }
@@ -321,7 +337,10 @@ impl Score {
             };
             self.threshold(target) + 1
         };
-        self.crime(crime::FIREARM)
+        let line = self.crime(crime::FIREARM);
+        self.guilty = was_guilty;
+        self.shout = was_shout;
+        line
     }
 
     /// Raise the heat to exactly where `level` begins, when it is below
@@ -364,6 +383,7 @@ impl Score {
             )
         });
         self.heat = 0;
+        self.guilty = false;
         self.level = 0;
         line
     }
@@ -526,6 +546,30 @@ mod tests {
             s.event(kind::KRISHNA, reason::RUNOVER);
         }
         assert_eq!(s.take_gouranga(), 0);
+    }
+
+    #[test]
+    fn only_his_own_crime_makes_him_guilty_not_the_scripts_heat() {
+        let mut s = Score::new(1);
+        s.inc_heads(1);
+        assert!(s.level > 0 && !s.guilty, "heads alone: chased, not guilty");
+        s.crime(crime::SHUNT);
+        assert!(s.guilty);
+        s.clear_heat();
+        assert!(!s.guilty);
+    }
+
+    #[test]
+    fn a_theft_or_a_shot_calls_hold_it_but_the_scripts_heat_does_not() {
+        let mut s = Score::new(1);
+        s.inc_heads(1);
+        assert_eq!(s.shout, 0, "script heat is silent");
+        s.crime(crime::SHUNT);
+        assert_eq!(s.shout, 0, "a shunt is not called");
+        s.crime(crime::CARJACK);
+        assert_eq!(s.shout, 0x13);
+        s.crime(crime::FIREARM);
+        assert_eq!(s.shout, 0x14);
     }
 
     #[test]

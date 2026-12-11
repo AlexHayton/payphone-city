@@ -3588,6 +3588,42 @@ fn police_arrest_on_foot_and_jail_free_key_saves_weapons_and_multiplier() {
 }
 
 #[test]
+fn a_cop_shouts_at_the_arrest_and_at_a_stolen_car() {
+    use ppc_sim::audio::AudioEvent;
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..30, 5..30);
+    let mut w = world(&b, south(15, 15));
+    w.peds.clear();
+    w.score.force_level(1);
+    let (px, py, pl) = (i64::from(w.player.x), i64::from(w.player.y), w.player.layer);
+    assert!(w.peds.spawn_cop(px + (4 << 16), py, pl, 192));
+    let ci = w.peds.last.unwrap();
+    w.peds.p[ci].arrest_wait = 0;
+    w.peds.p[ci].exit_wait = 0;
+    w.drain_audio();
+    // A theft with a cop standing by: "hold it".
+    w.score.crime(ppc_sim::score::crime::CARJACK);
+    run(&mut w, Buttons::NONE, 1);
+    let shouts = |w: &mut World| {
+        w.drain_audio()
+            .into_iter()
+            .filter_map(|e| match e {
+                AudioEvent::CopShout { kind, .. } => Some(kind),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(shouts(&mut w).contains(&0x13), "hold it, at the theft");
+    // A shot: the other "hold it".
+    w.score.crime(ppc_sim::score::crime::FIREARM);
+    run(&mut w, Buttons::NONE, 1);
+    assert!(shouts(&mut w).contains(&0x14), "hold it, at the shot");
+    // The arrest on foot: "spread 'em".
+    run(&mut w, Buttons::NONE, 5);
+    assert!(shouts(&mut w).contains(&0x15), "spread 'em, at the arrest");
+}
+
+#[test]
 fn wasted_card_respawns_at_hospital_and_last_life_is_game_over() {
     use ppc_formats::cmp::BlockPos;
     use ppc_sim::world::{BUST_TICKS, Card};
@@ -6073,11 +6109,20 @@ fn patrol_cars_give_chase_at_a_wanted_level_and_go_back_on_patrol_when_it_drops(
             .unwrap()
     };
     let start = dist(&w);
-    run(&mut w, Buttons::NONE, 700);
+    let mut closest = start;
+    for _ in 0..28 {
+        run(&mut w, Buttons::NONE, 25);
+        if cops(&w, 2) == 0 {
+            break;
+        }
+        closest = closest.min(dist(&w));
+        if closest < start {
+            break;
+        }
+    }
     assert!(
-        dist(&w) < start,
-        "a chaser came closer: {start} -> {}",
-        dist(&w)
+        closest < start,
+        "a chaser came closer: {start} -> {closest}"
     );
 
     // The heat gone, the chasers drop back to patrol at cruising speed.
@@ -6085,9 +6130,36 @@ fn patrol_cars_give_chase_at_a_wanted_level_and_go_back_on_patrol_when_it_drops(
     w.score.level = 0;
     w.step(TickInput::default());
     assert_eq!(cops(&w, 2), 0);
-    assert_eq!(cops(&w, 1), patrol);
-    assert_eq!(w.traffic.stat_cops_released, patrol as u64);
+    // A chaser that has stopped and put its cop out is parked, not released.
+    assert!(cops(&w, 1) >= 1 && cops(&w, 1) <= patrol);
+    assert!(w.traffic.stat_cops_released >= 1);
     assert_eq!(w.traffic.n_cop_chasing, 0);
+}
+
+#[test]
+fn patrol_cars_stand_idle_on_their_routes_until_a_wanted_level() {
+    // The original (DOSBox-X, NYC): a car on every 0xff route from the start,
+    // none moving for the 21 s watched, kept wherever the player is.
+    let mut w = city_world(FAR_STATION, south(28, 28));
+    let routes = w
+        .map
+        .cmp()
+        .routes
+        .iter()
+        .filter(|r| r.kind == 0xff && !r.nodes.is_empty())
+        .count();
+    let idle = |w: &World| {
+        w.traffic.cars[..w.traffic.n]
+            .iter()
+            .filter(|c| c.cop == 1 && c.resident)
+            .map(|c| (c.x, c.y))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(idle(&w).len(), routes, "one patrol car per route");
+    let before = idle(&w);
+    run(&mut w, Buttons::NONE, 500);
+    let after = idle(&w);
+    assert_eq!(before, after, "they stand still");
 }
 
 #[test]
@@ -6151,6 +6223,28 @@ fn with_no_station_near_a_reinforcement_comes_from_just_outside_the_view() {
         .iter()
         .any(|c| !c.done && c.cop == 2 && c.serial == serial);
     assert!(still, "the reinforcement is still chasing");
+}
+
+#[test]
+fn roadblock_cops_fire_pistols_at_three_heads_and_machine_guns_at_four() {
+    for (level, gun) in [(3, 0u8), (4, 2u8)] {
+        let mut w = city_world(FAR_STATION, south(28, 28));
+        w.peds.clear();
+        w.score.force_level(level);
+        w.step(TickInput::default());
+        let posted: Vec<u8> = w
+            .peds
+            .p
+            .iter()
+            .filter(|p| p.alive && p.cop)
+            .map(|p| p.weapon)
+            .collect();
+        assert!(!posted.is_empty(), "level {level}: cops are posted");
+        assert!(
+            posted.iter().all(|&g| g == gun),
+            "level {level}: {posted:?}"
+        );
+    }
 }
 
 #[test]
@@ -6275,25 +6369,26 @@ fn a_chasing_cop_stops_for_a_player_rolling_slowly() {
     let (_, x, y, car) = got.expect("the cop gets out to him");
     let (dx, dy) = ((x - car.x) >> 16, (y - car.y) >> 16);
     assert_eq!(car.speed, 0, "its car has stopped");
-    // 48 px when it braked, and what he rolled on while its driver waited.
+    // It brakes inside the 5 blocks of reach, wherever it was.
     assert!(
-        dx.abs() <= 80 && dy.abs() <= 16,
+        dx.abs() <= 6 * 64 && dy.abs() <= 16,
         "it stopped close: {dx},{dy}"
     );
 }
 
 #[test]
-fn the_cop_drives_up_before_getting_out() {
-    // He has stopped; the cop starts four blocks back and comes right up
-    // before its driver gets out, rather than braking where it sees him.
-    let (map, cars, mut t) = chase_fleet(30, 13, 64);
-    let got = chase_until_out(&map, &cars, &mut t, (centre(34), centre(13)), (0, 0), 400);
-    let (_, x, y, car) = got.expect("the cop gets out to him");
+fn the_cop_stops_within_reach_without_driving_up() {
+    // Owner, in the original: a car coming to a player who sits still stops off
+    // his screen and its driver walks the rest. It brakes at the 5 blocks of
+    // reach, it does not close in first.
+    let (map, cars, mut t) = chase_fleet(26, 13, 64);
+    let got = chase_until_out(&map, &cars, &mut t, (centre(34), centre(13)), (0, 0), 600);
+    let (_, x, y, car) = got.expect("the cop gets out");
     let (dx, dy) = ((x - car.x) >> 16, (y - car.y) >> 16);
     assert_eq!(car.speed, 0, "out only once its car has stopped");
     assert!(
-        dx.abs() <= ppc_sim::traffic::COP_CLOSE_PX && dy.abs() <= 16,
-        "it came up close: {dx},{dy}"
+        dx.abs() > 48 && dx.abs() <= 6 * 64 && dy.abs() <= 16,
+        "it stopped short: {dx},{dy}"
     );
 }
 
@@ -6341,17 +6436,18 @@ fn a_cop_aims_ahead_of_a_moving_player() {
 }
 
 #[test]
-fn an_oncoming_cop_swerves_into_his_lane() {
+fn an_oncoming_cop_takes_his_lane_and_stops_across_his_way() {
     // He drives north in the x = 13 lane; the cop comes south down x = 12,
-    // five blocks ahead with no junction between, and takes his line to
-    // meet him head on.
+    // five blocks ahead with no junction between. It takes his line, and
+    // then stands there, not driving on into him (owner, in the original:
+    // it stops where he has to swerve).
     let (map, cars, mut t) = chase_fleet(12, 22, 128);
     t.set_wanted(1, true);
     let (x, mut y) = (centre(13), centre(27));
     let v = 3 << 16;
     t.set_player(true, x, y, v, 2, 16);
     let mut took_line = false;
-    let mut met = None;
+    let mut stopped = None;
     for _ in 0..120 {
         y -= v;
         t.set_player(true, x, y, v, 2, 16);
@@ -6360,24 +6456,27 @@ fn an_oncoming_cop_swerves_into_his_lane() {
         if c.cop == 2 && c.lane_off == x {
             took_line = true;
         }
-        // Side by side within a car's width: the bodies meet.
-        if ((c.x - x) >> 16).abs() <= 14 && ((c.y - y) >> 16).abs() <= 32 {
-            met = Some(c.face);
+        if c.speed == 0 && c.y < y {
+            stopped = Some(((y - c.y) >> 16, c.face));
             break;
         }
+        // Side by side within a car's width: the bodies met.
+        assert!(
+            !(((c.x - x) >> 16).abs() <= 14 && ((c.y - y) >> 16).abs() <= 32),
+            "it drove into him"
+        );
     }
     assert!(took_line, "the oncoming cop takes his line");
-    let face = met.expect("it meets him");
-    assert!(
-        (96..=160).contains(&face),
-        "head on, still facing south: {face}"
-    );
+    let (gap, face) = stopped.expect("it stops ahead of him");
+    assert!(gap > 32, "with room to swerve: {gap} px");
+    assert!((96..=160).contains(&face), "still facing south: {face}");
 }
 
 #[test]
-fn an_oncoming_cop_rams_his_car() {
+fn an_oncoming_cop_stands_where_he_would_hit_it() {
     // The same meeting in the world: his car going north, the cop coming
-    // south a lane over, and the contact is a ram on a police car.
+    // south a lane over. It has braked to a crawl by the time he reaches it, so
+    // a contact is his, into a nearly stopped police car.
     let mut w = city_world(FAR_STATION, south(13, 27));
     w.put_in_car(0, 13, 27, 0);
     // Only this cop on the road: no traffic, no patrols of the city's own.
@@ -6389,21 +6488,22 @@ fn an_oncoming_cop_rams_his_car() {
     w.drop_copcar(-1, -5, 128);
     w.score.force_level(1);
     w.drain_log();
-    let mut rammed = None;
-    for _ in 0..60 {
+    let mut at_contact = None;
+    for _ in 0..90 {
         w.step(press(Buttons::UP));
         if w.traffic.rammed_cops > 0 {
-            rammed = w.traffic.cars[..w.traffic.n]
+            at_contact = w.traffic.cars[..w.traffic.n]
                 .iter()
                 .find(|c| !c.done && c.cop == 2)
-                .map(|c| c.face);
+                .map(|c| (c.face, c.speed, c.top));
             break;
         }
     }
-    let face = rammed.expect("the cop drove into him");
+    let (face, speed, top) = at_contact.expect("he reaches it");
+    assert!((96..=160).contains(&face), "from the north: {face}");
     assert!(
-        (96..=160).contains(&face),
-        "head on, from the north: {face}"
+        speed * 4 < top,
+        "it had braked across his way: {speed} of {top}"
     );
 }
 
@@ -7736,4 +7836,146 @@ fn object_declaration_survives_reset_and_checkpoint_and_honors_kill_obj() {
     assert_eq!(w.hash(), restored_after.hash());
     assert!(restored_after.mission.as_ref().unwrap().objects[0].gone);
     assert!(!restored_after.mission.as_ref().unwrap().objects[1].gone);
+}
+
+#[test]
+fn a_chasing_cop_follows_him_round_a_corner_without_stopping() {
+    // He drives east along y = 13 and turns south at the junction; the cop is
+    // three blocks behind. Its cut-off lane used to steer it onto the pavement
+    // beside the street, where it had no road and stood for four seconds.
+    for turn_col in [36, 37] {
+        let (map, cars, mut t) = chase_fleet(31, 13, 64);
+        t.set_wanted(1, true);
+        let (mut x, mut y) = (centre(34), centre(13));
+        let v = 3i64 << 16;
+        let (mut turned, mut still, mut worst) = (false, 0, 0);
+        for _ in 0..500 {
+            if turned {
+                y += v;
+            } else {
+                x += v;
+                if x >= centre(turn_col) {
+                    turned = true;
+                    x = centre(turn_col);
+                }
+            }
+            t.set_player(true, x, y, v, 2, 16);
+            t.step(&map, &cars, x, y);
+            still = if the_cop(&t).speed == 0 { still + 1 } else { 0 };
+            worst = worst.max(still);
+        }
+        let c = the_cop(&t);
+        assert!(
+            worst < 20,
+            "column {turn_col}: it stood still for {worst} ticks"
+        );
+        assert!(
+            (c.x >> 16) / 32 >= i64::from(turn_col) - 1
+                && (c.x >> 16) / 32 <= i64::from(turn_col) + 1,
+            "column {turn_col}: it followed him into the street, at block {}",
+            (c.x >> 16) / 32
+        );
+        assert!(
+            (c.y >> 16) / 32 > 40,
+            "column {turn_col}: it came down the street, at y {}",
+            (c.y >> 16) / 32
+        );
+    }
+}
+
+/// A cop three blocks behind a car rolling east at `vpx` px a tick; the player's box goes
+/// through `Traffic::ram` every tick as the world does. Returns, per tick, the cop's gap behind
+/// him (px), its speed and whether it is knocked loose.
+fn ram_chase(vpx: i64, ticks: usize) -> Vec<(i64, i64, i32)> {
+    let (map, cars, mut t) = chase_fleet(26, 13, 64);
+    t.set_wanted(1, true);
+    let (mut x, y) = (centre(30), centre(13));
+    let v = vpx << 16;
+    let (hl, hw) = (i32::from(cars[0].length) / 2, i32::from(cars[0].width) / 2);
+    let mut out = Vec::new();
+    for _ in 0..ticks {
+        x += v;
+        t.set_player(true, x, y, v, 2, 16);
+        t.step(&map, &cars, x, y);
+        let r = t.ram(&cars, x, y, 64, hl, hw, v, 0, i64::from(cars[0].mass), 2);
+        x += r.dpx;
+        let c = the_cop(&t);
+        out.push(((x - c.x) >> 16, c.speed, c.knock));
+    }
+    out
+}
+
+#[test]
+fn a_chasing_cop_keeps_shoving_the_car_it_has_caught() {
+    // The original, on a long road: a chaser that reaches the car's bumper loses its speed to
+    // his, then keeps its foot down and pushes him along, close behind, for as long as the road
+    // lasts. It is never knocked loose, and never falls back for another run at him.
+    let run = ram_chase(2, 480);
+    let touch = run
+        .iter()
+        .position(|&(gap, _, _)| gap < 60)
+        .expect("it catches him");
+    assert!(
+        run[touch..].iter().all(|&(_, _, knock)| knock == 0),
+        "never knocked loose"
+    );
+    let pressed = &run[touch + 40..];
+    assert!(!pressed.is_empty());
+    assert!(
+        pressed.iter().all(|&(gap, speed, _)| gap < 70 && speed > 0),
+        "it stays on his bumper, driving: {:?}",
+        pressed.iter().map(|r| (r.0, r.1)).max_by_key(|r| r.0)
+    );
+}
+
+#[test]
+fn a_cop_ahead_of_a_man_driving_on_stops_across_his_way() {
+    // Owner, in the original: a police car that arrives in front of him does not ram, it stops
+    // where he must swerve to miss it. He drives east at 3 px a tick along y = 13 towards a cop
+    // placed at block 34, already within reach; it stands still before he reaches it, and nobody gets out.
+    let (map, cars, mut t) = chase_fleet(34, 13, 64);
+    t.set_wanted(1, true);
+    let (mut x, y) = (centre(27), centre(13));
+    let v = 3i64 << 16;
+    let mut stopped_at = None;
+    for _ in 0..600 {
+        x += v;
+        t.set_player(true, x, y, v, 2, 16);
+        t.step(&map, &cars, x, y);
+        assert!(
+            t.take_cop_out().is_none(),
+            "nobody gets out to a moving car"
+        );
+        let c = the_cop(&t);
+        if c.x > x && stopped_at.is_none() && c.speed == 0 {
+            stopped_at = Some((c.x - x) >> 16);
+        }
+        if c.x <= x {
+            break;
+        }
+    }
+    let gap = stopped_at.expect("it stops before he reaches it");
+    assert!(gap > 32, "it stopped with room to swerve, {gap} px ahead");
+}
+
+#[test]
+fn a_cop_on_foot_shoots_at_a_guilty_man_driving_away() {
+    // Owner, in the original: the cop walks to his stopped car, and fires at it once it drives
+    // off, whatever the heat.
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..40, 5..40);
+    let mut w = world(&b, south(15, 15));
+    w.peds.clear();
+    w.put_in_car(0, 15, 15, 0);
+    w.score.force_level(1);
+    w.score.crime(ppc_sim::score::crime::SHUNT);
+    assert!(w.score.guilty);
+    let (px, py, pl) = (i64::from(w.player.x), i64::from(w.player.y), w.player.layer);
+    assert!(w.peds.spawn_cop(px, py + (3 << 21), pl, 0));
+    let ci = w.peds.last.unwrap();
+    w.peds.p[ci].arrest_wait = 0;
+    w.peds.p[ci].exit_wait = 0;
+    let fired = w.weapons.stats.fired;
+    run(&mut w, Buttons::UP, 150);
+    assert!(w.weapons.stats.fired > fired, "the cop fired at his car");
 }
