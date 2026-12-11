@@ -11,6 +11,7 @@ use ppc_render::atmosphere::{
 use ppc_render::camera::Camera;
 use ppc_render::city::{CityRenderer, DebugView, DepthTarget};
 use ppc_render::city_mesh::{BLOCK_PX, CityMesh, DoorFace, TileBanks};
+use ppc_render::foliage::{FoliageRenderer, GrassCar};
 use ppc_render::hud::{HUD_VIRTUAL_H, HudBatch, HudFilter, HudFonts, HudRenderer};
 use ppc_render::lights::{LightInstance, LightRenderer, build_heightmap};
 use ppc_render::post::{PostParams, PostProcessor, SsrParams};
@@ -30,6 +31,8 @@ pub struct Scene {
     sprites: SpriteRenderer,
     lights: LightRenderer,
     weather_fx: WeatherRenderer,
+    /// Leaves and grass kicked up by cars driving fast across fields.
+    foliage_fx: FoliageRenderer,
     post: PostProcessor,
     /// Screen-space reflections were drawn in the last frame.
     ssr_drawn: bool,
@@ -47,6 +50,8 @@ pub struct Scene {
     light_occluders: Vec<LightOccluder>,
     /// Nearby moving cars on paved streets (for dynamic wet-road puddle splashes).
     splash_cars: Vec<SplashCar>,
+    /// Nearby cars on grassy fields (for kicked-up leaves and grass).
+    grass_cars: Vec<GrassCar>,
     /// Pre-scanned static street props (bins, barrels, bollards, hydrants, etc.)
     /// that cast shadows inside car headlights.
     static_occluders: Vec<LightOccluder>,
@@ -130,6 +135,7 @@ impl Scene {
         lights.update_heightmap(&gpu.queue, &heightmap);
         city.update_heightmap(&gpu.queue, &heightmap);
         let weather_fx = WeatherRenderer::new(&gpu.device, format);
+        let foliage_fx = FoliageRenderer::new(&gpu.device, format);
         let post = PostProcessor::new(&gpu.device, format, size);
         let streetlights = scan_streetlights(&world.map);
         log::info!(
@@ -225,6 +231,7 @@ impl Scene {
             sprites,
             lights,
             weather_fx,
+            foliage_fx,
             post,
             ssr_drawn: false,
             streetlights,
@@ -234,6 +241,7 @@ impl Scene {
             shader_lights: Vec::new(),
             light_occluders: Vec::new(),
             splash_cars: Vec::new(),
+            grass_cars: Vec::new(),
             static_occluders,
             atlas,
             statics,
@@ -966,6 +974,7 @@ impl Scene {
         self.nearby_streetlights.clear();
         self.active_headlights.clear();
         self.splash_cars.clear();
+        self.grass_cars.clear();
         if !self.atmosphere.is_enhanced() {
             return;
         }
@@ -979,6 +988,39 @@ impl Scene {
         };
         let world = &game.world;
         let frame = game.frame();
+
+        // Collect nearby moving cars on grassy fields for kicked-up leaves.
+        {
+            let on_grass = |pos: [f32; 3]| -> bool {
+                let bx = (pos[0] / 64.0).floor() as i32;
+                let by = (pos[1] / 64.0).floor() as i32;
+                let layer = ((pos[2] / 64.0).round() as i32).clamp(0, 7);
+                world.map.ground_type(bx, by, layer) == ppc_sim::map::ground::FIELD
+            };
+            let mut add = |pos: [f32; 3], vel_xy: [f32; 2], draw_angle: f32| {
+                if in_range(pos[0], pos[1]) && on_grass(pos) {
+                    let heading = draw_angle - std::f32::consts::PI;
+                    self.grass_cars.push(GrassCar {
+                        pos,
+                        vel_xy,
+                        fwd: [heading.sin(), -heading.cos()],
+                        right: [heading.cos(), heading.sin()],
+                    });
+                }
+            };
+            if let Some((pose, _, _)) = frame.car {
+                add(
+                    pose.pos.to_array(),
+                    game.player_car_vel_xy(),
+                    pose.draw_angle,
+                );
+            }
+            for t in game.traffic() {
+                if !t.wrecked {
+                    add(t.pose.pos.to_array(), t.vel_xy, t.pose.draw_angle);
+                }
+            }
+        }
 
         // Collect nearby moving cars on paved streets for dynamic puddle splashes.
         if atmo.wetness > 0.14 {
@@ -1390,6 +1432,22 @@ impl Scene {
             splash_tint,
             &self.splash_cars,
         );
+        let foliage_light = ppc_render::glam::Vec3::new(
+            1.0 - 0.25 * self.last_atmo.night_factor,
+            1.0 - 0.15 * self.last_atmo.night_factor,
+            1.0,
+        ) * (0.38
+            + 0.62 * (1.0 - self.last_atmo.night_factor)
+            + self.last_atmo.lightning * 0.5);
+        self.foliage_fx.prepare(
+            &gpu.queue,
+            camera,
+            aspect,
+            seconds,
+            splash_wetness,
+            foliage_light,
+            &self.grass_cars,
+        );
         self.weather_fx.prepare(
             &gpu.queue,
             camera,
@@ -1457,6 +1515,7 @@ impl Scene {
                     ppc_render::city::begin_weather_pass(encoder, ssr_target, &self.depth);
                 pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
                 pass.set_scissor_rect(x, y, w, h);
+                self.foliage_fx.draw(&mut pass);
                 self.weather_fx.draw(&mut pass);
             }
             if use_bloom {
@@ -1486,6 +1545,7 @@ impl Scene {
                 self.sprites
                     .draw(&mut pass, self.city.atmosphere_bind_group());
                 self.lights.draw(&mut pass);
+                self.foliage_fx.draw(&mut pass);
                 self.weather_fx.draw(&mut pass);
             }
             if use_bloom {

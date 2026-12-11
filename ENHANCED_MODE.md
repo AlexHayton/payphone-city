@@ -3,7 +3,7 @@
 Payphone City ships with two visual modes:
 
 - **Classic** — exact 1997 palette-indexed output with no lighting, shadows, fog, weather, or post-processing. Used by headless verification tools (`ppc-tool`, `holecheck`) and available anytime in-game.
-- **Enhanced** (default for interactive play) — a render-side visual pipeline adding dynamic time-of-day lighting, real-time building and entity shadows, dynamic headlights and streetlights, procedural surface micro-normals, car reflections, randomised weather, animated wet-road puddles with speed-scaled tyre splashes, and selective bloom.
+- **Enhanced** (default for interactive play) — a render-side visual pipeline adding dynamic time-of-day lighting, real-time building and entity shadows, dynamic headlights and streetlights, procedural surface micro-normals, car reflections, randomised weather, animated wet-road puddles with speed-scaled tyre splashes, leaves and grass kicked up off fields, and selective bloom.
 
 ## Design Constraints
 
@@ -27,6 +27,7 @@ When `VisualMode::Enhanced` is active, `Scene::render` (`crates/ppc-app/src/scen
    - **Additive light splats** (`lights.wgsl`): heightmap-occluded headlamp bulb glints, gentle streetlight pools, traffic-light halos, siren strobes, fires, and explosions.
    - When **Screen-Space Reflections** are active (`reflections` enabled and `wetness > 0.14` during Rain/Storm), city, sprites, and lights render with MRT into an additional `Rgba8Unorm` G-buffer (16-bit encoded linear depth, puddle mask, fog visibility) with the depth buffer preserved.
    - **Screen-Space Reflections Pass** (`ssr.wgsl`, when SSR is active): raymarches reflected world rays from wet puddles against the G-buffer depth to reflect surrounding buildings, streetlights, cars, fires, and neon onto rippled water pools, followed by a depth-tested **Weather Pass** (`splash.wgsl`, `rain.wgsl`).
+   - **Foliage debris** (`foliage.wgsl`): depth-tested leaves, grass clippings and dirt puffs thrown up by cars on fields, drawn just before the weather effects in the same pass.
    - **Weather effects** (`splash.wgsl`, `rain.wgsl`): depth-tested dynamic puddle splashes kicked up by moving cars, followed by 3D parallax rain streaks (drawn inline in the main pass when SSR is inactive, or in the follow-up weather pass after SSR).
 3. **Post-Processing Pass** (`post.wgsl`, when `bloom` is enabled)
    - Quarter-resolution bright-pass extraction → horizontal & vertical 9-tap separable Gaussian blur → dark-preserving `soft_clip` composite onto the swapchain.
@@ -146,6 +147,12 @@ Storm lightning uses a seeded slot hash (`storm_lightning`) so flashes occur at 
 - Both the player's car (`Game::player_car_vel_xy`) and nearby traffic cars (`TrafficCar::vel_xy`) emit up to 512 instanced 3D water particles combining feathery mist plumes and velocity-stretched water droplets under gravity and air drag.
 - Emission rate, outward spray velocity, vertical arc height, droplet stretch, plume size, and opacity all scale dynamically with vehicle speed (silent below ~38 px/s, rising to twin rooster-tails at high speed).
 
+### Kicked-Up Leaves & Grass (`foliage.rs`, `foliage.wgsl`, `scene.rs`)
+
+- Kept separate from the weather renderer: it runs in every weather. `Scene::sync_lights` collects the player's car and nearby traffic whose block is `FIELD` ground and passes them to `FoliageRenderer::prepare`.
+- Above ~50 px/s, mostly the rear tyres throw a rooster tail (up to 384 instanced particles) of thin grass clippings, tumbling leaves that flip edge-on as they flutter and drift down under a capped sink rate, and soft dirt puffs. Rate, throw speed and arc height scale with speed.
+- Leaves and clippings use a small palette of greens with a few dry and autumn leaves, dimmed for night and lit by lightning. They settle on the grass and fade where they land. Wet ground (`wetness`) suppresses the dust puffs.
+
 ---
 
 ## Post-Processing
@@ -181,6 +188,7 @@ Press `` ` `` (backtick) in-game to open the debug overlay and expand the **atmo
 | `crates/ppc-render/src/sprites.rs` & `shaders/sprites.wgsl` | Sprite lighting, `FLAG_SHADOW` / `FLAG_UNLIT` / `FLAG_CAR`, curved car normals, pseudo-reflections, and clearcoat. |
 | `crates/ppc-render/src/lights.rs` & `shaders/lights.wgsl` | `256×256` city heightmap builder and instanced heightmap-occluded additive light splats. |
 | `crates/ppc-render/src/weather.rs`, `shaders/rain.wgsl`, `shaders/splash.wgsl` | Procedural 3D parallax rain, CPU `puddle_at` query, and speed-scaled instanced tyre splash particle system. |
+| `crates/ppc-render/src/foliage.rs`, `shaders/foliage.wgsl` | Speed-scaled leaves, grass clippings and dirt puffs kicked up by cars driving across fields. |
 | `crates/ppc-render/src/post.rs`, `shaders/post.wgsl` & `shaders/ssr.wgsl` | Offscreen scene & G-buffer targets, puddle screen-space reflections, quarter-res selective bloom, separable Gaussian blur, and dark-preserving composite. |
 | `crates/ppc-app/src/scene.rs` | Kerb streetlight scanner, light/occluder/splash-car gathering, dynamic entity shadow projection, and frame pass orchestration. |
 | `crates/ppc-app/src/game.rs` | Render-only vehicle driver status (`has_driver`) and horizontal velocities (`vel_xy`, `player_car_vel_xy`). |
