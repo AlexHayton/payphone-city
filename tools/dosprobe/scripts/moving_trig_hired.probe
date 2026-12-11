@@ -1,0 +1,113 @@
+# MOVING_TRIG_HIRED in GTA8.EXE (docs/M6B_PROBES.md, MOVING_TRIG_HIRED).
+# Written `L (x,y,z) MOVING_TRIG_HIRED <car> <radius>`, with no line of its
+# own. AmiGTA1 sends the car to the trigger's block once he is within
+# <radius> of it; every stock one stands on its car's SENDTO destination.
+# Open: does it start armed, what sets it off, and does it send the car?
+#
+# Staged on [103] as sendto_swap.probe's parked set without the SENDTO: the
+# player at (12,106); car 225 is PARKED_ON at (17,99) and set off by
+# DUMMYON. As traffic it goes west, then south in the far lane past him
+# (about three blocks off), through D (14,106) and on through S2 (14,113);
+# it never reaches S3 (8,100). Each sensor disables itself and pays a digit:
+#
+#   start  31908  the set-up ran                                     1000
+#   D      235    DUM_MISSION_TRIG on 225 at (14,106) r1                1
+#   S2     230    DUM_MISSION_TRIG on 225 at (14,113) r1               10
+#   S3     240    DUM_MISSION_TRIG on 225 at (8,100) r1               100
+#
+# The trigger's state and car are read from the RAM dumps: its record has
+# the state at +0, type 0x16 at +4, the car handle at +8 (-1 until ENABLE),
+# then the block and radius bytes at +0x10.
+#
+# Five overlays. mth6_* put the trigger on S3, radius 6, so that the car's
+# pass south is in reach of him; mth_* are the same with radius 2, which it
+# never is. Each pair differs only in line 31897:
+#
+#   *_stock:    '31897 DISABLE 31990 31902 0 0 0'  (never ENABLEd)
+#   *_enabled:  '31897 ENABLE 31995 31902 0 0 0'
+#
+#     python3 tools/dosprobe/level_overlay.py --section 103 --player 12,106,4 \
+#         --decl '235=235 (14,106,3) DUM_MISSION_TRIG 31910 1 225' \
+#         --decl '230=230 (14,113,3) DUM_MISSION_TRIG 31920 1 225' \
+#         --decl '240=240 (8,100,3) DUM_MISSION_TRIG 31930 1 225' \
+#         --add-decl '31995 (8,100,3) MOVING_TRIG_HIRED 225 6' \
+#         --add-decl '31990 (12,106,4) TRIGGER 31900 1' \
+#         --add-cmd '31900 DISABLE 31990 0 0 0 0' \
+#         --add-cmd '31901 PARKED_ON 225 31894 0 0 0' \
+#         --add-cmd '31894 ENABLE 235 31895 0 0 0' \
+#         --add-cmd '31895 ENABLE 230 31896 0 0 0' \
+#         --add-cmd '31896 ENABLE 240 31897 0 0 0' \
+#         --add-cmd '31897 ENABLE 31995 31902 0 0 0' \
+#         --add-cmd '31902 DUMMYON 225 31908 0 0 0' \
+#         --add-cmd '31908 ARROW_OFF 0 -1 0 0 1000' \
+#         --add-cmd '31910 DISABLE 235 0 0 0 0' --add-cmd '31911 ARROW_OFF 0 -1 0 0 1' \
+#         --add-cmd '31920 DISABLE 230 0 0 0 0' --add-cmd '31921 ARROW_OFF 0 -1 0 0 10' \
+#         --add-cmd '31930 DISABLE 240 0 0 0 0' --add-cmd '31931 ARROW_OFF 0 -1 0 0 100' \
+#         --out tools/dosprobe/build/overlays/mth6_enabled
+#
+# mth_reach tells what must be in reach: two triggers on 225, both ENABLEd.
+# A is far from everything, so only he can be near the car; B is on the
+# car's route, out of his reach, so only the car can come to its place:
+#
+#         --add-decl '31995 (40,140,3) MOVING_TRIG_HIRED 225 5' \
+#         --add-decl '31996 (15,113,3) MOVING_TRIG_HIRED 225 1' \
+#         --add-cmd '31897 ENABLE 31995 31898 0 0 0' \
+#         --add-cmd '31898 ENABLE 31996 31902 0 0 0' \
+#
+# in place of the 31995 declaration and line 31897 above. Then, for each,
+#
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/mth6_enabled \
+#         --script tools/dosprobe/scripts/moving_trig_hired.probe \
+#         --out tools/dosprobe/out/mth6_enabled --run-name mth6_enabled \
+#         --cycles 150000 --fast --png --timeout 900
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/mth6_enabled/*.bin | grep score
+#
+# Frames every 500 ms; a RAM dump every second from 14 to 45 s, then every
+# 5 s. Nobody touches a key once the level is up.
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+15000 shot start
+15000 burst f 130 500
+14000 memdump m14 0 a00000
+15000 memdump m15 0 a00000
+16000 memdump m16 0 a00000
+17000 memdump m17 0 a00000
+18000 memdump m18 0 a00000
+19000 memdump m19 0 a00000
+20000 memdump m20 0 a00000
+21000 memdump m21 0 a00000
+22000 memdump m22 0 a00000
+23000 memdump m23 0 a00000
+24000 memdump m24 0 a00000
+25000 memdump m25 0 a00000
+26000 memdump m26 0 a00000
+27000 memdump m27 0 a00000
+28000 memdump m28 0 a00000
+29000 memdump m29 0 a00000
+30000 memdump m30 0 a00000
+31000 memdump m31 0 a00000
+32000 memdump m32 0 a00000
+33000 memdump m33 0 a00000
+34000 memdump m34 0 a00000
+35000 memdump m35 0 a00000
+36000 memdump m36 0 a00000
+37000 memdump m37 0 a00000
+38000 memdump m38 0 a00000
+39000 memdump m39 0 a00000
+40000 memdump m40 0 a00000
+41000 memdump m41 0 a00000
+42000 memdump m42 0 a00000
+43000 memdump m43 0 a00000
+44000 memdump m44 0 a00000
+45000 memdump m45 0 a00000
+50000 memdump m50 0 a00000
+55000 memdump m55 0 a00000
+60000 memdump m60 0 a00000
+65000 memdump m65 0 a00000
+70000 memdump m70 0 a00000
+79000 memdump m79 0 a00000
+79001 shot end
+79500 quit

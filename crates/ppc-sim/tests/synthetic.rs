@@ -1575,6 +1575,48 @@ fn sendto_drives_the_car_to_its_trigger_which_fires_and_it_stops_there() {
 }
 
 #[test]
+fn an_enabled_moving_trig_hired_fires_as_its_car_passes_him_and_the_car_drives_on() {
+    // moving_trig_hired.probe's `mth_reach` staging: car 1 sent off as
+    // traffic by `DUMMYON`, passing him on a road two blocks away, and a
+    // `MOVING_TRIG_HIRED` on it `ENABLE`d, its own place far off. In
+    // DOSBox-X it fired as the car came within its radius of him, and the
+    // car drove on through D and S2: it is not sent to the trigger's place
+    // (docs/M6B_PROBES.md, MOVING_TRIG_HIRED).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         1 (12,15,4) FUTURECAR 0 256\n2 1 (20,13,4) PLAYER 1 256\n\
+         3 (24,15,3) DUM_MISSION_TRIG 50 1 1\n4 (34,15,3) DUM_MISSION_TRIG 60 1 1\n\
+         5 (40,6,3) MOVING_TRIG_HIRED 1 3\n-1\n\
+         10 PARKED_ON 1 0 0 0 0\n11 ENABLE 3 0 0 0 0\n12 ENABLE 4 0 0 0 0\n\
+         13 ENABLE 5 0 0 0 0\n14 DUMMYON 1 0 0 0 0\n15 DONOWT 0 0 0 0 0\n\
+         50 DISABLE 3 0 0 0 0\n51 ARROW_OFF 0 -1 0 0 1000\n\
+         60 DISABLE 4 0 0 0 0\n61 ARROW_OFF 0 -1 0 0 10000\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..45, 5..25);
+    for x in 5..45 {
+        b.set(x, 15, 2, block(ROAD | 0x08));
+    }
+    let mut w = world(&b, south(20, 13));
+    w.traffic.clear();
+    w.load_section(section);
+    assert!(w.start_mission());
+    w.drain_log();
+    let mut fired = false;
+    let mut ticks = 0;
+    while w.score.score < 11000 {
+        run(&mut w, Buttons::NONE, 1);
+        fired |= log_has(&mut w, "he comes near car 1");
+        ticks += 1;
+        assert!(
+            ticks < 2000,
+            "the car never passed D and S2: score {}",
+            w.score.score
+        );
+    }
+    assert!(fired, "the trigger fired as the car passed him");
+}
+
+#[test]
 fn a_service_car_is_kept_on_its_run_and_swept_as_traffic_once_released() {
     // service.rs hands a finished ambulance back to traffic with
     // `set_mission(false)` then `wake`; `wake` must not keep it.

@@ -1278,6 +1278,26 @@ trigger it checks every player:
   counts as still, as a car stuck off the road does (AmiGTA1); the edge of
   the screen is `GENERAL_ONSCREEN`'s view.
 
+**`MOVING_TRIG_HIRED` (type 22):**
+- Written `L (x,y,z) MOVING_TRIG_HIRED <car> <radius>`: its first number
+  names the car, a `FUTURECAR` the job drives with `DUMMYON` in all 14
+  stock ones, and its second is its radius. It names no line. Where the
+  job also `SENDTO`s the car, it stands on the car's destination.
+- **It starts armed with no car** (record +8 is -1), and an `ENABLE` gives
+  it the car's handle (DOSBox-X, `M6B_PROBES.md`). So one never `ENABLE`d
+  never fires: of the stock ones, only [102]'s 133, on Fu Ming's car,
+  ever acts.
+- It fires when his block is within its radius of the car's block,
+  wherever its own place is. It starts no line and is left started, so it
+  fires once until another `ENABLE`.
+- **The car is not sent to its place,** as AmiGTA1 has it: in DOSBox-X it
+  drove on as traffic, about half a second behind, and the rest of the
+  traffic changed. That effect is not decoded; ppc-sim does nothing to the
+  car.
+- **Guessed, not measured:** he counts on foot or in a car; it waits while
+  he drives the car, or once the car is gone; an `ENABLE` before the car
+  is made gives it none.
+
 **`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
 - Its line is its first number and its radius its second.
 - It latches on to the car he drives when that car comes within its radius
@@ -1302,7 +1322,8 @@ trigger it checks every player:
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
 `CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`, `GUN_SCREEN_TRIG`, `CARWAIT_TRIG`,
 `SPRAY` and `COUNTER`, `ENABLE`
-simply re-arms the trigger. Doors/gates and watch triggers have additional per-kind behavior.
+simply re-arms the trigger. For `MOVING_TRIG_HIRED` it also gives the
+trigger its car. Doors/gates and watch triggers have additional per-kind behavior.
 
 ## Crates
 
