@@ -346,10 +346,15 @@ them.
     `CORRECT_CAR_TRIG`s (once `ENABLE`d, when he drives the car their
     third number names into their square), `CARDESTROY_TRIG`s (once
     `ENABLE`d, when the car their third number names is a wreck in their
-    square and he is not at its wheel) and `GUN_TRIG`s (when he fires a
+    square and he is not at its wheel), `GUN_TRIG`s (when he fires a
     gun with his own block in their square,
     edge included; a punch, or a shot into the square from outside, does
-    not count: DOSBox-X, `M6B_PROBES.md`), counts
+    not count: DOSBox-X, `M6B_PROBES.md`), `GUN_SCREEN_TRIG`s (once
+    `ENABLE`d, when he fires a gun on foot while the man their second
+    number names is made, alive and on screen: DOSBox-X) and
+    `CARWAIT_TRIG`s (once `ENABLE`d, when the car their second number
+    names has stood still on screen for 65 frames, parked or stopped where
+    it was sent, and he is not at its wheel: DOSBox-X), counts
     with the counters, makes and rings the `TELEPHONE`s, which are drawn,
     and places each `PARKED` car in the fleet. A `HELLS` is a parked bike
     and stands from the start in the same way. This is a guess: [2]'s
@@ -390,7 +395,7 @@ Sections [1] [2] [102] [103] [202] [203].
 
 Commands: 129 of the original's 150 in use, on 20130 lines. ppc-sim runs 129 of them, 20130 of the 20130 lines (100.0%).
 
-Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 40 of them, 4478 of the 4568 lines (98.0%).
+Declarations: 50 of the original's 72 kinds in use, on 4568 lines. ppc-sim reads 42 of them, 4523 of the 4568 lines (99.0%).
 
 | No. | Command                    | Lines | [1] | [2] | [102] | [103] | [202] | [203] | ppc-sim |
 | --: | -------------------------- | ----: | --: | --: | ----: | ----: | ----: | ----: | ------- |
@@ -549,8 +554,8 @@ In the original's table but used by none of these sections: `LOCATE_STOPPED`, `D
 |  17 | `BARRIER`                |    24 |   0 |   8 |     8 |     8 |     0 |     0 | yes     |
 |  13 | `CRANE`                  |    24 |   4 |   4 |     4 |     4 |     4 |     4 | yes     |
 |  59 | `CARDESTROY_TRIG`        |    23 |   0 |   0 |     1 |     4 |     9 |     9 | yes     |
-|  58 | `GUN_SCREEN_TRIG`        |    23 |   0 |   0 |     3 |     6 |     2 |    12 |         |
-|  60 | `CARWAIT_TRIG`           |    22 |   0 |   0 |     6 |     8 |     2 |     6 |         |
+|  58 | `GUN_SCREEN_TRIG`        |    23 |   0 |   0 |     3 |     6 |     2 |    12 | yes     |
+|  60 | `CARWAIT_TRIG`           |    22 |   0 |   0 |     6 |     8 |     2 |     6 | yes     |
 |  57 | `GUN_TRIG`               |    20 |   3 |   3 |     0 |     0 |     5 |     9 | yes     |
 |  40 | `SPECIFIC_DOOR`          |    19 |   0 |   0 |     4 |     2 |    11 |     2 | yes     |
 |  53 | `MOVING_TRIG_HIRED`      |    14 |   0 |   0 |     3 |     5 |     4 |     2 |         |

@@ -1090,7 +1090,9 @@ missions.
 
 There are up to 210 trigger records, numbered in load order. A declaration
 that creates a trigger stores the trigger index in its handle. Every trigger
-starts armed (state 1), but `DUM_MISSION_TRIG` starts disabled (state 4):
+starts armed (state 1), but `DUM_MISSION_TRIG`, `GUN_SCREEN_TRIG` and
+`CARWAIT_TRIG` start disabled (state 4), as DOSBox-X found them
+(`M6B_PROBES.md`):
 
 | Field    | Holds                                                                  |
 | -------- | ---------------------------------------------------------------------- |
@@ -1232,6 +1234,50 @@ trigger it checks every player:
 - It starts disabled, as AmiGTA1 has it; every stock one is `ENABLE`d
   before its job needs it. Not measured.
 
+**`GUN_SCREEN_TRIG` (type 27):**
+- Written `L (0,0,0) GUN_SCREEN_TRIG <line> <man>`: its line is its first
+  number, and its second names the man it watches (record +0xc), a
+  `FUTUREPED` in every stock one. Its place plays no part.
+- It fires when he fires a gun on foot while that man is made, alive and on
+  screen: his pixel, or his car's while he sits in one, inside the view
+  `GENERAL_ONSCREEN` tests. It starts its line as `TRIGGER` does, ends its
+  `SET_KILLTRIG` process, and a process that ends on `-1` puts it back
+  (AmiGTA1's `watch_tick`). 21 of the 23 stock ones are `ENABLE`d by a
+  job, and 20 open their line by `DISABLE`-ing themselves.
+- **It starts disabled** (DOSBox-X, `M6B_PROBES.md`): one never `ENABLE`d
+  did not fire while he shot with its man on screen. So [103]'s 1696 and
+  1820, which no line `ENABLE`s, never fire: 1696 names line 6855, which
+  [103] lacks, and 1820's 7210 is reached anyway as its job runs on.
+- **Measured:** an `ENABLE`d one did not fire while he shot with its man 42
+  blocks away, and fired once he shot with the man on screen.
+- **Guessed, not measured:** shots from a car do not count, nor a dead man
+  (AmiGTA1); any gun counts (only the pistol was tried).
+
+**`CARWAIT_TRIG`:**
+- Written `L (0,0,0) CARWAIT_TRIG <line> <car>`: its line is its first
+  number, and its second names the car it watches, a `FUTURECAR` in all 22
+  stock ones. Its place plays no part. The original gives its record the
+  type of the declaration it watches, which is not decoded; ppc-sim gives
+  it a type of its own.
+- It fires when that car has stood still on screen for 65 frames running
+  (AmiGTA1: more than 64 of its ticks), and he is not at its wheel. Any
+  still car counts: one parked and never sent, or one sent with `SENDTO`
+  and stopped where it was sent. A frame it moves, leaves the screen, or
+  he drives it starts the count again. It starts its line as `TRIGGER`
+  does, ends its `SET_KILLTRIG` process, and a process that ends on `-1`
+  puts it back (AmiGTA1's `watch_tick`). Before the car exists, or once it
+  is gone, it waits.
+- **It starts disabled** (DOSBox-X, `M6B_PROBES.md`). 21 of the stock ones
+  are `ENABLE`d by a job, most just before it sends the car. [103]'s 1445,
+  which nothing names, never fires.
+- **Measured:** an `ENABLE`d one fired 2.5 to 3 s after its sent car
+  stopped (59 to 70 frames), and one on a car parked beside him, never
+  sent, fired about as long after its `ENABLE`. One on a car parked off
+  screen never fired in a minute.
+- **Guessed, not measured:** the exact count (AmiGTA1's 65); a wreck
+  counts as still, as a car stuck off the road does (AmiGTA1); the edge of
+  the screen is `GENERAL_ONSCREEN`'s view.
+
 **`DAMAGE_TRIG` (type 25) and `ALT_DAMAGE_TRIG` (type 33):**
 - Its line is its first number and its radius its second.
 - It latches on to the car he drives when that car comes within its radius
@@ -1254,7 +1300,8 @@ trigger it checks every player:
   shots from a car. ppc-sim counts any gun he fires on foot.
 
 **`ENABLE`:** For `TRIGGER`, `MPHONES`, `PHONE_TOGG`, `CARTRIGGER`,
-`CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`, `SPRAY` and `COUNTER`, `ENABLE`
+`CORRECT_CAR_TRIG`, `CARDESTROY_TRIG`, `GUN_SCREEN_TRIG`, `CARWAIT_TRIG`,
+`SPRAY` and `COUNTER`, `ENABLE`
 simply re-arms the trigger. Doors/gates and watch triggers have additional per-kind behavior.
 
 ## Crates

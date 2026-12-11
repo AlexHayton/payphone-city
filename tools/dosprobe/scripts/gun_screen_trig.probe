@@ -1,0 +1,59 @@
+# GUN_SCREEN_TRIG in GTA8.EXE (docs/M6B_PROBES.md, GUN_SCREEN_TRIG), on the
+# `gun_screen_trig` overlay (tools/dosprobe/gun_screen_trig_scenarios.py):
+# U watches P1 (72,126) and is never ENABLEd, pays 1,000; E watches P2
+# (30,126) and is ENABLEd, pays 10,000. Booted with `suckmyrocket` for the
+# guns; fists first, `x` then gives the pistol. Each `d*` dump comes after
+# one act:
+#   d0 start (72,128)
+#   d1 pistol fired west for 1 s: P1 on screen, P2 off
+#   d2 ran west to about (32,128) and fired: P2 on screen
+# He runs 1.46 blocks a second (gun_trig.probe), so 40 blocks take 27.4 s.
+#
+#     python3 tools/dosprobe/gun_screen_trig_scenarios.py tools/dosprobe/build/overlays/gun_screen_trig
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/gun_screen_trig \
+#         --script tools/dosprobe/scripts/gun_screen_trig.probe --out tools/dosprobe/out/gun_screen_trig \
+#         --cycles 150000 --fast --png --timeout 600
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/gun_screen_trig/d*.bin
+3500 tap esc 80
++2000 tap enter 80
++3000 tap delete 60
++300 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap s 50
++120 tap u 50
++120 tap c 50
++120 tap k 50
++120 tap m 50
++120 tap y 50
++120 tap r 50
++120 tap o 50
++120 tap c 50
++120 tap k 50
++120 tap e 50
++120 tap t 50
++150 tap enter 80
++500 tap enter 80
++1200 tap enter 80
+
+20000 shot start
+20100 memdump d0 0 a00000
+21000 tap x 60
+21500 shot pistol
+22000 down lctrl
+23000 up lctrl
+23500 shot fired_start
+24500 memdump d1 0 a00000
+25000 down up
+52400 up up
+52500 shot at_p2
+52700 down lctrl
+53700 up lctrl
+53900 shot fired_p2
+55000 memdump d2 0 a00000
+56000 quit

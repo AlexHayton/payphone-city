@@ -606,6 +606,27 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - **Shots from outside do not count:** in `gun_trig_short` he punched and then fired the pistol west from block 63, a block east of A's square, the bullets flying through it. A did not fire.
   - **Guessed, not measured:** any gun counts (only the pistol was tried); firing from a car is not tried; the stock scripts all `ENABLE` theirs first, as `TRIGGER`s start armed.
 
+- [x] **GUN_SCREEN_TRIG**
+  - 23 in [102], [103], [202] and [203], each `L (0,0,0) GUN_SCREEN_TRIG <line> <man>` on a `FUTUREPED`; most are `ENABLE`d by a job and open their line with a `DISABLE` of themselves. AmiGTA1 fires one when he shoots on foot with the man on screen, and arms none at load. `MISSION_VM.md`'s loader arms every trigger but `DUM_MISSION_TRIG`. [103]'s 1696 and 1820 are never `ENABLE`d. Open: whether it starts armed, and what sets it off.
+  - **Overlay:** `tools/dosprobe/gun_screen_trig_scenarios.py` on the `camera_runway` map: the player on foot at (72,128) facing west; a trigger on his block makes two men of type 0 with the player as goal (who stand, `PED_ON types`), P1 at (72,126) and P2 at (30,126), both off the line of fire, and `ENABLE`s E. U watches P1 and is never `ENABLE`d (its line pays 1,000); E watches P2 (10,000). Booted with `suckmyrocket` for the guns.
+  - **Probe:** `tools/dosprobe/scripts/gun_screen_trig.probe`: `x` to the pistol and fire west 1 s where he starts; run west 27.4 s to about (32,128) and fire 1 s. A dump after each act; score from `gta8.py peds`, the frames for the ammunition and who is on screen.
+  - **Measured (2026-12-11):**
+    - **It starts disabled.** In the first act he fired three rounds (pistol 99 to 96) with P1 on screen two blocks north: U never fired (score 0).
+    - **The man must be on screen.** E, `ENABLE`d, did not fire in that act with P2 42 blocks away; at (32,128), P2 in the top left of the frame, his shots paid 10,000.
+    - Both men stood where they were made throughout (type 25, mode 3).
+  - **Guessed, not measured:** shots from a car do not count, nor a dead man (AmiGTA1); any gun counts (only the pistol was tried); the edge of the screen is `GENERAL_ONSCREEN`'s view.
+
+- [x] **CARWAIT_TRIG**
+  - 22 in [102], [103], [202] and [203], each `L (0,0,0) CARWAIT_TRIG <line> <car>` on a `FUTURECAR`, most of them a car the job sends with `SENDTO` (as [102]'s `607 ENABLE 3045`, `612 SENDTO 136`, then line 613 `PED_OUT_OF_CAR`). AmiGTA1 fires one once its car has stood still on screen for more than 64 ticks, and arms none at load. [103]'s 1445 is named by nothing. Open: whether it starts armed, whether a parked car counts, whether the screen matters, and how long.
+  - **Overlay:** [103] staged as `sendto_swap.probe`'s parked set, the lines in `tools/dosprobe/scripts/carwait.probe`'s header: the player at (12,106); a trigger on his block runs `PARKED_ON 225`, parks 31980 (model 58) at (10,104) beside him and 31981 at (136,110) far off screen, `ENABLE`s D (235, a `DUM_MISSION_TRIG` on 225 at (14,106)), E3, E1 and E2, then `DUMMYON 225` and `SENDTO 225 … 235`. Each trigger disables itself and pays its own digit: D 1 (225 arrives), E3 100 (`CARWAIT_TRIG` on 225), U 1,000 (on 225, never `ENABLE`d), E1 10,000 (on 31980), E2 100,000 (on 31981).
+  - **Probe:** `tools/dosprobe/scripts/carwait.probe`: frames every 500 ms (the score is in the corner), a RAM dump every second from 14 to 45 s and every 5 s to 79 s, scores from `gta8.py peds`. Nobody touches a key.
+  - **Measured (2026-12-11):**
+    - **It starts disabled:** U never paid, though 225 stood still on screen from 17 s to the end.
+    - **A sent car counts once it stops:** 225 stopped at D between 16.5 and 17.0 s (D paid then), and E3 paid between 19.5 and 20.0 s, 2.5 to 3 s later: 59 to 70 frames at 23.333 Hz, AmiGTA1's 65.
+    - **A parked car never sent counts too:** E1 paid between 16.5 and 17.0 s, about 3 s after the start trigger `ENABLE`d it (the level was up by 15 s).
+    - **Off screen it does not:** E2 never paid in over a minute (final score 10,101).
+  - **Guessed, not measured:** the exact count; a wreck, or a car stuck off the road, counts as still (AmiGTA1's `car_still`); his being at its wheel stops it (AmiGTA1); the edge of the screen is `GENERAL_ONSCREEN`'s view.
+
 - [x] **TARGET_SCORE**
   - One per city (`555 1 (0,0,0) TARGET_SCORE 1000000 0` in [1]; 2,000,000 to 5,000,000 in the others). AmiGTA1 names the kind and never reads it. `MISSION_VM.md` said the level's target came from the career data and ended every process once met. Open: what the declaration does, and what ends a level.
   - **Overlays:** `tools/dosprobe/target_score_scenarios.py` stages [1] with a `TRIGGER` on his start block (105,119) whose line waits 100 frames, pays 10,000, waits 200 and pays 3 (`-1`, so it fires again while he stands there). `target_score_low` cuts 555 to 7,001; `target_score_stock` keeps 1,000,000; `target_score_career` keeps it and cuts `PLAYER_A.DAT` +0x009 (100,000 as shipped) to 5,000. `target_score_big` pays 1,100,000 instead; `target_score_big_nocheck` does that with `8011 SCORE_CHECK 1000000 0 8010` blanked.

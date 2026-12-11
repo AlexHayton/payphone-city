@@ -288,6 +288,13 @@ pub trait ScriptWorld {
     /// it is written off or gone.
     fn car_health(&self, car: u64) -> i32;
 
+    /// `CARWAIT_TRIG`'s test (AmiGTA1's `car_still`): does the fleet's car
+    /// with this handle stand still, parked, left, wrecked or stopped where
+    /// it was sent? Not the car he drives or is getting into.
+    fn car_still(&self, _car: u64) -> bool {
+        false
+    }
+
     /// Car `car`'s length in the original's pixels, which `PARK` reads as
     /// the car's +0x36 (a long car needs more room); `None` once it is gone.
     fn car_length(&self, car: u64) -> Option<i32>;
@@ -834,6 +841,18 @@ impl ScriptWorld for World {
         }
         let (x, y, ..) = self.traffic.find_car(car)?;
         orig(x, y)
+    }
+
+    /// A car in the fleet with no driver (parked, left, a wreck), or with
+    /// one and not moving (stopped where it was sent, or in a queue), as
+    /// AmiGTA1's `car_still` reads its traffic. The car he drives or is
+    /// getting into is not in the fleet.
+    fn car_still(&self, car: u64) -> bool {
+        let n = self.traffic.n;
+        self.traffic.cars[..n]
+            .iter()
+            .find(|c| car != 0 && !c.done && c.serial == car)
+            .is_some_and(|c| c.abandoned || c.speed == 0)
     }
 
     fn car_health(&self, car: u64) -> i32 {

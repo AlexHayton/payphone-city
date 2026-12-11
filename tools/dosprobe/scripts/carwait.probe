@@ -1,0 +1,98 @@
+# CARWAIT_TRIG in GTA8.EXE (docs/M6B_PROBES.md, CARWAIT_TRIG). Every stock
+# one watches a FUTURECAR, most of them a car the script sends somewhere with
+# SENDTO; AmiGTA1 fires it once its car has stood still on screen for more
+# than 64 of its ticks, and arms none at load.
+#
+# Staged on [103] as sendto_swap.probe's parked set (PARKED_ON 225, ENABLE
+# the destination, DUMMYON, SENDTO 225 ... 235): car 225 drives from (17,99)
+# to D at (14,106), beside the player at (12,106), and stops there. Each
+# trigger disables itself and pays its own digit:
+#
+#   D   235   DUM_MISSION_TRIG on 225 at (14,106) r1: it arrives        1
+#   E3  31971 CARWAIT_TRIG on 225, ENABLEd                            100
+#   U   31970 CARWAIT_TRIG on 225, never ENABLEd                     1000
+#   E1  31972 CARWAIT_TRIG on 31980, parked at (10,104), on screen,
+#             never sent, ENABLEd                                    10000
+#   E2  31973 CARWAIT_TRIG on 31981, parked at (136,110), off screen,
+#             never sent, ENABLEd                                   100000
+#
+#     python3 tools/dosprobe/level_overlay.py --section 103 --player 12,106,4 \
+#         --decl '235=235 (14,106,3) DUM_MISSION_TRIG 31940 1 225' \
+#         --add-decl '31980 (10,104,4) FUTURECAR 58 0' \
+#         --add-decl '31981 (136,110,4) FUTURECAR 58 768' \
+#         --add-decl '31970 (0,0,0) CARWAIT_TRIG 31950 225' \
+#         --add-decl '31971 (0,0,0) CARWAIT_TRIG 31955 225' \
+#         --add-decl '31972 (0,0,0) CARWAIT_TRIG 31960 31980' \
+#         --add-decl '31973 (0,0,0) CARWAIT_TRIG 31965 31981' \
+#         --add-decl '31990 (12,106,4) TRIGGER 31900 1' \
+#         --add-cmd '31900 DISABLE 31990 0 0 0 0' \
+#         --add-cmd '31901 PARKED_ON 225 0 0 0 0' \
+#         --add-cmd '31902 PARKED_ON 31980 0 0 0 0' \
+#         --add-cmd '31903 PARKED_ON 31981 0 0 0 0' \
+#         --add-cmd '31904 ENABLE 235 0 0 0 0' \
+#         --add-cmd '31905 ENABLE 31971 0 0 0 0' \
+#         --add-cmd '31906 ENABLE 31972 0 0 0 0' \
+#         --add-cmd '31907 ENABLE 31973 0 0 0 0' \
+#         --add-cmd '31908 DUMMYON 225 0 0 0 0' \
+#         --add-cmd '31909 SENDTO 225 31911 31911 235 0' \
+#         --add-cmd '31911 ARROW_OFF 0 -1 0 0 0' \
+#         --add-cmd '31940 DISABLE 235 0 0 0 0' --add-cmd '31941 ARROW_OFF 0 -1 0 0 1' \
+#         --add-cmd '31950 DISABLE 31970 0 0 0 0' --add-cmd '31951 ARROW_OFF 0 -1 0 0 1000' \
+#         --add-cmd '31955 DISABLE 31971 0 0 0 0' --add-cmd '31956 ARROW_OFF 0 -1 0 0 100' \
+#         --add-cmd '31960 DISABLE 31972 0 0 0 0' --add-cmd '31961 ARROW_OFF 0 -1 0 0 10000' \
+#         --add-cmd '31965 DISABLE 31973 0 0 0 0' --add-cmd '31966 ARROW_OFF 0 -1 0 0 100000' \
+#         --out tools/dosprobe/build/overlays/carwait
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/carwait \
+#         --script tools/dosprobe/scripts/carwait.probe --out tools/dosprobe/out/carwait \
+#         --cycles 150000 --fast --png --timeout 900
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/carwait/*.bin | grep score
+#
+# Frames every 500 ms; a RAM dump every second from 14 to 45 s, then every
+# 5 s, for when each digit arrives. Nobody touches a key once the level is up.
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+15000 shot start
+15000 burst f 130 500
+14000 memdump m14 0 a00000
+15000 memdump m15 0 a00000
+16000 memdump m16 0 a00000
+17000 memdump m17 0 a00000
+18000 memdump m18 0 a00000
+19000 memdump m19 0 a00000
+20000 memdump m20 0 a00000
+21000 memdump m21 0 a00000
+22000 memdump m22 0 a00000
+23000 memdump m23 0 a00000
+24000 memdump m24 0 a00000
+25000 memdump m25 0 a00000
+26000 memdump m26 0 a00000
+27000 memdump m27 0 a00000
+28000 memdump m28 0 a00000
+29000 memdump m29 0 a00000
+30000 memdump m30 0 a00000
+31000 memdump m31 0 a00000
+32000 memdump m32 0 a00000
+33000 memdump m33 0 a00000
+34000 memdump m34 0 a00000
+35000 memdump m35 0 a00000
+36000 memdump m36 0 a00000
+37000 memdump m37 0 a00000
+38000 memdump m38 0 a00000
+39000 memdump m39 0 a00000
+40000 memdump m40 0 a00000
+41000 memdump m41 0 a00000
+42000 memdump m42 0 a00000
+43000 memdump m43 0 a00000
+44000 memdump m44 0 a00000
+45000 memdump m45 0 a00000
+50000 memdump m50 0 a00000
+55000 memdump m55 0 a00000
+60000 memdump m60 0 a00000
+65000 memdump m65 0 a00000
+70000 memdump m70 0 a00000
+79000 memdump m79 0 a00000
+79001 shot end
+79500 quit
