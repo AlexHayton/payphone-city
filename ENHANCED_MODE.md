@@ -125,7 +125,7 @@ Implemented in `crates/ppc-render/src/atmosphere.rs`, `crates/ppc-render/src/wea
 | **Misty** | Patchy low-lying drifting street mist, no rain or puddles. |
 | **Rain** | Steady 3D rain streaks, wet asphalt, reflective puddles with raindrop ripples, overcast sun softening. |
 | **Storm** | Heavy wind-driven rain, drenched streets, expanding puddles, and irregular double-flash lightning. |
-| **Dynamic** *(default)* | Session-seeded Markov chain (`splitmix64` seeded from `web_time::SystemTime` on launch) that starts in `Clear` (75%) or `Misty` (25%) for 40–95 s, then transitions unpredictably across all four conditions with weighted probabilities and randomised episode lengths (40–220 s). Transitions crossfade over 18 s with asymmetric drying so streets remain wet and glossy for a while after rain stops. |
+| **Dynamic** *(default)* | Markov chain (`splitmix64`, seeded from `web_time::SystemTime` on launch and reseeded by `restart_weather` at every level load) that always starts in `Clear`, for at least five minutes. Spell lengths are a minimum plus an exponential wait, so a change cannot be timed: `Clear` 3–60 min (18 on average), `Misty` and `Storm` 2.5–12 min, `Rain` 3–20 min. `Misty`, `Rain` and `Storm` are separate events: each mostly comes out of `Clear` and clears up again, so mist is no sign of rain; only rain and storms now and then turn into each other. Transitions crossfade over a random 12–45 s with asymmetric drying so streets remain wet and glossy for a while after rain stops. |
 
 Storm lightning uses a seeded slot hash (`storm_lightning`) so flashes occur at unpredictable intervals and strengths with occasional secondary re-strikes, scaled smoothly by `storm_weight`.
 

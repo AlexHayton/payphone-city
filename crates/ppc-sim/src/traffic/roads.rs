@@ -5,7 +5,7 @@
 //! After AmiGTA1 (MIT), `gta_traffic.c`. Everything here reads the
 //! navigation grid ([`SimMap::nav`]) for ground and arrows, except where
 //! AmiGTA1 reads the raw block's arrows ([`raw_dirs`]): those include
-//! railway blocks, which the grid zeroes.
+//! railway blocks, whose arrows the grid leaves out.
 
 use crate::clock::dos_frames;
 use crate::map::{SimMap, ground, nav};
@@ -35,9 +35,12 @@ pub fn step_angle(dx: i32, dy: i32) -> i32 {
     }
 }
 
-/// The ground type traffic sees: the nav grid's (railway is air).
+/// The ground type traffic sees: the nav grid's, with tram track as air.
 #[inline]
 pub fn ground_at(map: &SimMap, bx: i32, by: i32, z: i32) -> u8 {
+    if map.tram_track(bx, by, z) {
+        return ground::AIR;
+    }
     map.nav_ground(bx, by, z)
 }
 
@@ -64,10 +67,7 @@ pub fn nav_dirs(map: &SimMap, bx: i32, by: i32, z: i32) -> u8 {
 
 /// The lowest layer of road in a column.
 pub fn road_layer(map: &SimMap, bx: i32, by: i32) -> Option<i32> {
-    (0..6).find(|&z| {
-        ground_at(map, bx, by, z) == ground::ROAD
-            && !map.block(bx, by, z).is_some_and(|b| b.is_railway())
-    })
+    (0..6).find(|&z| ground_at(map, bx, by, z) == ground::ROAD)
 }
 
 /// Does the block's own arrow allow leaving at `angle`?
@@ -268,7 +268,7 @@ impl Boxes {
     }
 
     fn grow(&mut self, map: &SimMap, z: i32, sx: i32, sy: i32) {
-        let road = |x: i32, y: i32| map.nav_ground(x, y, z) == ground::ROAD;
+        let road = |x: i32, y: i32| drivable(map, x, y, z);
         let dirs = |x: i32, y: i32| nav_dirs2(map, x, y, z);
         let (mut x0, mut x1, mut y0, mut y1) = (sx, sx, sy, sy);
         let mut changed = true;
@@ -382,7 +382,7 @@ fn nav_dirs2(map: &SimMap, x: i32, y: i32, z: i32) -> u8 {
 
 fn seed(map: &SimMap, x: i32, y: i32, z: i32) -> bool {
     let d = nav_dirs2(map, x, y, z);
-    map.nav_ground(x, y, z) == ground::ROAD && d & 0x03 != 0 && d & 0x0C != 0
+    drivable(map, x, y, z) && d & 0x03 != 0 && d & 0x0C != 0
 }
 
 /// The lane centre, px into the block across the road, for a car heading

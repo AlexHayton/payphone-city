@@ -398,58 +398,55 @@ fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// What follows `current`. Mist, rain and storms are separate events: each
+/// mostly comes out of clear weather and clears up again, so mist is no sign
+/// of rain. Only rain and storms now and then turn into each other.
 fn pick_next_weather(current: Weather, rng: &mut u64) -> Weather {
+    // Chances of Clear, Misty and Rain; the rest is Storm's.
+    let [clear, misty, rain] = match current {
+        Weather::Clear => [0.0, 0.45, 0.43],
+        Weather::Misty => [0.92, 0.0, 0.06],
+        Weather::Rain => [0.80, 0.04, 0.0],
+        Weather::Storm => [0.60, 0.04, 0.36],
+        Weather::Dynamic => [1.0, 0.0, 0.0],
+    };
     let r = rand_f32(rng);
-    match current {
-        Weather::Clear => {
-            if r < 0.45 {
-                Weather::Misty
-            } else if r < 0.90 {
-                Weather::Rain
-            } else {
-                Weather::Storm
-            }
-        }
-        Weather::Misty => {
-            if r < 0.45 {
-                Weather::Clear
-            } else if r < 0.90 {
-                Weather::Rain
-            } else {
-                Weather::Storm
-            }
-        }
-        Weather::Rain => {
-            if r < 0.40 {
-                Weather::Clear
-            } else if r < 0.65 {
-                Weather::Misty
-            } else {
-                Weather::Storm
-            }
-        }
-        Weather::Storm => {
-            if r < 0.65 {
-                Weather::Rain
-            } else if r < 0.85 {
-                Weather::Misty
-            } else {
-                Weather::Clear
-            }
-        }
-        Weather::Dynamic => Weather::Clear,
+    if r < clear {
+        Weather::Clear
+    } else if r < clear + misty {
+        Weather::Misty
+    } else if r < clear + misty + rain {
+        Weather::Rain
+    } else {
+        Weather::Storm
     }
 }
 
+/// A spell's length in seconds: `least`, plus an exponential wait averaging
+/// `extra`, up to `most`. However long a spell has lasted, the chance of it
+/// ending in the next minute is the same, so the change cannot be timed.
+fn spell(least: f64, extra: f64, most: f64, rng: &mut u64) -> f64 {
+    let u = f64::from(rand_f32(rng));
+    (least - extra * (1.0 - u).ln()).min(most)
+}
+
+/// The clear spell a level opens with.
+fn opening_spell(rng: &mut u64) -> f64 {
+    spell(300.0, 360.0, 1800.0, rng)
+}
+
 fn weather_episode_duration(w: Weather, rng: &mut u64) -> f64 {
-    let (min_s, max_s) = match w {
-        Weather::Clear => (90.0, 220.0),
-        Weather::Misty => (55.0, 125.0),
-        Weather::Rain => (60.0, 155.0),
-        Weather::Storm => (40.0, 95.0),
-        Weather::Dynamic => (90.0, 180.0),
-    };
-    min_s + (max_s - min_s) * f64::from(rand_f32(rng))
+    match w {
+        Weather::Clear | Weather::Dynamic => spell(180.0, 900.0, 3600.0, rng),
+        Weather::Misty => spell(150.0, 180.0, 720.0, rng),
+        Weather::Rain => spell(180.0, 300.0, 1200.0, rng),
+        Weather::Storm => spell(150.0, 180.0, 720.0, rng),
+    }
+}
+
+/// Seconds a spell takes to fade into the next: a sudden change or a slow one.
+fn transition_duration(rng: &mut u64) -> f64 {
+    12.0 + 33.0 * f64::from(rand_f32(rng))
 }
 
 struct WeatherSample {
@@ -530,16 +527,11 @@ fn evaluate_weather(
         };
     }
 
-    const TRANSITION_SECS: f64 = 18.0;
     let t = seconds.max(0.0);
     let mut rng = seed ^ 0xA5A5_5A5A_1997_2026;
-    // Start crisp most of the time (75% Clear, 25% Misty), then shift naturally.
-    let mut cur = if rand_f32(&mut rng) < 0.75 {
-        Weather::Clear
-    } else {
-        Weather::Misty
-    };
-    let mut dur = 40.0 + 55.0 * f64::from(rand_f32(&mut rng));
+    let mut cur = Weather::Clear;
+    let mut dur = opening_spell(&mut rng);
+    let mut fade = transition_duration(&mut rng);
     let mut next = pick_next_weather(cur, &mut rng);
     let mut elapsed = 0.0;
 
@@ -547,11 +539,12 @@ fn evaluate_weather(
         elapsed += dur;
         cur = next;
         dur = weather_episode_duration(cur, &mut rng);
+        fade = transition_duration(&mut rng);
         next = pick_next_weather(cur, &mut rng);
     }
 
     let local = t - elapsed;
-    let fade_start = (dur - TRANSITION_SECS).max(0.0);
+    let fade_start = (dur - fade).max(0.0);
     if local <= fade_start {
         return WeatherSample {
             fog: cur.fog_amount(),
@@ -613,6 +606,8 @@ pub struct AtmosphereSettings {
     pub reflections: bool,
     /// Session seed driving unpredictable `Weather::Dynamic` transitions and lightning.
     pub weather_seed: u64,
+    /// Render time `Weather::Dynamic` counts from ([`Self::restart_weather`]).
+    pub weather_start: f64,
     /// Optional continuous time-of-day override in 24-hour clock hours (`0.0..=24.0`).
     pub time_override: Option<f32>,
     /// Optional continuous weather override (`0.0 = Clear .. 1.0 = Misty .. 2.0 = Rain .. 3.0 = Storm`).
@@ -639,6 +634,7 @@ impl AtmosphereSettings {
             bloom: false,
             reflections: false,
             weather_seed: 0x5EED_CAFE_1997_0001,
+            weather_start: 0.0,
             time_override: None,
             weather_override: None,
         }
@@ -657,9 +653,17 @@ impl AtmosphereSettings {
             bloom: true,
             reflections: true,
             weather_seed: 0x5EED_CAFE_1997_0001,
+            weather_start: 0.0,
             time_override: None,
             weather_override: None,
         }
+    }
+
+    /// Begin `Weather::Dynamic` afresh at render time `seconds`: a clear spell,
+    /// then a sequence unlike the last. The day/night clock runs on.
+    pub fn restart_weather(&mut self, seconds: f64) {
+        self.weather_seed = splitmix64(&mut self.weather_seed);
+        self.weather_start = seconds;
     }
 
     /// Active weather state `(current, transitioning_to)` at `seconds` for UI display.
@@ -668,7 +672,7 @@ impl AtmosphereSettings {
             self.weather,
             self.weather_override,
             self.weather_seed,
-            seconds,
+            seconds - self.weather_start,
         );
         (sample.current, sample.transition_to)
     }
@@ -679,7 +683,7 @@ impl AtmosphereSettings {
             self.weather,
             self.weather_override,
             self.weather_seed,
-            seconds,
+            seconds - self.weather_start,
         )
         .slider_pos
     }
@@ -858,7 +862,7 @@ impl AtmosphereFrame {
             settings.weather,
             settings.weather_override,
             settings.weather_seed,
-            seconds,
+            seconds - settings.weather_start,
         );
         let wetness = wx.wetness;
         let rain_intensity = wx.rain_intensity;
@@ -1620,8 +1624,9 @@ mod tests {
 
         let mut seen = [false; 4];
         let mut diffs = 0usize;
-        for step in 0..200 {
-            let t = f64::from(step) * 15.0;
+        // Forty hours: storms are rare.
+        for step in 0..2400 {
+            let t = f64::from(step) * 60.0;
             let fa = AtmosphereFrame::evaluate(&a, t);
             let fb = AtmosphereFrame::evaluate(&b, t);
             let (cur, _) = a.weather_state(t);
@@ -1643,9 +1648,72 @@ mod tests {
             "expected all 4 weather states to occur: {seen:?}"
         );
         assert!(
-            diffs > 20,
+            diffs > 240,
             "expected different seeds to produce distinct timelines"
         );
+    }
+
+    #[test]
+    fn dynamic_weather_starts_clear_then_keeps_you_guessing() {
+        const SEEDS: u64 = 1000;
+        let mut first_change = Vec::new();
+        let (mut bad, mut total) = (0, 0);
+        for seed in 0..SEEDS {
+            let mut a = AtmosphereSettings::enhanced();
+            a.weather_seed = seed;
+            // A level loaded an hour into the session starts clear as well.
+            a.restart_weather(3600.0);
+            let mut changed = None;
+            for step in 0..=240 {
+                let t = f64::from(step) * 15.0;
+                let clear = a.weather_state(3600.0 + t) == (Weather::Clear, None);
+                assert!(clear || t > 240.0, "seed {seed} changed after {t} s");
+                if !clear {
+                    changed.get_or_insert(t);
+                }
+                total += 1;
+                bad += usize::from(!clear);
+            }
+            first_change.push(changed.unwrap_or(f64::INFINITY));
+        }
+        // Clear most of the first hour.
+        assert!(bad * 5 < total * 2, "{bad} of {total} samples not clear");
+        // The first change comes anywhere over a wide stretch.
+        first_change.sort_by(f64::total_cmp);
+        let at = |pc: usize| first_change[first_change.len() * pc / 100];
+        assert!(at(10) < 400.0 && at(90) > 900.0, "{} {}", at(10), at(90));
+    }
+
+    #[test]
+    fn mist_is_no_sign_of_rain() {
+        let mut rng = 7;
+        let mut follows = |from: Weather, to: Weather| {
+            (0..10_000)
+                .filter(|_| pick_next_weather(from, &mut rng) == to)
+                .count()
+        };
+        assert!(follows(Weather::Misty, Weather::Clear) > 9_000);
+        assert!(follows(Weather::Misty, Weather::Rain) < 1_000);
+        assert!(follows(Weather::Rain, Weather::Misty) < 1_000);
+        assert!(follows(Weather::Clear, Weather::Rain) > 4_000);
+        // Nothing follows itself.
+        for w in [
+            Weather::Clear,
+            Weather::Misty,
+            Weather::Rain,
+            Weather::Storm,
+        ] {
+            assert_eq!(follows(w, w), 0, "{w:?}");
+        }
+    }
+
+    #[test]
+    fn restarting_the_weather_changes_the_sequence() {
+        let mut a = AtmosphereSettings::enhanced();
+        let seed = a.weather_seed;
+        a.restart_weather(10.0);
+        assert_ne!(a.weather_seed, seed);
+        assert_eq!(a.weather_state(10.0), (Weather::Clear, None));
     }
 
     #[test]

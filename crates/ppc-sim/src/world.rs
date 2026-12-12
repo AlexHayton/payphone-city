@@ -13,9 +13,9 @@ use crate::cars::{
 use crate::cones::Cones;
 use crate::hash::{SimHash, StateHasher};
 use crate::input::{Buttons, TickInput, TwinStick};
-use crate::map::{SimMap, ground};
+use crate::map::{SimMap, TramBody, ground};
 use crate::marks::Marks;
-use crate::peds::{self, Peds, Punch, TickCtx};
+use crate::peds::{self, CarBody, Peds, Punch, TickCtx};
 use crate::pickups::{self, Pickups};
 use crate::player::{Anim, BODY_R, Player, RUN_SPEED, Stick};
 use crate::score::{self, Score, crime};
@@ -35,6 +35,8 @@ pub use model_car::{MODEL_CAR, ModelCar, ModelState};
 
 /// Health at the start and after a respawn.
 pub const FULL_HEALTH: i32 = 100;
+/// The tram's car record.
+const TRAM_MODEL: u8 = 12;
 /// Ticks he burns once set alight, a point of health each.
 pub const BURN_TICKS: i32 = 100;
 /// Default starting lives.
@@ -818,6 +820,7 @@ impl World {
         world.say(text);
         let trains = world.trains.describe();
         world.say(trains);
+        world.place_trams();
         for i in 0..world.trains.trains.len() {
             let c = world.trains.carriage(i, 0);
             let kind = if world.trains.trains[i].tram {
@@ -1722,6 +1725,43 @@ impl World {
         }
     }
 
+    /// Every car that is not moving, his own included, for the passers-by
+    /// to walk round.
+    fn car_bodies(&self) -> Vec<CarBody> {
+        let body = |model: usize, x: i64, y: i64, face: i32, layer: i32| {
+            let (hl, hw) = cars::half_size(&self.cars[model]);
+            CarBody {
+                x,
+                y,
+                layer,
+                face,
+                half_len: hl.into(),
+                half_wid: hw.into(),
+            }
+        };
+        let fleet = self
+            .traffic
+            .live()
+            .filter(|c| c.speed == 0 && c.knock == 0)
+            .map(|c| body(c.model, c.x, c.y, c.face, c.layer));
+        let his = self
+            .driven
+            .iter()
+            .filter(|d| d.veh.vx == 0 && d.veh.vy == 0 && d.air.is_none())
+            .map(|d| body(d.veh.model, d.veh.ox, d.veh.oy, d.veh.angle(), d.layer));
+        let entering = match &self.doing {
+            Doing::Entering(e) => Some(body(
+                e.car.model,
+                e.car.x.into(),
+                e.car.y.into(),
+                e.car.face,
+                e.car.layer,
+            )),
+            _ => None,
+        };
+        fleet.chain(his).chain(entering).collect()
+    }
+
     /// The peds' tick, with the view where the fleet's was.
     fn run_peds(&mut self, centre: (i64, i64)) {
         if !self.peds.aims.is_empty() {
@@ -1744,7 +1784,9 @@ impl World {
         }
         let traffic = &self.traffic;
         let green = |along_x| traffic.light_green(along_x);
+        let standing = self.car_bodies();
         let ctx = TickCtx {
+            standing: &standing,
             map: &self.map,
             cars: &self.cars,
             cam: centre,
@@ -2208,13 +2250,42 @@ impl World {
                 }
             }
         }
+        self.place_trams();
+    }
+
+    /// Tell the map where the trams stand, so that cars run into them. Every
+    /// tick: a tram may have been wrecked, or a checkpoint restored.
+    fn place_trams(&mut self) {
+        let Some(ci) = self.cars.iter().find(|c| c.model == TRAM_MODEL) else {
+            return;
+        };
+        let (half_len, half_wid) = cars::half_size(ci);
+        let trains = &self.trains;
+        let standing = (0..trains.trains.len())
+            .filter(|&i| trains.trains[i].tram && !trains.trains[i].wrecked)
+            .map(|i| {
+                let c = trains.carriage(i, 0);
+                TramBody {
+                    layer: c.layer,
+                    x: c.body.0,
+                    y: c.body.1,
+                    angle: c.angle,
+                    half_len,
+                    half_wid,
+                }
+            });
+        self.map.set_trams(standing);
     }
 
     pub(crate) fn finish_train_wreck(&mut self, t: usize, carriages: Vec<(i64, i64, i32, i32)>) {
         // Each carriage is left in the fleet as a write-off of
         // the train's (model 11) or tram's (12) record, which
         // then burns out.
-        let id = if self.trains.trains[t].tram { 12 } else { 11 };
+        let id = if self.trains.trains[t].tram {
+            TRAM_MODEL
+        } else {
+            11
+        };
         let model = self.cars.iter().position(|c| c.model == id);
         for (x, y, face, layer) in carriages {
             if let Some(model) = model {

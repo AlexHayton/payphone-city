@@ -267,7 +267,7 @@ Each milestone has tasks with checkboxes and an **exit criterion**. Named refere
   - The app's `Pacer` turns wall time into ticks (at most 6 a frame, AmiGTA1's catch-up cap) and the player is drawn between the last two ticks.
 - [x] Logical sim view (Principle 4). Map and height queries, including the nav byte grid (`gta_nav.c`) and ground types (`gta_map_ground_type`). `ScriptWorld` trait skeleton.
   - `SimView::GAME` is 10×6 half-blocks (a 21:9 window at the default camera height; 12×7 since M5 stage 4); `SimView::AMIGTA1` (5×4) is for oracle runs.
-  - `ppc_sim::map`: ground types with the missing-pavement rule, the nav byte (railway blocks zeroed, dirt roads as road), thin walls from the solid flat-face tile lists, ramps (`slope_up_dir`, `slope_is_top`), `wall_cross`, and `ground_z` for the height on a ramp.
+  - `ppc_sim::map`: ground types with the missing-pavement rule, the nav byte (train track zeroed, tram track as road without arrows, dirt roads as road), thin walls from the solid flat-face tile lists, ramps (`slope_up_dir`, `slope_is_top`), `wall_cross`, and `ground_z` for the height on a ramp.
   - `ScriptWorld` holds the M3 callbacks and a table of which AmiGTA1 callbacks each later milestone adds; unsupported calls return `Unsupported` instead of succeeding.
 - [x] Input becomes a recorded command stream. Parse the AmiGTA1 order format (`wait/run/enter/goto/park/…`, `gta_main.c:6875-7084`).
   - `TickInput` is the buttons held on a tick; `InputLog` records the ticks where it changes (`ppc-input 1` text format) and plays them back.
