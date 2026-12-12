@@ -20,6 +20,7 @@ pub mod atmosphere;
 pub mod camera;
 pub mod city;
 pub mod city_mesh;
+pub mod foliage;
 mod gpu;
 pub mod hud;
 pub mod lights;

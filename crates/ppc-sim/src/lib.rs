@@ -26,6 +26,7 @@
 pub mod audio;
 pub mod barrels;
 pub mod barricades;
+pub mod benches;
 pub mod bins;
 pub mod boxes;
 pub mod cars;

@@ -6,6 +6,7 @@ use ppc_sim::world::World;
 const MAX_PARTICLES: usize = 128;
 const BLOOD_COUNT: usize = 4;
 const SPARK_COUNT: usize = 3;
+const SPARK_LIFE: i32 = 8;
 const DEBRIS_COUNT: usize = 4;
 const GRAVITY: i64 = 8_000;
 const FP: i64 = 1 << 16;
@@ -251,7 +252,7 @@ impl ImpactParticles {
     ) {
         let (count, life) = match kind {
             Kind::Blood => (BLOOD_COUNT, 24),
-            Kind::Spark => (SPARK_COUNT, 22),
+            Kind::Spark => (SPARK_COUNT, SPARK_LIFE),
             Kind::Debris => (DEBRIS_COUNT, 42),
         };
         let impact_vx = impact_velocity.0.clamp(-MAX_IMPACT_SPEED, MAX_IMPACT_SPEED);
@@ -263,15 +264,19 @@ impl ImpactParticles {
             }
             let r = self.random();
             let angle = (heading + ((r & 127) as i32) - 63) & 255;
-            let base_speed = if kind == Kind::Blood {
-                FP / 2 + i64::from((r >> 8) & 1) * FP
-            } else {
-                i64::from(1 + ((r >> 8) & 3)) * FP
+            let (speed, inherit) = match kind {
+                Kind::Blood => (FP / 2 + i64::from((r >> 8) & 1) * FP + impact_speed / 3, 2),
+                // Sparks are a short flash at the contact point, not
+                // projectiles: slow spread and little of the car's speed.
+                Kind::Spark => (
+                    FP / 4 + i64::from((r >> 8) & 3) * FP / 8 + impact_speed / 12,
+                    6,
+                ),
+                Kind::Debris => (i64::from(1 + ((r >> 8) & 3)) * FP + impact_speed / 3, 2),
             };
-            let speed = base_speed + impact_speed / 3;
             let (vx, vy) = (
-                impact_vx / 2 + ((i64::from(sin(angle)) * speed) >> 14),
-                impact_vy / 2 - ((i64::from(cos(angle)) * speed) >> 14),
+                impact_vx / inherit + ((i64::from(sin(angle)) * speed) >> 14),
+                impact_vy / inherit - ((i64::from(cos(angle)) * speed) >> 14),
             );
             let radius = if kind == Kind::Spark {
                 i64::from(8 + ((r >> 20) & 15)) * FP
@@ -292,7 +297,11 @@ impl ImpactParticles {
                 prev_height: height,
                 vx,
                 vy,
-                vz: (i64::from(1 + ((r >> 12) & 3)) * FP) / 2 + impact_speed / 4,
+                vz: if kind == Kind::Spark {
+                    (i64::from(1 + ((r >> 12) & 3)) * FP) / 4
+                } else {
+                    (i64::from(1 + ((r >> 12) & 3)) * FP) / 2 + impact_speed / 4
+                },
                 layer,
                 life,
                 age: 0,

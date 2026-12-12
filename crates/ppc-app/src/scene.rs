@@ -11,6 +11,7 @@ use ppc_render::atmosphere::{
 use ppc_render::camera::Camera;
 use ppc_render::city::{CityRenderer, DebugView, DepthTarget};
 use ppc_render::city_mesh::{BLOCK_PX, CityMesh, DoorFace, TileBanks};
+use ppc_render::foliage::{FoliageRenderer, GrassCar};
 use ppc_render::hud::{HUD_VIRTUAL_H, HudBatch, HudFilter, HudFonts, HudRenderer};
 use ppc_render::lights::{LightInstance, LightRenderer, build_heightmap};
 use ppc_render::post::{PostParams, PostProcessor, SsrParams};
@@ -30,6 +31,8 @@ pub struct Scene {
     sprites: SpriteRenderer,
     lights: LightRenderer,
     weather_fx: WeatherRenderer,
+    /// Leaves and grass kicked up by cars driving fast across fields.
+    foliage_fx: FoliageRenderer,
     post: PostProcessor,
     /// Screen-space reflections were drawn in the last frame.
     ssr_drawn: bool,
@@ -47,6 +50,8 @@ pub struct Scene {
     light_occluders: Vec<LightOccluder>,
     /// Nearby moving cars on paved streets (for dynamic wet-road puddle splashes).
     splash_cars: Vec<SplashCar>,
+    /// Nearby cars on grassy fields (for kicked-up leaves and grass).
+    grass_cars: Vec<GrassCar>,
     /// Pre-scanned static street props (bins, barrels, bollards, hydrants, etc.)
     /// that cast shadows inside car headlights.
     static_occluders: Vec<LightOccluder>,
@@ -130,6 +135,7 @@ impl Scene {
         lights.update_heightmap(&gpu.queue, &heightmap);
         city.update_heightmap(&gpu.queue, &heightmap);
         let weather_fx = WeatherRenderer::new(&gpu.device, format);
+        let foliage_fx = FoliageRenderer::new(&gpu.device, format);
         let post = PostProcessor::new(&gpu.device, format, size);
         let streetlights = scan_streetlights(&world.map);
         log::info!(
@@ -139,10 +145,11 @@ impl Scene {
         );
         let mut statics = SpriteBatch::default();
         let skipped = push_startup_objects(&level.map, &level.style, &atlas, &mut statics, |o| {
-            // The simulation owns the parked vehicles, cones, barricades, barrels, bins, and crates and draws them itself.
+            // The simulation owns the parked vehicles, cones, barricades, benches, barrels, bins, and crates and draws them itself.
             ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_none()
                 && !ppc_sim::cones::is_cone(o)
                 && !ppc_sim::barricades::is_barricade(o)
+                && !ppc_sim::benches::is_bench(o)
                 && !ppc_sim::barrels::is_barrel(o)
                 && !ppc_sim::bins::is_bin(o)
                 && !ppc_sim::boxes::is_crate(o)
@@ -157,6 +164,7 @@ impl Scene {
                 || ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_some()
                 || ppc_sim::cones::is_cone(o)
                 || ppc_sim::barricades::is_barricade(o)
+                || ppc_sim::benches::is_bench(o)
                 || ppc_sim::barrels::is_barrel(o)
                 || ppc_sim::bins::is_bin(o)
                 || ppc_sim::boxes::is_crate(o)
@@ -225,6 +233,7 @@ impl Scene {
             sprites,
             lights,
             weather_fx,
+            foliage_fx,
             post,
             ssr_drawn: false,
             streetlights,
@@ -234,6 +243,7 @@ impl Scene {
             shader_lights: Vec::new(),
             light_occluders: Vec::new(),
             splash_cars: Vec::new(),
+            grass_cars: Vec::new(),
             static_occluders,
             atlas,
             statics,
@@ -489,6 +499,29 @@ impl Scene {
                 bar.frame(),
                 pos,
                 sim_angle(bar.angle),
+            ) {
+                if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
+        }
+        for bench in &world.benches.b {
+            let pos = ground(bench.x, bench.y, bench.layer, 0);
+            if let Some(inst) = object_sprite(
+                style,
+                &self.atlas,
+                usize::from(ppc_sim::benches::OBJ_BENCH),
+                bench.frame(),
+                pos,
+                // The art faces south, as `draw_angle` has it for the
+                // static props: without the half turn it has its back to
+                // the wrong side (checked against `GTA8.EXE`).
+                sim_angle(bench.angle + 128),
             ) {
                 if shadows {
                     out.push(shadow_of(
@@ -989,6 +1022,7 @@ impl Scene {
         self.nearby_streetlights.clear();
         self.active_headlights.clear();
         self.splash_cars.clear();
+        self.grass_cars.clear();
         if !self.atmosphere.is_enhanced() {
             return;
         }
@@ -1002,6 +1036,39 @@ impl Scene {
         };
         let world = &game.world;
         let frame = game.frame();
+
+        // Collect nearby moving cars on grassy fields for kicked-up leaves.
+        {
+            let on_grass = |pos: [f32; 3]| -> bool {
+                let bx = (pos[0] / 64.0).floor() as i32;
+                let by = (pos[1] / 64.0).floor() as i32;
+                let layer = ((pos[2] / 64.0).round() as i32).clamp(0, 7);
+                world.map.ground_type(bx, by, layer) == ppc_sim::map::ground::FIELD
+            };
+            let mut add = |pos: [f32; 3], vel_xy: [f32; 2], draw_angle: f32| {
+                if in_range(pos[0], pos[1]) && on_grass(pos) {
+                    let heading = draw_angle - std::f32::consts::PI;
+                    self.grass_cars.push(GrassCar {
+                        pos,
+                        vel_xy,
+                        fwd: [heading.sin(), -heading.cos()],
+                        right: [heading.cos(), heading.sin()],
+                    });
+                }
+            };
+            if let Some((pose, _, _)) = frame.car {
+                add(
+                    pose.pos.to_array(),
+                    game.player_car_vel_xy(),
+                    pose.draw_angle,
+                );
+            }
+            for t in game.traffic() {
+                if !t.wrecked {
+                    add(t.pose.pos.to_array(), t.vel_xy, t.pose.draw_angle);
+                }
+            }
+        }
 
         // Collect nearby moving cars on paved streets for dynamic puddle splashes.
         if atmo.wetness > 0.14 {
@@ -1310,6 +1377,9 @@ impl Scene {
             for bar in &world.barricades.b {
                 push_occ(ground(bar.x, bar.y, bar.layer, 0), 10.0);
             }
+            for bench in &world.benches.b {
+                push_occ(ground(bench.x, bench.y, bench.layer, 0), 6.5);
+            }
             for barrel in &world.barrels.b {
                 push_occ(ground(barrel.x, barrel.y, barrel.layer, 0), 7.5);
             }
@@ -1364,6 +1434,7 @@ impl Scene {
         self.last_atmo = self.city.prepare_atmosphere(
             &gpu.queue,
             camera,
+            aspect,
             &self.atmosphere,
             seconds,
             &self.shader_lights,
@@ -1412,6 +1483,22 @@ impl Scene {
             splash_wetness,
             splash_tint,
             &self.splash_cars,
+        );
+        let foliage_light = ppc_render::glam::Vec3::new(
+            1.0 - 0.25 * self.last_atmo.night_factor,
+            1.0 - 0.15 * self.last_atmo.night_factor,
+            1.0,
+        ) * (0.38
+            + 0.62 * (1.0 - self.last_atmo.night_factor)
+            + self.last_atmo.lightning * 0.5);
+        self.foliage_fx.prepare(
+            &gpu.queue,
+            camera,
+            aspect,
+            seconds,
+            splash_wetness,
+            foliage_light,
+            &self.grass_cars,
         );
         self.weather_fx.prepare(
             &gpu.queue,
@@ -1480,6 +1567,7 @@ impl Scene {
                     ppc_render::city::begin_weather_pass(encoder, ssr_target, &self.depth);
                 pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
                 pass.set_scissor_rect(x, y, w, h);
+                self.foliage_fx.draw(&mut pass);
                 self.weather_fx.draw(&mut pass);
             }
             if use_bloom {
@@ -1509,6 +1597,7 @@ impl Scene {
                 self.sprites
                     .draw(&mut pass, self.city.atmosphere_bind_group());
                 self.lights.draw(&mut pass);
+                self.foliage_fx.draw(&mut pass);
                 self.weather_fx.draw(&mut pass);
             }
             if use_bloom {
@@ -1730,3 +1819,174 @@ pub const SKY: wgpu::Color = wgpu::Color {
     b: 0.0,
     a: 1.0,
 };
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use ppc_assets::{Dataset, FsSource};
+    use ppc_render::atmosphere::{TimeOfDay, Weather};
+    use ppc_render::glam::Vec3;
+    use ppc_render::offscreen::{OFFSCREEN_FORMAT, Offscreen};
+    use ppc_sim::input::TickInput;
+
+    /// Where the benchmarks look at Windy City, in blocks.
+    const PLACES: [(i32, i32); 6] = [
+        (100, 78),
+        (115, 120),
+        (100, 100),
+        (120, 200),
+        (90, 70),
+        (30, 180),
+    ];
+
+    /// Windy City on a stormy night.
+    fn windy_night(gpu: &Gpu, size: (u32, u32)) -> (crate::game::Game, Scene) {
+        let dir = ppc_assets::find_windy_city_dir().expect("campaigns/windy_city/dist");
+        let src = FsSource::new(dir);
+        let sections = ppc_assets::level::sections(&src, Dataset::WindyCity).unwrap();
+        let files = ppc_assets::level::find(&src, Dataset::WindyCity, sections[0].id).unwrap();
+        let level = Level::load(&src, files).unwrap();
+        let game = crate::game::Game::new(&level);
+        let mut scene = Scene::new(
+            gpu,
+            OFFSCREEN_FORMAT,
+            size,
+            level,
+            &game.world,
+            HudFonts::default(),
+            HudFilter::SmoothHd,
+        );
+        scene.atmosphere.time_of_day = TimeOfDay::Night;
+        scene.atmosphere.weather = Weather::Storm;
+        scene.atmosphere.weather_seed = 1;
+        (game, scene)
+    }
+
+    /// The median CPU time of each part of a frame in the same places, in
+    /// microseconds, and of a tick of the simulation. Nothing is sent to
+    /// the GPU to draw.
+    ///
+    /// `cargo test --release -p ppc-app cpu_times -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a benchmark"]
+    fn frame_cpu_times() {
+        const SIZE: (u32, u32) = (2560, 1600);
+        const FRAMES: usize = 300;
+        let gpu = pollster::block_on(Gpu::headless()).unwrap();
+        let target = Offscreen::new(&gpu.device, SIZE.0, SIZE.1);
+        let (mut game, mut scene) = windy_night(&gpu, SIZE);
+        for (bx, by) in PLACES {
+            game.world.put_in_car(0, bx, by, 0);
+            let mut took = [const { Vec::new() }; 4];
+            for _ in 0..400 {
+                let start = std::time::Instant::now();
+                game.advance(21_429, TickInput::default());
+                took[0].push(start.elapsed());
+            }
+            let camera = Camera::top_down(game.frame().follow.pos + Vec3::Z * 512.0);
+            for _ in 0..FRAMES {
+                let start = std::time::Instant::now();
+                let extra = scene.game_sprites(&game);
+                took[1].push(start.elapsed());
+                let start = std::time::Instant::now();
+                scene.sync_lights(&game, &camera, 1.5);
+                took[2].push(start.elapsed());
+                let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                let start = std::time::Instant::now();
+                scene.draw(
+                    &gpu,
+                    &mut encoder,
+                    target.view(),
+                    SIZE,
+                    &camera,
+                    1.5,
+                    &extra,
+                );
+                took[3].push(start.elapsed());
+                drop(encoder);
+                // Sends the buffer writes, so they do not pile up.
+                gpu.queue.submit([]);
+                gpu.device
+                    .poll(wgpu::PollType::wait_indefinitely())
+                    .unwrap();
+            }
+            let [tick, sprites, lights, draw] = took.map(|mut t| {
+                t.sort_unstable();
+                t[t.len() / 2].as_secs_f64() * 1e6
+            });
+            println!(
+                "{bx},{by}: tick {tick:.1}, sprites {sprites:.1}, lights {lights:.1}, \
+                 draw {draw:.1} us; {} sprites drawn",
+                scene.sprites.count()
+            );
+        }
+    }
+
+    /// Times what the game draws of Windy City on a stormy night, with its
+    /// traffic, street lamps, reflections and bloom, and again without the
+    /// shader lights. `FRAMES_OUT=<folder>` also saves each place's frame
+    /// as raw RGBA, the same every run, to compare two builds exactly:
+    ///
+    /// `cargo test --release -p ppc-app frame_times -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a benchmark: needs campaigns/windy_city/dist and a GPU"]
+    fn enhanced_frame_times() {
+        const SIZE: (u32, u32) = (2560, 1600);
+        /// Frames between waits for the GPU, so it does not idle and slow.
+        const BATCH: usize = 10;
+        const ROUNDS: usize = 12;
+        const SECONDS: f64 = 1.5;
+
+        let gpu = pollster::block_on(Gpu::headless()).unwrap();
+        let target = Offscreen::new(&gpu.device, SIZE.0, SIZE.1);
+        let (mut game, mut scene) = windy_night(&gpu, SIZE);
+        for (bx, by) in PLACES {
+            game.world.put_in_car(0, bx, by, 0);
+            // Some nine seconds, for the traffic to gather.
+            for _ in 0..400 {
+                game.advance(21_429, TickInput::default());
+            }
+            let eye = game.frame().follow.pos + Vec3::Z * 512.0;
+            let camera = Camera::top_down(eye);
+            let extra = scene.game_sprites(&game);
+            scene.sync_lights(&game, &camera, SECONDS);
+            let draw = |scene: &mut Scene| {
+                let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                let view = target.view();
+                scene.draw(&gpu, &mut encoder, view, SIZE, &camera, SECONDS, &extra);
+                gpu.queue.submit([encoder.finish()]);
+            };
+            if let Some(out) = std::env::var_os("FRAMES_OUT") {
+                draw(&mut scene);
+                let file = std::path::Path::new(&out).join(format!("{bx}_{by}.rgba"));
+                std::fs::write(file, target.read(&gpu)).unwrap();
+            }
+            let lit = scene.shader_lights.clone();
+            let mut took = [Vec::new(), Vec::new()];
+            for round in 0..=ROUNDS {
+                for (lights, took) in [&lit[..], &[]].into_iter().zip(&mut took) {
+                    scene.shader_lights = lights.to_vec();
+                    let start = std::time::Instant::now();
+                    for _ in 0..BATCH {
+                        draw(&mut scene);
+                    }
+                    gpu.device
+                        .poll(wgpu::PollType::wait_indefinitely())
+                        .unwrap();
+                    // The first round warms up.
+                    if round > 0 {
+                        took.push(start.elapsed().as_secs_f64() * 1e3 / BATCH as f64);
+                    }
+                }
+            }
+            let [all, none] = took.map(|mut t| {
+                t.sort_by(f64::total_cmp);
+                t[t.len() / 2]
+            });
+            println!(
+                "{bx},{by}: {all:.3} ms a frame, {none:.3} without its {} lights",
+                lit.len()
+            );
+        }
+    }
+}

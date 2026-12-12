@@ -139,6 +139,14 @@ enum Command {
         /// GTADATA/STYLE001.GRY.
         #[arg(long)]
         style: Option<String>,
+        /// Draw the Enhanced look at its dearest (a storm at night, every
+        /// shader light in use) instead of Classic.
+        #[arg(long)]
+        enhanced: bool,
+        /// Also draw this many more frames, at least, and print the median
+        /// time of one.
+        #[arg(long)]
+        frames: Option<usize>,
         /// Output file. Defaults to export/render/<map>_<x>_<y>.png.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -299,6 +307,8 @@ fn main() -> Result<()> {
             debug,
             time,
             style,
+            enhanced,
+            frames,
             out,
         } => {
             use ppc_render::city::DebugView;
@@ -310,6 +320,7 @@ fn main() -> Result<()> {
             };
             let size = (size.0 as u32, size.1 as u32);
             let mut scene = render::Scene::load(src, &path, style.as_deref(), size)?;
+            scene.enhanced = enhanced;
             println!("{path} with {}: {}", scene.style_path, scene.mesh_summary());
             println!("{}", scene.sprite_summary);
             let view = render::View {
@@ -338,6 +349,10 @@ fn main() -> Result<()> {
                 d.triangles,
                 render::holes(&rgba)
             );
+            if let Some(frames) = frames {
+                let ms = scene.time_frames(&view, time, frames)?;
+                println!("median {ms:.3} ms a frame over {frames}");
+            }
             Ok(())
         }
         Command::Run {

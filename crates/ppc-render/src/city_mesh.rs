@@ -73,7 +73,9 @@ pub struct CityVertex {
     pub attr: [u8; 4],
 }
 
-/// A square of the map whose faces are contiguous in the index buffer.
+/// A square of the map whose faces are contiguous in the index buffer: the
+/// solid ones, then the see-through ones ([`flags::TRANSPARENT`]), so the
+/// solid ones can be drawn by a shader that never discards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chunk {
     /// The north-west block.
@@ -83,9 +85,21 @@ pub struct Chunk {
     pub height: u8,
     pub first_index: u32,
     pub index_count: u32,
+    /// How many of them, from the first, are solid faces'.
+    pub solid_count: u32,
 }
 
 impl Chunk {
+    /// The solid faces' indices.
+    pub fn solid(&self) -> std::ops::Range<u32> {
+        self.first_index..self.first_index + self.solid_count
+    }
+
+    /// The see-through faces' indices.
+    pub fn see_through(&self) -> std::ops::Range<u32> {
+        self.first_index + self.solid_count..self.first_index + self.index_count
+    }
+
     /// Bounds in pixels: `(min, max)` corners.
     pub fn bounds(&self) -> ([f32; 3], [f32; 3]) {
         let px = f32::from(BLOCK_PX);
@@ -191,6 +205,8 @@ struct Builder<'a> {
     banks: TileBanks,
     map: Option<&'a Cmp>,
     mesh: &'a mut CityMesh,
+    /// The see-through faces' indices, to go after the solid ones'.
+    see_through: Vec<u32>,
 }
 
 /// One quad: four corners clockwise from the top-left as seen from the
@@ -249,10 +265,21 @@ impl Builder<'_> {
                 attr: [u, v, packed, flags],
             });
         }
-        self.mesh
-            .indices
-            .extend([0, 1, 2, 0, 2, 3].map(|i| base + i));
+        let indices = if flags & flags::TRANSPARENT != 0 {
+            &mut self.see_through
+        } else {
+            &mut self.mesh.indices
+        };
+        indices.extend([0, 1, 2, 0, 2, 3].map(|i| base + i));
         self.mesh.stats.faces += 1;
+    }
+
+    /// Put the see-through faces after the solid ones. Returns how many
+    /// indices the mesh had before them.
+    fn finish(self) -> u32 {
+        let solid = self.mesh.indices.len() as u32;
+        self.mesh.indices.extend(self.see_through);
+        solid
     }
 
     /// A mission door: a full-height plate on the block's west or north
@@ -490,7 +517,9 @@ impl CityMesh {
         self.stats = stats;
     }
 
-    /// Add chunk `(cx, cy)`'s faces at the end of the buffers.
+    /// Add chunk `(cx, cy)`'s faces at the end of the buffers, the top
+    /// layer first: seen from above, roofs then hide the streets behind them
+    /// before those are shaded.
     fn push_chunk(
         &mut self,
         map: &Cmp,
@@ -505,13 +534,16 @@ impl CityMesh {
             banks,
             map: Some(map),
             mesh: self,
+            see_through: Vec::new(),
         };
-        for by in cy * CHUNK_BLOCKS..(cy + 1) * CHUNK_BLOCKS {
-            for bx in cx * CHUNK_BLOCKS..(cx + 1) * CHUNK_BLOCKS {
-                let h = map.column_height(bx, by);
-                height = height.max(h);
-                for bz in 0..h.min(MAP_LAYERS) {
-                    if let Some(block) = map.block(bx, by, bz) {
+        for bz in (0..MAP_LAYERS).rev() {
+            for by in cy * CHUNK_BLOCKS..(cy + 1) * CHUNK_BLOCKS {
+                for bx in cx * CHUNK_BLOCKS..(cx + 1) * CHUNK_BLOCKS {
+                    let h = map.column_height(bx, by);
+                    height = height.max(h);
+                    if bz < h
+                        && let Some(block) = map.block(bx, by, bz)
+                    {
                         b.block(block, bx, by, bz);
                     }
                 }
@@ -522,24 +554,28 @@ impl CityMesh {
             b.door(d);
             height = height.max(d.z + 1);
         }
+        let solid_end = b.finish();
         Chunk {
             x: (cx * CHUNK_BLOCKS) as u16,
             y: (cy * CHUNK_BLOCKS) as u16,
             height: height as u8,
             first_index,
             index_count: self.indices.len() as u32 - first_index,
+            solid_count: solid_end - first_index,
         }
     }
 
     /// Faces of one block alone, for tests and the inspector.
     pub fn of_block(block: &Block, banks: TileBanks, bx: usize, by: usize, bz: usize) -> Self {
         let mut mesh = CityMesh::default();
-        Builder {
+        let mut b = Builder {
             banks,
             map: None,
             mesh: &mut mesh,
-        }
-        .block(block, bx, by, bz);
+            see_through: Vec::new(),
+        };
+        b.block(block, bx, by, bz);
+        b.finish();
         mesh
     }
 }
@@ -679,6 +715,7 @@ mod tests {
         );
         let chunk = m.chunks[1];
         assert_eq!((chunk.x, chunk.y, chunk.index_count), (16, 0, 12));
+        assert_eq!(chunk.solid_count, 0, "a door is see-through");
         assert_eq!(chunk.height, 3, "its layer counts");
         // A north door runs along x.
         let north = CityMesh::build_with_doors(
@@ -690,6 +727,42 @@ mod tests {
             }],
         );
         assert!(north.vertices.iter().all(|v| v.pos[1] == 3 * 64));
+    }
+
+    #[test]
+    fn a_chunk_has_its_solid_faces_first_from_the_top_layer_down() {
+        let cube = block(0x0050, 0, [1, 2, 3, 4, 5]);
+        let plate = block(0x0080, 0, [3, 0, 0, 0, 7]);
+        let mut cmp = ppc_formats::cmp::CmpBuilder::new(1);
+        cmp.set(1, 1, 0, cube)
+            .set(1, 1, 1, plate)
+            .set(2, 1, 0, cube)
+            .set(2, 1, 1, cube)
+            .set(3, 1, 0, plate)
+            .set(20, 1, 0, cube);
+        let m = CityMesh::build(&Cmp::parse(&cmp.build()).unwrap(), BANKS);
+        let corners = |r: std::ops::Range<u32>| -> Vec<CityVertex> {
+            m.indices[r.start as usize..r.end as usize]
+                .iter()
+                .map(|&i| m.vertices[i as usize])
+                .collect()
+        };
+        let c = m.chunks[0];
+        assert_eq!(c.solid().end, c.see_through().start);
+        assert_eq!(c.see_through().end, c.first_index + c.index_count);
+        let (solid, see_through) = (corners(c.solid()), corners(c.see_through()));
+        assert!(!solid.is_empty() && !see_through.is_empty());
+        let is_clear = |v: &CityVertex| v.attr[3] & flags::TRANSPARENT != 0;
+        assert!(!solid.iter().any(is_clear));
+        assert!(see_through.iter().all(is_clear));
+        // Each face's top corner never rises from one to the next.
+        let tops: Vec<u16> = solid
+            .chunks(6)
+            .map(|f| f.iter().map(|v| v.pos[2]).max().unwrap())
+            .collect();
+        assert!(tops.is_sorted_by(|a, b| a >= b), "{tops:?}");
+        let next = m.chunks[1];
+        assert_eq!(next.solid_count, next.index_count, "no plates there");
     }
 
     #[test]
