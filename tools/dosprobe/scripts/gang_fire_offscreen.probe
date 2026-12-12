@@ -1,0 +1,34 @@
+# Whether a gunman fires from off the view in GTA8.EXE (docs/M6B_PROBES.md,
+# gang roles), on the `gang_fire_offscreen` overlay. A type-23 gunman (stands,
+# no miss) is made 2.5 blocks north of the player, off the view (about 1.85
+# blocks up and down at rest) but no farther than the 2.5 blocks east from
+# which `gang_fire_<type>`'s gunmen fire. He is made 3 s after the level starts
+# (about 13 s here), once the view has zoomed in from the whole arena, where
+# he would be in it. No armour, so the first hit kills. The player faces north
+# and stands; from 26 s he walks north in short steps, three seconds apart.
+#
+#     cargo run -p ppc-tool -- probe-overlay gang_fire_offscreen --out tools/dosprobe/build/overlays/gang_fire_offscreen
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/gang_fire_offscreen \
+#         --script tools/dosprobe/scripts/gang_fire_offscreen.probe --out tools/dosprobe/out/gang_fire_offscreen \
+#         --cycles 150000 --fast --png --timeout 900
+#     python3 tools/dosprobe/analyze_gunfire.py tools/dosprobe/out/gang_fire_offscreen --near 140
+#     python3 tools/dosprobe/gta8.py peds tools/dosprobe/out/gang_fire_offscreen/o*.bin
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+15500 burst f 450 43
+17000 memdump o170 0 a00000
+25500 memdump o255 0 a00000
+26000 down up
+26250 up up
+29000 down up
+29250 up up
+32000 down up
+32250 up up
+35000 down up
+35250 up up
+41000 memdump o410 0 a00000
+41500 shot end
+42000 quit

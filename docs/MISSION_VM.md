@@ -767,6 +767,22 @@ missions.
   closing in, 8 px; 25: 4 px; 26: none); any other type puts his gun away
   (ours: AmiGTA1 leaves it). A hunter with no goal stands.
 
+  **How they fire** (docs/M6B_PROBES.md, _Gang roles: how the gunmen
+  fire_, `gang_fire_<type>` and `gang_fire_offscreen`): a standing gunman
+  fires the moment he is made, then pairs, the second shot 15 frames after
+  the first and the next pair 50 frames on, as AmiGTA1 has it. At a man on
+  foot the side of the miss changes with each pair, the first pair south of
+  a man west of the gunman, and some shots are true: with 4 px of miss every
+  4th, with 8 px the 4th, the 11th and every 14th after (AmiGTA1: every
+  other shot each way, true once in 12 or 7). He fires from up to about 4
+  blocks east or west and 3 north or south, beyond the view (about 3 by
+  1.85 at rest): from 4.3 and 3.5 he did not. ppc-sim's box is that one, a
+  little narrower than AmiGTA1's (about 5.9 by 3.75). The closing kind is
+  AmiGTA1's, as the owner knows it (2026-12-12): a shot about every 9 s
+  from afar, about every 0.7 s within half a block (a block and a half of
+  a car). Taken, not seen: the order is shared by every gunman, and the
+  closing kind's follows it.
+
   **The guards and the player's friends** follow Carnage3D's `docs/ped.txt`
   (Cerbera's study; the owner's call, 2026-12-04): 11 "shoots without
   chasing" and 12 is a guard who "shoots at vehicle TARGET", both standing

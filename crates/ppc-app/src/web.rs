@@ -431,6 +431,32 @@ fn call_window_fn(name: &str, arg: Option<JsValue>) {
     };
 }
 
+/// The device can buzz: a touch screen whose browser has `navigator.vibrate`.
+/// Desktop Chrome has the call too but no motor, hence the touch check.
+pub fn can_vibrate() -> bool {
+    let Some(nav) = web_sys::window().map(|w| w.navigator()) else {
+        return false;
+    };
+    nav.max_touch_points() > 0
+        && js_sys::Reflect::get(&nav, &JsValue::from_str("vibrate")).is_ok_and(|f| f.is_function())
+}
+
+/// Buzz the phone for `ms` milliseconds, where the browser has
+/// `navigator.vibrate` (not iOS Safari). Looked up rather than bound, so a
+/// browser without it is skipped instead of throwing into wasm.
+pub fn vibrate(ms: u32) {
+    let Some(nav) = web_sys::window().map(|w| w.navigator()) else {
+        return;
+    };
+    let Ok(func) = js_sys::Reflect::get(&nav, &JsValue::from_str("vibrate")) else {
+        return;
+    };
+    let Ok(func) = func.dyn_into::<js_sys::Function>() else {
+        return;
+    };
+    let _ = func.call1(&nav, &JsValue::from(ms));
+}
+
 /// Signal to the web shell that WebGL2 + egui are ready to paint the launcher.
 pub fn notify_ready() {
     call_window_fn("ppcReady", None);

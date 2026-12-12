@@ -3758,13 +3758,24 @@ impl World {
         self.say(format!("car: blew up at ({},{})", x >> 16, y >> 16));
     }
 
+    /// Where a car of model `model` at `(x, y)` facing `face` is drawn on
+    /// `layer` (16.16): on a ramp, high enough that its uphill end rests on
+    /// the slope, as the driven car's does.
+    pub fn car_rest_z(&self, model: usize, x: i64, y: i64, face: i32, layer: i32) -> i32 {
+        cars::rest_height(&self.map, self.cars.get(model), x, y, face, layer)
+    }
+
     /// The car the player is walking to or getting into, with its door
     /// (it is out of the fleet meanwhile).
     pub fn standing_cars(&self) -> Vec<ShownCar> {
         let shown = |c: &Parked, extra: u32| ShownCar {
             model: c.model,
             remap: c.remap,
-            pos: [c.x, c.y, self.map.ground_z(c.x, c.y, c.layer)],
+            pos: [
+                c.x,
+                c.y,
+                self.car_rest_z(c.model, c.x.into(), c.y.into(), c.face, c.layer),
+            ],
             face: c.face,
             deltas: c.dmg_bits | extra,
             fuse: 0,

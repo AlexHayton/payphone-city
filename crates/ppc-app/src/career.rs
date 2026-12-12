@@ -48,6 +48,8 @@ pub struct Options {
     pub hud_filter: ppc_render::hud::HudFilter,
     pub classic_controls: bool,
     pub effects: ppc_render::atmosphere::EffectsQuality,
+    /// Gamepad rumble and phone buzz for game events.
+    pub vibration: bool,
 }
 
 #[derive(Clone)]
@@ -119,6 +121,7 @@ impl Career {
                 hud_filter: Default::default(),
                 classic_controls: false,
                 effects: Default::default(),
+                vibration: true,
             },
         }
     }

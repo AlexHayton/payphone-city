@@ -40,6 +40,10 @@ pub struct Menu {
     pub options_done: bool,
     draft_filter: ppc_render::hud::HudFilter,
     draft_classic_controls: bool,
+    draft_vibration: bool,
+    /// A rumbling gamepad or a buzzing phone is present, so the Vibration
+    /// option is shown.
+    pub vibration_supported: bool,
     draft_effects: EffectsQuality,
     pub save: CareerSave,
     city_names: [String; 3],
@@ -148,6 +152,8 @@ impl Menu {
             options_done: false,
             draft_filter: o.hud_filter,
             draft_classic_controls: o.classic_controls,
+            draft_vibration: o.vibration,
+            vibration_supported: false,
             draft_effects: o.effects,
             edit_name: String::new(),
             reset_row: 0,
@@ -185,6 +191,7 @@ impl Menu {
         self.bindings = self.save.career.options.keybindings.clone();
         self.draft_filter = self.save.career.options.hud_filter;
         self.draft_classic_controls = self.save.career.options.classic_controls;
+        self.draft_vibration = self.save.career.options.vibration;
         self.draft_effects = self.save.career.options.effects;
     }
     pub fn name(&self) -> String {
@@ -228,6 +235,16 @@ impl Menu {
             self.draft[1]
         } else {
             self.settings[1]
+        }
+    }
+
+    /// Whether the menu buzzes: the Vibration option, as being set on the
+    /// Options page, so turning it on is felt at once.
+    pub fn vibration(&self) -> bool {
+        if self.page == Page::Options {
+            self.draft_vibration
+        } else {
+            self.save.career.options.vibration
         }
     }
 
@@ -303,6 +320,7 @@ impl Menu {
                     self.bindings = self.save.career.options.keybindings.clone();
                     self.draft_filter = self.save.career.options.hud_filter;
                     self.draft_classic_controls = self.save.career.options.classic_controls;
+                    self.draft_vibration = self.save.career.options.vibration;
                     self.draft_effects = self.save.career.options.effects;
                 } else if choose && !self.chapters.is_empty() {
                     self.sounds.push(MenuSfx::Confirm);
@@ -312,8 +330,9 @@ impl Menu {
             Page::Options => {
                 c.text("MHEAD", "Options", 320., 172., Center);
                 push_nav(&mut self.sounds, dy);
-                self.option_row = cycle(self.option_row, dy, 7);
-                let labels = [
+                let rows = if self.vibration_supported { 8 } else { 7 };
+                self.option_row = cycle(self.option_row.min(rows - 1), dy, rows);
+                let mut labels = vec![
                     format!("Sound: {}", self.draft[0]),
                     format!("Music: {}", self.draft[1]),
                     format!(
@@ -335,6 +354,12 @@ impl Menu {
                     ),
                     format!("Effects: {}", self.draft_effects.name()),
                 ];
+                if self.vibration_supported {
+                    labels.push(format!(
+                        "Vibration: {}",
+                        if self.draft_vibration { "On" } else { "Off" }
+                    ));
+                }
                 let mut adjust = dx;
                 for (row, label) in labels.iter().enumerate() {
                     let r = c.action("MTEXT", label, 196., 210. + row as f32 * 24., Min);
@@ -348,7 +373,12 @@ impl Menu {
                 }
                 c.icon("KEY", frame, 114., 184. + self.option_row as f32 * 24.);
                 let row = self.option_row;
-                if row == 6 {
+                if row == 7 {
+                    if adjust != 0 {
+                        self.draft_vibration = !self.draft_vibration;
+                        self.sounds.push(MenuSfx::Confirm);
+                    }
+                } else if row == 6 {
                     if adjust != 0 {
                         let i = usize::from(self.draft_effects.index());
                         self.draft_effects = EffectsQuality::ALL[cycle(i, adjust, 3)];
@@ -383,7 +413,7 @@ impl Menu {
                         }
                     }
                 }
-                if c.action("MTEXT", "K: Key bindings", 196., 388., Min)
+                if c.action("MTEXT", "K: Key bindings", 196., 412., Min)
                     .clicked()
                     || ui.input(|i| i.key_pressed(Key::K))
                 {
@@ -402,6 +432,7 @@ impl Menu {
                     ] = self.settings;
                     options.hud_filter = self.draft_filter;
                     options.classic_controls = self.draft_classic_controls;
+                    options.vibration = self.draft_vibration;
                     options.effects = self.draft_effects;
                     options.keybindings = self.bindings.clone();
                     self.save.commit();
@@ -964,7 +995,7 @@ mod tests {
     }
 
     #[test]
-    fn options_menu_cycles_and_saves_effects() {
+    fn options_menu_cycles_and_saves_effects_and_vibration() {
         let mut source = ppc_assets::MemSource::new();
         source.insert(
             "GTADATA/MISSION.INI",
@@ -992,7 +1023,24 @@ mod tests {
             }
         };
 
-        // Row 0 -> Row 6 (Effects) via ArrowUp wrap, cycle with the arrows, save with Enter.
+        // Nothing can vibrate: ArrowUp wraps to Effects, the last row.
+        press(&mut menu, Key::ArrowUp);
+        assert_eq!(menu.option_row, 6);
+        press(&mut menu, Key::ArrowDown);
+        assert_eq!(menu.option_row, 0);
+
+        // A rumbling pad appears: Vibration is shown below Effects.
+        menu.vibration_supported = true;
+        // Row 0 -> Row 7 (Vibration) via ArrowUp wrap, toggled off with the arrows.
+        press(&mut menu, Key::ArrowUp);
+        assert_eq!(menu.option_row, 7);
+        assert!(menu.draft_vibration);
+        assert!(menu.vibration());
+        press(&mut menu, Key::ArrowRight);
+        assert!(!menu.draft_vibration);
+        // The menu stops buzzing as soon as the option is turned off.
+        assert!(!menu.vibration());
+        // Row 6 (Effects): cycle with the arrows, save both with Enter.
         press(&mut menu, Key::ArrowUp);
         assert_eq!(menu.option_row, 6);
         press(&mut menu, Key::ArrowRight);
@@ -1001,6 +1049,7 @@ mod tests {
         assert_eq!(menu.draft_effects, EffectsQuality::Medium);
         press(&mut menu, Key::Enter);
         assert_eq!(menu.save.career.options.effects, EffectsQuality::Medium);
+        assert!(!menu.save.career.options.vibration);
     }
 }
 

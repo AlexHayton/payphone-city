@@ -600,6 +600,24 @@ impl Controls {
         self.follow.snap(MIN_EYE_Z);
     }
 
+    /// Note which device a window event came from, whatever is on screen:
+    /// the menus see touches and presses that [`Self::event`] does not.
+    pub fn note_device(&mut self, event: &WindowEvent) {
+        match event {
+            WindowEvent::Touch(t) if t.phase == winit::event::TouchPhase::Started => {
+                self.last_device = InputDevice::Touch;
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                self.last_device = InputDevice::KeyboardMouse;
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            } => self.last_device = InputDevice::KeyboardMouse,
+            _ => {}
+        }
+    }
+
     /// Feed a window event. Returns whether it was used.
     pub fn event(&mut self, event: &WindowEvent) -> bool {
         match event {

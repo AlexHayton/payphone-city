@@ -1126,76 +1126,96 @@ impl Scene {
         };
 
         // Helper for a vehicle's twin headlights and siren strobes.
-        let mut emit_car =
-            |pos: [f32; 3], draw_angle: f32, deltas: u32, headlights: bool, priority: f32| {
-                if !in_range(pos[0], pos[1]) {
-                    return;
-                }
-                let heading = draw_angle - std::f32::consts::PI;
-                let fwd = [heading.sin(), -heading.cos()];
+        let mut emit_car = |pos: [f32; 3],
+                            layer: i32,
+                            draw_angle: f32,
+                            deltas: u32,
+                            headlights: bool,
+                            priority: f32| {
+            if !in_range(pos[0], pos[1]) {
+                return;
+            }
+            let heading = draw_angle - std::f32::consts::PI;
+            let fwd = [heading.sin(), -heading.cos()];
 
-                if headlights && lamp_gain > 0.12 {
-                    // Keep the original emitter position tucked just behind the painted
-                    // front bumper; the car's opaque sprite silhouette masks the beam
-                    // via the hardware stencil buffer (and self-light exclusion in
-                    // sprites.wgsl) so twin beams emerge directly from the headlamps.
-                    let origin_xy = [pos[0] + fwd[0] * 14.0, pos[1] + fwd[1] * 14.0];
-                    self.active_headlights.push((origin_xy, fwd));
+            if headlights && lamp_gain > 0.12 {
+                // Keep the original emitter position tucked just behind the painted
+                // front bumper; the car's opaque sprite silhouette masks the beam
+                // via the hardware stencil buffer (and self-light exclusion in
+                // sprites.wgsl) so twin beams emerge directly from the headlamps.
+                let origin_xy = [pos[0] + fwd[0] * 14.0, pos[1] + fwd[1] * 14.0];
+                self.active_headlights.push((origin_xy, fwd));
 
-                    // Procedural twin-beam automotive headlight gobo projection.
-                    let gobo_intensity = (0.34 + atmo.fog_density * 0.22) * lamp_gain;
-                    self.light_splats.push(LightInstance::cone(
+                // Procedural twin-beam automotive headlight gobo projection.
+                // Tilted along a ramp, or the road climbing ahead hides it.
+                const BEAM_REACH: f32 = 148.0;
+                let gobo_intensity = (0.34 + atmo.fog_density * 0.22) * lamp_gain;
+                let climb = beam_climb(&world.map, origin_xy, fwd, BEAM_REACH, pos[2], layer);
+                self.light_splats.push(
+                    LightInstance::cone(
                         [origin_xy[0], origin_xy[1], pos[2] + 3.0],
-                        148.0,
+                        BEAM_REACH,
                         [1.0, 0.95, 0.80],
                         gobo_intensity,
                         fwd,
                         0.72,
                         0.16,
-                    ));
+                    )
+                    .climbing(climb),
+                );
 
-                    // True spotlight illuminating the asphalt, lane markings, peds & walls.
-                    add_shader(
-                        ShaderLight::spot(
-                            [origin_xy[0], origin_xy[1], pos[2] + 16.0],
-                            195.0,
-                            [1.0, 0.94, 0.78],
-                            2.10 * lamp_gain,
-                            fwd,
-                            0.72,
-                            0.16,
-                        ),
-                        priority,
-                    );
-                }
+                // True spotlight illuminating the asphalt, lane markings, peds & walls.
+                add_shader(
+                    ShaderLight::spot(
+                        [origin_xy[0], origin_xy[1], pos[2] + 16.0],
+                        195.0,
+                        [1.0, 0.94, 0.78],
+                        2.10 * lamp_gain,
+                        fwd,
+                        0.72,
+                        0.16,
+                    ),
+                    priority,
+                );
+            }
 
-                // Emergency siren strobes (deltas 15 & 16 alternate red/blue).
-                const SIREN_A: u32 = 1 << 15;
-                const SIREN_B: u32 = 1 << 16;
-                if (deltas & (SIREN_A | SIREN_B)) != 0 {
-                    let red = (deltas & SIREN_A) != 0;
-                    let col = if red {
-                        [1.0, 0.08, 0.06]
-                    } else {
-                        [0.10, 0.36, 1.0]
-                    };
-                    let strobe_pos = [pos[0], pos[1], pos[2] + 14.0];
-                    self.light_splats
-                        .push(LightInstance::point(strobe_pos, 96.0, col, 0.52));
-                    add_shader(
-                        ShaderLight::point([pos[0], pos[1], pos[2] + 24.0], 175.0, col, 1.55),
-                        420.0,
-                    );
-                }
-            };
+            // Emergency siren strobes (deltas 15 & 16 alternate red/blue).
+            const SIREN_A: u32 = 1 << 15;
+            const SIREN_B: u32 = 1 << 16;
+            if (deltas & (SIREN_A | SIREN_B)) != 0 {
+                let red = (deltas & SIREN_A) != 0;
+                let col = if red {
+                    [1.0, 0.08, 0.06]
+                } else {
+                    [0.10, 0.36, 1.0]
+                };
+                let strobe_pos = [pos[0], pos[1], pos[2] + 14.0];
+                self.light_splats
+                    .push(LightInstance::point(strobe_pos, 96.0, col, 0.52));
+                add_shader(
+                    ShaderLight::point([pos[0], pos[1], pos[2] + 24.0], 175.0, col, 1.55),
+                    420.0,
+                );
+            }
+        };
 
-        if let (Some((pose, _, _)), Some((deltas, _))) = (frame.car, world.driven_look()) {
-            emit_car(pose.pos.to_array(), pose.draw_angle, deltas, true, 500.0);
+        if let (Some((pose, _, _)), Some((deltas, _)), Some(d)) =
+            (frame.car, world.driven_look(), world.driven.as_ref())
+        {
+            emit_car(
+                pose.pos.to_array(),
+                d.layer,
+                pose.draw_angle,
+                deltas,
+                true,
+                500.0,
+            );
         }
         for t in game.traffic() {
             if !t.wrecked {
                 emit_car(
                     t.pose.pos.to_array(),
+                    t.layer,
                     t.pose.draw_angle,
                     t.deltas,
                     t.has_driver,
@@ -1758,6 +1778,45 @@ fn turret(
             dome,
             heading + std::f32::consts::PI,
         ))
+}
+
+/// How far a headlight beam from `origin` (map pixels) along `fwd` must
+/// climb per pixel it reaches to stay on the road `reach` ahead, for a car
+/// at height `car_z` on `layer`: up a ramp, or past its crest onto the
+/// layer above; down one, or past its foot. Flat road gives 0. The beam
+/// takes the shallowest climb that keeps it above every point it samples,
+/// so the ground never hides it.
+fn beam_climb(
+    map: &ppc_sim::map::SimMap,
+    origin: [f32; 2],
+    fwd: [f32; 2],
+    reach: f32,
+    car_z: f32,
+    layer: i32,
+) -> f32 {
+    use ppc_render::sprites::{SIM_SCALE, from_sim};
+    use ppc_sim::map::ground;
+    const SAMPLES: u8 = 8;
+    let to_sim = |v: f32| (v / SIM_SCALE * 65536.0) as i32;
+    let mut climb = None::<f32>;
+    for i in 1..=SAMPLES {
+        let t = reach * f32::from(i) / f32::from(SAMPLES);
+        let (x, y) = (
+            to_sim(origin[0] + fwd[0] * t),
+            to_sim(origin[1] + fwd[1] * t),
+        );
+        let (bx, by) = (x >> 21, y >> 21);
+        let Some(l) = [layer, layer + 1, layer - 1]
+            .into_iter()
+            .find(|&l| ground::walkable(map.nav_ground(bx, by, l)))
+        else {
+            continue;
+        };
+        let road = from_sim([0, 0, map.ground_z(x, y, l)])[2];
+        let need = (road - car_z) / t;
+        climb = Some(climb.map_or(need, |c| c.max(need)));
+    }
+    climb.unwrap_or(0.0).clamp(-1.0, 1.0)
 }
 
 /// Frame `frame` of the fire object at `pos`.

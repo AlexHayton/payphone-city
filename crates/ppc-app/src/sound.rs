@@ -543,6 +543,33 @@ mod tests {
     use ppc_formats::cmp::{Block, Cmp, CmpBuilder};
     use ppc_formats::style::{CarDoor, CarInfo};
 
+    #[test]
+    fn heavier_sounds_rumble_harder_and_quiet_ones_less() {
+        let strength = |r: crate::gamepad::Rumble| r.strong.max(r.weak);
+        let blast = sfx_rumble(snd::EXPLOSION, 1.0);
+        let crash = sfx_rumble(snd::CRASH, 1.0);
+        let pistol = sfx_rumble(snd::PISTOL, 1.0);
+        let gun = sfx_rumble(snd::MACHINEGUN, 1.0);
+        assert!(strength(blast) > strength(crash));
+        assert!(strength(crash) > strength(pistol));
+        assert!(strength(pistol) > strength(gun));
+        assert!(blast.duration_ms > gun.duration_ms);
+        // Distance (gain) scales the strength, not the length.
+        let far = sfx_rumble(snd::EXPLOSION, 0.25);
+        assert!((far.strong - blast.strong * 0.25).abs() < 1e-6);
+        assert_eq!(far.duration_ms, blast.duration_ms);
+        // Gain outside 0..=1 is clamped.
+        assert!((sfx_rumble(snd::EXPLOSION, 3.0).strong - blast.strong).abs() < 1e-6);
+        assert!(!sfx_rumble(snd::EXPLOSION, -1.0).is_nonzero());
+    }
+
+    #[test]
+    fn sounds_without_a_jolt_do_not_rumble() {
+        for id in [snd::FOOT_SHOUT_BASE, snd::SCREAM_HIGH, snd::ENGINE_BASE] {
+            assert!(!sfx_rumble(id, 1.0).is_nonzero(), "sound {id:#x}");
+        }
+    }
+
     fn test_car(convertible: u8, radio: u8) -> CarInfo {
         CarInfo {
             width: 30,

@@ -4,11 +4,11 @@ A living document. Tick boxes as work lands, add a dated line to the
 **progress log**, and record every non-obvious choice in the **decision log**
 (newest first). When a milestone's exit criterion is met, say so in the log.
 
-**Status (2026-12-11):**
+**Status (2026-12-12):**
 - **Complete:** M0–M3 (except a Safari check of the web build), M5 (living city), M6 (combat, police, services), and M6b (DOSBox-X measurements; boats, RC car, helicopter, and gang roles deferred to M7).
 - **Nearly complete:** M4 (vehicles — only `vehruler.c` cross-check and original train path-table comparison remain).
 - **In progress:**
-  - **M7 (Mission VM & HUD):** HUD is complete; VM runs **all 129** used commands (**100%** of lines) and reads **all 50** declaration kinds (**100%** of lines). Next: partial-behaviour polish (Phase 5), gang roles, mission-only specials, and full chapter playthrough scripts. Coverage means a handler exists, not that behaviour matches the original.
+  - **M7 (Mission VM & HUD):** HUD is complete; VM runs **all 129** used commands (**100%** of lines) and reads **all 50** declaration kinds (**100%** of lines). Gang roles are settled (2026-12-12). Next: partial-behaviour polish (Phase 5), mission-only specials, and full chapter playthrough scripts. Coverage means a handler exists, not that behaviour matches the original.
   - **M8 (Front end, audio, saves):** Launcher menu, title/player/chapter menus, Esc pause menu with interactive satellite City Map and full keybinding/controls screen, front-end & in-game SFX (including footsteps and convertible radio bleed), clock-based radio, web audio unlock, SQLite career saves, and quicksave/quickload/mission-autosave checkpoints are done. Remaining: briefing stills (`CUT0-5` + `0-5.WAV`), mission-specific audio (`MISBRIEF`, mission `VOCALCOM`, phone ring/door SFX), cheats, language select, high-score table UI, attract demos (`.REP`), and Krishna spawn-rate timing.
   - **M12 (Polish & release):** Static web deploy (GitHub Pages + Vercel), cross-platform release workflow with macOS `.app`/`.dmg`, key rebinding, modern controls + mouse support, and twin-stick gamepad + rumble (`gilrs` + Web Gamepad API) are in place.
   - **Bundled campaign (Windy City):** First playable version of the original, freely licensed Chicago-inspired campaign (`campaigns/windy_city/`) is in place and launches directly from the launcher (`--game windy`).
@@ -378,7 +378,7 @@ Each milestone has tasks with checkboxes and an **exit criterion**. Named refere
 - [x] Camera speed-zoom and lead measured on an unobstructed DOS runway. Ground coverage grows to about 2.05× at speed, with up to four blocks of lead toward the bonnet even in reverse. The shared simulation camera uses the measured zoom ramp and a fitted lead. The pop-in check passed in all three cities. See `docs/M6B_PROBES.md`.
 - [x] Traffic light cycle measured in DOS. Each approach shows 96 frames green, 40 amber, 176 red and 40 amber again. The lamps and the simulation use the same cycle. See `docs/M6B_PROBES.md`.
 - [x] The counter-punch: what the victim's punch back does to the player (the tenth blow that lands: he goes down about two seconds, no harm done; the wheel resets, so it is 11 long). Done 2026-11-26.
-- [ ] Gang roles: the state machine of the original's gang AI types (`gta_peds.c:1111`: AmiGTA1 has read the police ones only). For M7.
+- [x] Gang roles: the state machine of the original's gang AI types (`gta_peds.c:1111`: AmiGTA1 has read the police ones only). For M7. Done 2026-12-12: the gunmen's firing measured (`gang_fire_<type>`, `docs/M6B_PROBES.md`).
 - [x] Special ped groups: where Hare Krishnas and Elvises appear, in which cities, how often and how they walk. For M6. Measured in the original and checked headless on 2026-11-27: only Hare Krishnas, a line of 7 in every city, made from the 100th passer-by (`docs/M6B_PROBES.md`). There are no Elvises. The owner's checks are in `docs/M6B_KRISHNA_TEST_PLAN.md`, all run by 2026-11-27. Followers trace the leader's path at a steady gap. Every weapon doubles from its base, and a line run over pays 25,000. The leader's following of the player, seen by the owner in K9, was measured too. Ported 2026-11-27 (decision log).
 - [x] The weapons where AmiGTA1 chose for itself: weapon fire rates/cooldowns and projectile speeds (the owner notes guns fire too fast at 50 Hz); how long the original's bullet splat stays on the map; whether every car blowing up pays the player 100, whoever wrote it off; whether a drowning man can fire (fire-key latch across `WASTED` settled in AmiGTA1's favour without DOS probe, 2026-11-25). All settled under DOSBox-X: the 23.333 Hz gun clock and splat (2026-11-23), a wreck pays only when he caused it, and a drowning man fires (`docs/M6B_PROBES.md`, `docs/PARITY.md`).
 - [x] The pull-over: how far to the side the look reaches, how slowly the car moves over, whether it stops and for how long, whether the siren left on does it too. Measured by the owner on 2026-11-27 (`docs/M6B_PROBES.md`):
@@ -575,7 +575,7 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
 
 **M7 Missions**
 
-- [ ] Settle the gang-role state machine (`gta_peds.c:1111`; moved from M5 on 2026-11-21: only the script makes gangs). The original's states: **(verify)** in M6b.
+- [x] Settle the gang-role state machine (`gta_peds.c:1111`; moved from M5 on 2026-11-21: only the script makes gangs). Types and modes from RAM (M6b); the firing measured on 2026-12-12 (`gang_fire_<type>`, `gang_fire_peds_<type>`, `gang_fire_offscreen`): AmiGTA1's pair rhythm holds, the aim's order does not, and gunmen fire from about 4 blocks across and 3 up and down, beyond the view.
 - [ ] **Every job of every chapter.** AmiGTA1 played through only the first job of each level.
   - Add one `tools/scripts` playthrough per job as each job is finished.
   - Each job's script must pass in CI. Where the oracle has no answer, record a replay hash instead.
@@ -614,6 +614,11 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
 ## Decision log
 
 Newest first. 
+- **2026-12-12. The closing gunmen stay AmiGTA1's.**
+  - The owner knows the closing kind (types 8, 24–26) to do what AmiGTA1 has: run in, a shot about every 9 s from afar, then about every 0.7 s close in. So it was not probed; the standing kind and the off-screen rule were.
+  - The aim's order is measured; its size keeps AmiGTA1's rounding up, so that a miss passes by at least the miss.
+- **2026-12-12. The player is a small mark against bullets (the owner).**
+  - In GTA8.EXE gunmen's bullets 3 px from his centre missed him. ppc-sim hit him within 7 px each way (his six-pixel body and a pixel), so gunmen and cops hit him far more often. Now others' bullets hit him on foot within 2 px each way (`weapons::PLAYER_BULLET_PX`); blasts, fire and flames still take his six-pixel body, and his car is unchanged.
 - **2026-12-10. The traffic spawner fills the side he is driving towards first.**
   - **Fixed:** `park_band`'s side order read his move as `pl_x - pl_prev_x`, always 0 after `set_player`, so a moving player always had the south side filled first. It now uses `Traffic::pl_vx`/`pl_vy`. A jump, such as a respawn or the first tick, counts as standing still. Test: `traffic_spawns_ahead_of_him_more_than_behind_whichever_way_he_drives`.
   - **Ours:** a car put down on the block before a junction, with its nose at the box's edge, starts standing (speed 0) instead of at its top speed. At speed it rolled into a busy box before it could stop, and a crossing bus dragged it off the road (`city_traffic_keeps_to_the_grid_roads_and_replays_the_same`). Test: `a_car_put_down_at_a_junctions_edge_starts_standing`.
@@ -948,6 +953,15 @@ Each entry: date, decision, why.
 - **2026-11-20. Rust + wgpu (Metal native, WebGL2 web), one codebase.**
 
 ## Progress log
+
+- **2026-12-12. M7: gang roles, the gunmen's firing measured.**
+  - **Measured in the original** (`docs/M6B_PROBES.md`, _Gang roles: how the gunmen fire_): new overlays `gang_fire_<type>` and `gang_fire_offscreen`, probes `gang_fire.probe` and `gang_fire_offscreen.probe`, and a frame reader, `tools/dosprobe/analyze_gunfire.py`, which follows each pistol bullet. A standing gunman fires at once, then a pair every 65 frames, the second shot 15 frames after the first: AmiGTA1's. At a man on foot the misses go two one way, one the other, then one true, at 8 px and at 4 px alike. AmiGTA1 instead alternates and aims true once in 12 or 7. A gunman 2.5 blocks off and outside the view still fires.
+  - **The aim over many shots and the reach** (second pass): overlay `gang_fire_peds_<type>[_<delay>]` makes the gunman fire at six script men in turn, with the player watching from a block away, so a run outlives the player's first hit; probe `gang_fire_long.probe` films 84 s of it. The side of the miss changes with each pair. With 4 px of miss every 4th shot is true; with 8 px the 4th, the 11th and every 14th after it (60 shots each; the same order when the gunman was made 11 frames later). `gang_fire_<type>_e<tenths>`/`_n<tenths>` move the gunman: he fired from 4 blocks east and 3 north, not from 4.3 east or 3.5 north.
+  - **Ported:** `peds::gang_aim_side`, counted by the shared `gang_aim` (which now wraps at 39, back 28); the box round the player is `GANG_REACH_X`/`_Y`, ±135 by ±99 px (AmiGTA1's ±190 by ±120 was wider); the gunmen's counts are named constants. The miss keeps AmiGTA1's rounding up, so that it passes by at least the miss. Unit tests `a_standing_gunman_fires_pairs_and_misses_as_gta8_did`, `the_gunmens_aim_runs_in_gta8s_order`, `a_standing_gunman_fires_from_4_blocks_east_or_3_north_and_no_further`.
+  - **The owner:** the closing kind is AmiGTA1's, unprobed (decision log).
+  - **Limits:** the rule behind the 8 px gunmen's true shots was not found (the measured times are ported); whether two gunmen share one order is open. The box is measured at rest; the original's view grows with speed.
+  - **The player's mark** (the owner's call, decision log): others' bullets hit him on foot within 2 px each way (`weapons::PLAYER_BULLET_PX`), where ppc-sim had 7; in GTA8.EXE bullets 3 px off missed him and the script men alike. Unit test `a_bullet_hits_the_player_on_foot_only_near_his_centre`.
+  - `gang_roles.probe`, which filmed stock NYC and saw no gunman, is replaced.
 
 - **2026-12-11. `CHOPPER_ENDPOINT` read; M7 Phases 1 to 4 complete.**
   - Kept and inert, like `TARGET_SCORE`. Declared once each in MIAMI [202] and [203] and nowhere else. No script of the base game or of London 1969 or 1961 calls `START_CHOPPER` or places a model 88 car, so nothing can fly a helicopter to it (`docs/M6B_PROBES.md`, helicopter). The owner chose the static survey over a DOSBox-X probe.

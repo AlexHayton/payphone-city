@@ -681,20 +681,81 @@ impl Driven {
 // Car sprites are level quads. Support the uphill end on the ramp even
 // while the centre or one of the corners is over the adjoining tile.
 fn car_surface(map: &SimMap, v: &Veh, layer: i32) -> i64 {
-    let height = |x: i64, y: i64| i64::from(map.ground_z(x as i32, y as i32, layer));
-    let (s, c) = (i64::from(sin(v.angle())), i64::from(cos(v.angle())));
-    let mut highest = height(v.ox, v.oy);
-    for along in [-i64::from(v.len), i64::from(v.len)] {
-        for across in [-i64::from(v.wid), i64::from(v.wid)] {
+    body_surface(
+        map,
+        (v.ox, v.oy),
+        v.angle(),
+        (i64::from(v.len), i64::from(v.wid)),
+        layer,
+    )
+}
+
+/// Height (16.16) a level car body at `centre` facing `angle` (0..256)
+/// rests at on `layer`: the highest ground under its centre and its
+/// walkable corners. `half` is half its length and width, as `Veh`'s
+/// `len` and `wid`. On a ramp the uphill end rests on the slope instead of
+/// sinking into it.
+pub fn body_surface(
+    map: &SimMap,
+    centre: (i64, i64),
+    angle: i32,
+    half: (i64, i64),
+    layer: i32,
+) -> i64 {
+    body_height(map, centre, angle, half, layer, false)
+}
+
+/// `body_surface`, and with `crest` a corner past the top of the ramp
+/// under the centre stands on the road the ramp climbs to, a layer up:
+/// that block is not ground on the ramp's own layer.
+fn body_height(
+    map: &SimMap,
+    centre: (i64, i64),
+    angle: i32,
+    half: (i64, i64),
+    layer: i32,
+    crest: bool,
+) -> i64 {
+    let height = |x: i64, y: i64, z: i32| i64::from(map.ground_z(x as i32, y as i32, z));
+    let (s, c) = (i64::from(sin(angle)), i64::from(cos(angle)));
+    let (ox, oy) = centre;
+    let (cbx, cby) = ((ox >> 21) as i32, (oy >> 21) as i32);
+    let crest = crest && map.slope_is_top(cbx, cby, layer);
+    let mut highest = height(ox, oy, layer);
+    for along in [-half.0, half.0] {
+        for across in [-half.1, half.1] {
             // Q14 axes times half the dimensions, converted to 16.16.
-            let x = v.ox + (s * along + c * across) * 2;
-            let y = v.oy + (s * across - c * along) * 2;
-            if ground::walkable(map.nav_ground((x >> 21) as i32, (y >> 21) as i32, layer)) {
-                highest = highest.max(height(x, y));
+            let x = ox + (s * along + c * across) * 2;
+            let y = oy + (s * across - c * along) * 2;
+            let (bx, by) = ((x >> 21) as i32, (y >> 21) as i32);
+            if ground::walkable(map.nav_ground(bx, by, layer)) {
+                highest = highest.max(height(x, y, layer));
+            } else if crest
+                && (bx, by) != (cbx, cby)
+                && ground::walkable(map.nav_ground(bx, by, layer + 1))
+            {
+                highest = highest.max(height(x, y, layer + 1));
             }
         }
     }
     highest
+}
+
+/// Where a car of the style's `ci` at `(x, y)` facing `angle` is drawn on
+/// `layer` (16.16): as `body_surface`, with the half dimensions `Veh`
+/// takes, and resting on the road over a ramp's crest. For drawing only.
+pub fn rest_height(
+    map: &SimMap,
+    ci: Option<&CarInfo>,
+    x: i64,
+    y: i64,
+    angle: i32,
+    layer: i32,
+) -> i32 {
+    let half = ci.map_or((8, 0), |ci| {
+        (i64::from(ci.length >> 1).max(8), i64::from(ci.width >> 1))
+    });
+    body_height(map, (x, y), angle, half, layer, true) as i32
 }
 
 /// The get-out speed limit, for callers that want to say why.

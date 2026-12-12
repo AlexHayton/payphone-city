@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use ppc_assets::level::{self, Level};
-use ppc_assets::{AssetSource, Dataset};
+use ppc_assets::{AssetSource, Dataset, Datasets, FsSource, find_windy_city_dir};
 use ppc_render::city::DebugView;
 use ppc_sim::input::InputLog;
 use ppc_sim::replay::{self, RunOptions, trace_line};
@@ -42,6 +42,16 @@ pub fn run(src: &dyn AssetSource, args: RunArgs) -> Result<()> {
             .parse::<Dataset>()
             .map_err(|e| anyhow::anyhow!("parsing script # game {s:?}: {e}"))?,
         (None, None) => Dataset::Gta,
+    };
+    // Windy City is ours, built into `campaigns/windy_city/dist`, not part
+    // of the owner's game: read it from there when the data given lacks it.
+    let windy = (game == Dataset::WindyCity && !Datasets::detect(src).present.contains(&game))
+        .then(find_windy_city_dir)
+        .flatten()
+        .map(FsSource::new);
+    let src: &dyn AssetSource = match &windy {
+        Some(w) => w,
+        None => src,
     };
     let section = args.section.or(script.section).unwrap_or(1);
     let files = level::find(src, game, section)?;
@@ -300,7 +310,7 @@ pub fn world_sprites(
     }
     for c in world.traffic.live() {
         let (x, y) = (c.x as i32, c.y as i32);
-        let pos = [x, y, world.map.ground_z(x, y, c.layer)];
+        let pos = [x, y, world.car_rest_z(c.model, c.x, c.y, c.face, c.layer)];
         let remap = (c.remap + 1).clamp(0, 255) as u8;
         if c.wrecked
             && let Some(ws) = scene.wreck_sprite(c.model, pos, c.face + 128)
