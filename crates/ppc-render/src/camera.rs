@@ -114,6 +114,13 @@ impl Frustum {
         Frustum { planes }
     }
 
+    /// Whether any part of the sphere may be visible.
+    pub fn intersects_sphere(&self, centre: Vec3, radius: f32) -> bool {
+        self.planes
+            .iter()
+            .all(|p| p.truncate().dot(centre) + p.w >= -radius)
+    }
+
     /// Whether any part of the box may be visible.
     pub fn intersects_box(&self, min: Vec3, max: Vec3) -> bool {
         self.planes.iter().all(|p| {
@@ -296,6 +303,17 @@ mod tests {
             Vec3::new(990.0, 990.0, 700.0),
             Vec3::new(1010.0, 1010.0, 800.0)
         ));
+    }
+
+    #[test]
+    fn frustum_keeps_spheres_that_reach_into_view() {
+        let c = Camera::top_down(Vec3::new(1000.0, 1000.0, 640.0));
+        let f = Frustum::new(&c.view_proj(1.6));
+        let (half_w, _) = c.footprint(1.6, 640.0 - 128.0);
+        let (edge, ground) = (1000.0 + half_w / 2.0, 128.0);
+        assert!(f.intersects_sphere(Vec3::new(1000.0, 1000.0, ground), 1.0));
+        assert!(f.intersects_sphere(Vec3::new(edge + 100.0, 1000.0, ground), 150.0));
+        assert!(!f.intersects_sphere(Vec3::new(edge + 400.0, 1000.0, ground), 150.0));
     }
 
     #[test]

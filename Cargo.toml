@@ -79,5 +79,10 @@ rfd = "0.18"
 [profile.dev.package."*"]
 opt-level = 2
 
+# Optimised across crates: smaller programs and web bundles, but a release
+# build takes longer after each change. "fat" is slower still to build, for no
+# gain we could measure.
 [profile.release]
 debug = "line-tables-only"
+lto = "thin"
+codegen-units = 1

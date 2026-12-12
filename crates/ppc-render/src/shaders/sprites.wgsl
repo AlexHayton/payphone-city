@@ -22,7 +22,7 @@ struct Atmosphere {
     lights_col: array<vec4<f32>, 24>,
     lights_dir: array<vec4<f32>, 24>,
     occluder_info: vec4<f32>,
-    occluders: array<vec4<f32>, 48>,
+    occluders: array<vec4<f32>, 192>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;

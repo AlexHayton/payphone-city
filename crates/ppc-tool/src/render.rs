@@ -11,6 +11,9 @@ use anyhow::{Context, Result};
 use ppc_assets::AssetSource;
 use ppc_formats::style::Style;
 use ppc_render::Gpu;
+use ppc_render::atmosphere::{
+    AtmosphereSettings, LightOccluder, MAX_SHADER_LIGHTS, ShaderLight, TimeOfDay, Weather,
+};
 use ppc_render::camera::Camera;
 use ppc_render::city::{CityRenderer, DebugView, DepthTarget, begin_scene};
 use ppc_render::city_mesh::{BLOCK_PX, CityMesh, DoorFace, TileBanks};
@@ -61,6 +64,9 @@ pub struct Scene {
     batch: SpriteBatch,
     /// Draw the sprites (off for the holecheck, which measures the city).
     pub show_sprites: bool,
+    /// Draw with the Enhanced look at its dearest: a storm at night, with
+    /// every shader light in use ([`bench_lights`]).
+    pub enhanced: bool,
     pub sprite_summary: String,
     target: Offscreen,
     depth: DepthTarget,
@@ -159,6 +165,7 @@ impl Scene {
             sprites,
             batch,
             show_sprites: true,
+            enhanced: false,
             sprite_summary,
             target,
             depth,
@@ -261,11 +268,57 @@ impl Scene {
         seconds: f64,
         extra: &[SpriteInstance],
     ) -> Vec<u8> {
+        self.draw(view, debug, seconds, extra);
+        self.target.read(&self.gpu)
+    }
+
+    /// Draw `view` at least `frames` times and return the median
+    /// milliseconds a frame took. It waits for the GPU only after each
+    /// batch: waiting after every frame lets it idle and slow its clock,
+    /// which hides small differences.
+    pub fn time_frames(&mut self, view: &View, seconds: f64, frames: usize) -> Result<f64> {
+        const BATCH: usize = 20;
+        const WARM_UP: usize = 5;
+        let mut took = Vec::new();
+        for i in 0..WARM_UP + frames.div_ceil(BATCH).max(1) {
+            let start = std::time::Instant::now();
+            for _ in 0..BATCH {
+                self.draw(view, DebugView::Normal, seconds, &[]);
+            }
+            self.gpu
+                .device
+                .poll(ppc_render::wgpu::PollType::wait_indefinitely())
+                .context("waiting for the GPU")?;
+            if i >= WARM_UP {
+                took.push(start.elapsed().as_secs_f64() * 1e3 / BATCH as f64);
+            }
+        }
+        took.sort_by(f64::total_cmp);
+        Ok(took[took.len() / 2])
+    }
+
+    fn draw(&mut self, view: &View, debug: DebugView, seconds: f64, extra: &[SpriteInstance]) {
         let aspect = self.target.width as f32 / self.target.height as f32;
         self.city.debug_view = debug;
         self.city.animate(&self.gpu.queue, seconds);
         let camera = view.camera();
         self.city.prepare(&self.gpu.queue, &camera, aspect);
+        if self.enhanced {
+            let (lights, occluders) = bench_lights(view);
+            self.city.prepare_atmosphere(
+                &self.gpu.queue,
+                &camera,
+                aspect,
+                &AtmosphereSettings {
+                    time_of_day: TimeOfDay::Night,
+                    weather: Weather::Storm,
+                    ..AtmosphereSettings::enhanced()
+                },
+                seconds,
+                &lights,
+                &occluders,
+            );
+        }
         if self.show_sprites {
             let mut batch = self.batch.clone();
             for &s in extra {
@@ -283,6 +336,9 @@ impl Scene {
             .gpu
             .device
             .create_command_encoder(&wgpu_label("render"));
+        if self.enhanced {
+            self.city.render_shadow_pass(&mut encoder);
+        }
         {
             let mut pass = begin_scene(
                 &mut encoder,
@@ -297,7 +353,6 @@ impl Scene {
             }
         }
         self.gpu.queue.submit([encoder.finish()]);
-        self.target.read(&self.gpu)
     }
 
     /// A ped sprite: `frame` within the ped category, dressed in GRY remap
@@ -508,6 +563,40 @@ impl Scene {
     pub fn size(&self) -> (u32, u32) {
         (self.target.width, self.target.height)
     }
+}
+
+/// A fixed grid of street lamps and headlights around the view, as many as
+/// the shaders take, with something in the headlights' way: the same work
+/// every time, to compare pictures and timings.
+fn bench_lights(view: &View) -> (Vec<ShaderLight>, Vec<LightOccluder>) {
+    const COLUMNS: usize = 6;
+    let px = f32::from(BLOCK_PX);
+    let mut occluders = Vec::new();
+    let lights = (0..MAX_SHADER_LIGHTS)
+        .map(|i| {
+            let (cx, cy) = ((i % COLUMNS) as f32, (i / COLUMNS) as f32);
+            let x = (view.at.0 + (cx - 2.5) * 2.5) * px;
+            let y = (view.at.1 + (cy - 1.5) * 2.5) * px;
+            let ground = 2.0 * px;
+            if i % 2 == 0 {
+                return ShaderLight::point([x, y, ground + 48.0], 150.0, [1.0, 0.70, 0.30], 0.52);
+            }
+            occluders.push(LightOccluder {
+                pos: [x + 60.0, y, ground],
+                radius: 7.5,
+            });
+            ShaderLight::spot(
+                [x, y, ground + 16.0],
+                195.0,
+                [1.0, 0.94, 0.78],
+                2.10,
+                [1.0, 0.0],
+                0.72,
+                0.16,
+            )
+        })
+        .collect();
+    (lights, occluders)
 }
 
 fn wgpu_label(label: &str) -> ppc_render::wgpu::CommandEncoderDescriptor<'_> {
