@@ -123,6 +123,10 @@ pub const MAX_SHADER_LIGHTS: usize = 24;
 /// shadows inside car headlight beams.
 pub const MAX_OCCLUDERS: usize = 48;
 
+/// Room in the uniform for every headlight's own list of the occluders in
+/// its beam ([`ShaderLight::beam_casters`]). Busy streets need about 20.
+pub const MAX_BEAM_CASTERS: usize = 192;
+
 /// One dynamic circular shadow caster (pedestrian or vehicle) for headlight beams.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LightOccluder {
@@ -169,6 +173,37 @@ impl ShaderLight {
             intensity,
             dir_cone: [dir[0], dir[1], cos_half_angle, softness],
         }
+    }
+
+    fn is_spot(&self) -> bool {
+        self.dir_cone[2] > -0.99
+    }
+
+    /// The occluders that can shade any part of this spotlight's beam, in
+    /// order. `headlight_occluder_vis` in `city.wgsl` tests a pixel against
+    /// these alone, so what is left out must be out of its reach: nearer
+    /// than 18 px, past the radius, or beside the cone.
+    fn beam_casters<'a>(
+        &self,
+        occluders: &'a [LightOccluder],
+    ) -> impl Iterator<Item = &'a LightOccluder> {
+        // As the shader: a shadow's edge is up to 1.55 radii out, and the
+        // cone fades out `softness` (at least 0.08) past its edge.
+        const WIDEST: f32 = 1.55;
+        const SLACK: f32 = 0.01;
+        let [fx, fy, cos_half, soft] = self.dir_cone;
+        let half = (cos_half - soft.max(0.08)).clamp(-1.0, 1.0).acos();
+        let (x, y, reach) = (self.pos[0], self.pos[1], self.radius.max(1.0));
+        occluders.iter().filter(move |o| {
+            let (dx, dy) = (o.pos[0] - x, o.pos[1] - y);
+            let d = dx.hypot(dy);
+            let wide = o.radius * WIDEST;
+            if d <= 18.0 || d > reach.hypot(wide) + 1.0 {
+                return false;
+            }
+            let off = ((dx * fx + dy * fy) / d).clamp(-1.0, 1.0).acos();
+            off <= half + (wide / d).min(1.0).asin() + SLACK
+        })
     }
 }
 
@@ -910,19 +945,20 @@ pub struct AtmosphereUniform {
     pub params: [f32; 4],
     /// `x`: surface wetness (0..1);
     /// `y`: micro-normal strength (0 or 1);
-    /// `z`: active shader point light count (0..=16);
+    /// `z`: active shader light count (0..=24);
     /// `w`: storm lightning flash (0..1).
     pub weather: [f32; 4],
     /// Up to 24 nearby dynamic lights: `xyz` world pos, `w` radius.
     pub lights_pos: [[f32; 4]; MAX_SHADER_LIGHTS],
-    /// Up to 24 nearby dynamic lights: `rgb` linear colour * intensity.
+    /// Up to 24 nearby dynamic lights: `rgb` linear colour * intensity, `w`
+    /// where its casters are in `occluders`: the first times 64, plus how many.
     pub lights_col: [[f32; 4]; MAX_SHADER_LIGHTS],
     /// Up to 24 nearby dynamic lights: `xy` dir, `z` cos(half_angle) (<= -1 omni), `w` softness.
     pub lights_dir: [[f32; 4]; MAX_SHADER_LIGHTS],
-    /// `x`: active occluder count (0..=32).
+    /// `x`: casters in `occluders`; `y`: rain intensity.
     pub occluder_info: [f32; 4],
-    /// Up to 32 nearby peds/vehicles casting shadows inside headlight cones: `xyz` pos, `w` radius.
-    pub occluders: [[f32; 4]; MAX_OCCLUDERS],
+    /// Nearby peds, vehicles & props in each headlight's beam, light by light: `xyz` pos, `w` radius.
+    pub occluders: [[f32; 4]; MAX_BEAM_CASTERS],
 }
 
 impl Default for AtmosphereUniform {
@@ -939,7 +975,7 @@ impl Default for AtmosphereUniform {
             lights_col: [[0.0; 4]; MAX_SHADER_LIGHTS],
             lights_dir: [[0.0, -1.0, -2.0, 0.0]; MAX_SHADER_LIGHTS],
             occluder_info: [0.0; 4],
-            occluders: [[0.0; 4]; MAX_OCCLUDERS],
+            occluders: [[0.0; 4]; MAX_BEAM_CASTERS],
         }
     }
 }
@@ -1190,11 +1226,14 @@ impl AtmosphereResources {
         );
     }
 
-    /// Update the atmosphere uniform for this frame.
+    /// Update the atmosphere uniform for this frame. Lights that reach
+    /// nothing in `camera`'s view at `aspect` are left out.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         &mut self,
         queue: &wgpu::Queue,
         camera: &Camera,
+        aspect: f32,
         settings: &AtmosphereSettings,
         seconds: f64,
         shader_lights: &[ShaderLight],
@@ -1207,29 +1246,46 @@ impl AtmosphereResources {
             let mut lights_pos = [[0.0; 4]; MAX_SHADER_LIGHTS];
             let mut lights_col = [[0.0; 4]; MAX_SHADER_LIGHTS];
             let mut lights_dir = [[0.0, -1.0, -2.0, 0.0]; MAX_SHADER_LIGHTS];
-            let count = if settings.dynamic_lights {
-                shader_lights.len().min(MAX_SHADER_LIGHTS)
+            let mut occluders = [[0.0; 4]; MAX_BEAM_CASTERS];
+            let (mut count, mut casters) = (0, 0);
+            let shader_lights = if settings.dynamic_lights {
+                &shader_lights[..shader_lights.len().min(MAX_SHADER_LIGHTS)]
             } else {
-                0
+                &[]
             };
-            for (i, l) in shader_lights.iter().take(count).enumerate() {
+            let occluders_in = if settings.shadows {
+                &occluders_in[..occluders_in.len().min(MAX_OCCLUDERS)]
+            } else {
+                &[]
+            };
+            // Sprites and flat faces are lit up to a pixel from where they
+            // are drawn.
+            const MARGIN: f32 = 2.0;
+            let view = Frustum::new(&camera.view_proj(aspect));
+            for l in shader_lights {
+                if !view.intersects_sphere(Vec3::from(l.pos), l.radius.max(1.0) + MARGIN) {
+                    continue;
+                }
+                let first = casters;
+                if l.is_spot() {
+                    for o in l
+                        .beam_casters(occluders_in)
+                        .take(MAX_BEAM_CASTERS - casters)
+                    {
+                        occluders[casters] = [o.pos[0], o.pos[1], o.pos[2], o.radius];
+                        casters += 1;
+                    }
+                }
+                let i = count;
+                count += 1;
                 lights_pos[i] = [l.pos[0], l.pos[1], l.pos[2], l.radius.max(1.0)];
                 lights_col[i] = [
                     l.color[0] * l.intensity,
                     l.color[1] * l.intensity,
                     l.color[2] * l.intensity,
-                    0.0,
+                    (first * 64 + (casters - first)) as f32,
                 ];
                 lights_dir[i] = l.dir_cone;
-            }
-            let mut occluders = [[0.0; 4]; MAX_OCCLUDERS];
-            let occ_count = if settings.shadows && settings.dynamic_lights {
-                occluders_in.len().min(MAX_OCCLUDERS)
-            } else {
-                0
-            };
-            for (i, o) in occluders_in.iter().take(occ_count).enumerate() {
-                occluders[i] = [o.pos[0], o.pos[1], o.pos[2], o.radius];
             }
             AtmosphereUniform {
                 light_view_proj: light_vp.to_cols_array_2d(),
@@ -1272,7 +1328,7 @@ impl AtmosphereResources {
                 lights_pos,
                 lights_col,
                 lights_dir,
-                occluder_info: [occ_count as f32, frame.rain_intensity, 0.0, 0.0],
+                occluder_info: [casters as f32, frame.rain_intensity, 0.0, 0.0],
                 occluders,
             }
         } else {
@@ -1313,6 +1369,64 @@ impl AtmosphereResources {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How far `headlight_occluder_vis` (`city.wgsl`) lets `light` through
+    /// to `dst` past `o`, and whether `dst` is in the beam at all.
+    fn shaded(light: &ShaderLight, dst: [f32; 2], o: &LightOccluder) -> bool {
+        let (sx, sy) = (dst[0] - light.pos[0], dst[1] - light.pos[1]);
+        let len = sx.hypot(sy);
+        let [fx, fy, cos_half, soft] = light.dir_cone;
+        let in_beam = len > 18.0
+            && len < light.radius
+            && (sx * fx + sy * fy) / len > cos_half - soft.max(0.08);
+        let (ox, oy) = (o.pos[0] - light.pos[0], o.pos[1] - light.pos[1]);
+        let proj = (ox * sx + oy * sy) / len;
+        let perp = (ox - sx / len * proj).hypot(oy - sy / len * proj);
+        let edge = (0.18 + (len - proj) * 0.004).clamp(0.18, 0.55);
+        in_beam && proj > 18.0 && proj < len && perp < o.radius * (1.0 + edge)
+    }
+
+    #[test]
+    fn a_beams_casters_are_all_that_can_shade_it() {
+        let mut rng = 7;
+        let mut kept = 0;
+        for turn in 0..12 {
+            let a = turn as f32 * 0.55;
+            let light = ShaderLight::spot(
+                [1000.0, 2000.0, 144.0],
+                195.0,
+                [1.0; 3],
+                1.0,
+                [a.cos(), a.sin()],
+                0.72,
+                0.16,
+            );
+            for _ in 0..60 {
+                let mut off = || (rand_f32(&mut rng) - 0.5) * 520.0;
+                let o = LightOccluder {
+                    pos: [1000.0 + off(), 2000.0 + off(), 128.0],
+                    radius: 5.0 + off().abs() / 25.0,
+                };
+                if light.beam_casters(&[o]).next().is_some() {
+                    kept += 1;
+                    continue;
+                }
+                for gx in -50..=50 {
+                    for gy in -50..=50 {
+                        let dst = [1000.5 + gx as f32 * 4.0, 2000.5 + gy as f32 * 4.0];
+                        assert!(!shaded(&light, dst, &o), "{o:?} shades {dst:?}");
+                    }
+                }
+            }
+        }
+        assert!((40..360).contains(&kept), "{kept} of 720 kept");
+    }
+
+    #[test]
+    fn the_uniform_fits_webgl2() {
+        let limit = wgpu::Limits::downlevel_webgl2_defaults().max_uniform_buffer_binding_size;
+        assert!(std::mem::size_of::<AtmosphereUniform>() as u64 <= limit);
+    }
 
     #[test]
     fn dynamic_weather_visits_multiple_states_and_varies_by_seed() {

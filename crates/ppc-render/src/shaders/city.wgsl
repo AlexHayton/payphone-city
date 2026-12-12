@@ -30,14 +30,15 @@ struct Atmosphere {
     weather: vec4<f32>,
     // Up to 24 nearby dynamic lights: xyz world pos, w radius.
     lights_pos: array<vec4<f32>, 24>,
-    // Up to 24 nearby dynamic lights: rgb linear colour * intensity.
+    // Up to 24 nearby dynamic lights: rgb linear colour * intensity,
+    // w where its casters are in occluders (the first * 64 + how many).
     lights_col: array<vec4<f32>, 24>,
     // Up to 24 nearby dynamic lights: xy dir, z cos(half_angle) (<= -1 omni), w softness.
     lights_dir: array<vec4<f32>, 24>,
-    // x: active occluder count (0..=48).
+    // x: casters in occluders; y: rain intensity.
     occluder_info: vec4<f32>,
-    // Up to 48 nearby peds, vehicles & street props casting shadows inside headlights.
-    occluders: array<vec4<f32>, 48>,
+    // Peds, vehicles & street props in each headlight's beam, light by light.
+    occluders: array<vec4<f32>, 192>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -59,7 +60,6 @@ const TABLE_WIDTH: u32 = 256u;
 const TILES_PER_ROW: u32 = 32u;
 const PALETTES_PER_ROW: u32 = 8u;
 
-const TRANSPARENT: u32 = 1u;
 const FLAT: u32 = 2u;
 const PUDDLE: u32 = 4u;
 const SSR_MAX_DEPTH: f32 = 6144.0;
@@ -279,8 +279,13 @@ fn light_visibility(origin: vec3<f32>, dst: vec3<f32>) -> f32 {
     return vis;
 }
 
-fn headlight_occluder_vis(origin: vec3<f32>, dst: vec3<f32>) -> f32 {
-    let count = u32(atmo.occluder_info.x + 0.5);
+// How much of a headlight at `origin` gets past the things in its beam,
+// which `casters` locates (lights_col.w). The CPU lists them by the limits
+// here (`beam_casters` in atmosphere.rs): keep the two in step.
+fn headlight_occluder_vis(origin: vec3<f32>, dst: vec3<f32>, casters: f32) -> f32 {
+    let packed_range = u32(casters + 0.5);
+    let first = packed_range / 64u;
+    let count = packed_range % 64u;
     if (count == 0u) {
         return 1.0;
     }
@@ -295,7 +300,7 @@ fn headlight_occluder_vis(origin: vec3<f32>, dst: vec3<f32>) -> f32 {
         if (j >= count) {
             break;
         }
-        let o = atmo.occluders[j];
+        let o = atmo.occluders[first + j];
         if (abs(o.z - dst.z) > 42.0) {
             continue;
         }
@@ -431,25 +436,31 @@ fn apply_atmosphere_ex(
                 continue;
             }
         }
-        var lvis = light_visibility(lp.xyz, world_pos);
-        if (lvis <= 0.005) {
-            continue;
-        }
-        if (lcone.z > -0.99) {
-            lvis *= headlight_occluder_vis(lp.xyz, world_pos);
-        }
-        let att = 1.0 - d / lp.w;
-        let falloff = att * att * lvis * cone_mask;
         let ldir = to_l / max(d, 0.001);
         // Spotlights (car headlights) sit low above the asphalt; keep horizontal
         // road illumination strong even at shallow grazing angles.
         let base_ndotl = max(dot(n, ldir), 0.0);
         let spot_floor = select(0.0, 0.65, lcone.z > -0.99 && is_lid);
         let l_ndotl = select(max(base_ndotl, spot_floor), 0.55, is_flat);
+        let shiny = wetness > 0.01 && can_puddle && non_grass > 0.01;
+        // Facing away, with no sheen to catch it either: whatever is in the
+        // light's way, it adds nothing.
+        if (l_ndotl <= 0.0 && !shiny) {
+            continue;
+        }
+        var lvis = light_visibility(lp.xyz, world_pos);
+        if (lvis <= 0.005) {
+            continue;
+        }
+        if (lcone.z > -0.99) {
+            lvis *= headlight_occluder_vis(lp.xyz, world_pos, atmo.lights_col[i].w);
+        }
+        let att = 1.0 - d / lp.w;
+        let falloff = att * att * lvis * cone_mask;
         let lc = atmo.lights_col[i].rgb;
         diffuse += lc * (falloff * l_ndotl);
 
-        if (wetness > 0.01 && can_puddle && non_grass > 0.01) {
+        if (shiny) {
             let h = normalize(ldir + view_dir);
             let shininess = mix(12.0, 28.0, puddle);
             let s = pow(max(dot(n, h), 0.0), shininess);
@@ -492,54 +503,74 @@ struct FsSsrOut {
     @location(1) gbuf: vec4<f32>,
 };
 
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let t = vec2<u32>(clamp(in.uv, vec2<f32>(0.0), vec2<f32>(63.0)));
-    let index = textureLoad(atlas, vec2<i32>(in.origin + t), 0).r;
+// The colour index under a fragment, in the tile it shows.
+fn tile_index(in: VsOut, t: vec2<u32>) -> u32 {
+    return textureLoad(atlas, vec2<i32>(in.origin + t), 0).r;
+}
+
+fn tile_texel(in: VsOut) -> vec2<u32> {
+    return vec2<u32>(clamp(in.uv, vec2<f32>(0.0), vec2<f32>(63.0)));
+}
+
+fn shade(in: VsOut, t: vec2<u32>, index: u32) -> AtmoResult {
     let flags = in.palette_flags.y;
-    if (index == 0u && (flags & TRANSPARENT) != 0u) {
-        discard;
-    }
     let p = in.palette_flags.x;
     let at = vec2<i32>(i32((p % PALETTES_PER_ROW) * 256u + index), i32(p / PALETTES_PER_ROW));
-    var rgb = textureLoad(palettes, at, 0).rgb;
+    let rgb = textureLoad(palettes, at, 0).rgb;
+    var res: AtmoResult;
+    res.srgb = rgb;
+    res.puddle = 0.0;
+    res.fog_alpha = 0.0;
     let mode = g.params.x;
     if (mode == 1u) {
-        rgb = mix(rgb, debug_colour(flags), 0.6);
+        res.srgb = mix(rgb, debug_colour(flags), 0.6);
     } else if (mode == 2u && (flags & FLAT) != 0u) {
-        rgb = mix(rgb, vec3<f32>(1.0, 0.0, 1.0), 0.6);
+        res.srgb = mix(rgb, vec3<f32>(1.0, 0.0, 1.0), 0.6);
     } else if (atmo.params.x > 0.5) {
-        rgb = apply_atmosphere_ex(rgb, in.world_pos, flags, in.ao, in.origin, t, p).srgb;
+        res = apply_atmosphere_ex(rgb, in.world_pos, flags, in.ao, in.origin, t, p);
     }
-    return vec4<f32>(rgb, 1.0);
+    return res;
+}
+
+fn ssr_out(in: VsOut, res: AtmoResult) -> FsSsrOut {
+    var out: FsSsrOut;
+    out.color = vec4<f32>(res.srgb, 1.0);
+    out.gbuf = vec4<f32>(encode_depth16(in.view_depth), res.puddle, 1.0 - res.fog_alpha);
+    return out;
+}
+
+// Solid faces and see-through ones have entry points of their own: a shader
+// with a `discard` anywhere in it makes the GPU shade faces that others then
+// cover, and nearly every face is solid.
+
+@fragment
+fn fs_solid(in: VsOut) -> @location(0) vec4<f32> {
+    let t = tile_texel(in);
+    return vec4<f32>(shade(in, t, tile_index(in, t)).srgb, 1.0);
 }
 
 @fragment
-fn fs_main_ssr(in: VsOut) -> FsSsrOut {
-    let t = vec2<u32>(clamp(in.uv, vec2<f32>(0.0), vec2<f32>(63.0)));
-    let index = textureLoad(atlas, vec2<i32>(in.origin + t), 0).r;
-    let flags = in.palette_flags.y;
-    if (index == 0u && (flags & TRANSPARENT) != 0u) {
+fn fs_solid_ssr(in: VsOut) -> FsSsrOut {
+    let t = tile_texel(in);
+    return ssr_out(in, shade(in, t, tile_index(in, t)));
+}
+
+@fragment
+fn fs_see_through(in: VsOut) -> @location(0) vec4<f32> {
+    let t = tile_texel(in);
+    let index = tile_index(in, t);
+    if (index == 0u) {
         discard;
     }
-    let p = in.palette_flags.x;
-    let at = vec2<i32>(i32((p % PALETTES_PER_ROW) * 256u + index), i32(p / PALETTES_PER_ROW));
-    var rgb = textureLoad(palettes, at, 0).rgb;
-    var puddle_out = 0.0;
-    var fog_out = 0.0;
-    let mode = g.params.x;
-    if (mode == 1u) {
-        rgb = mix(rgb, debug_colour(flags), 0.6);
-    } else if (mode == 2u && (flags & FLAT) != 0u) {
-        rgb = mix(rgb, vec3<f32>(1.0, 0.0, 1.0), 0.6);
-    } else if (atmo.params.x > 0.5) {
-        let res = apply_atmosphere_ex(rgb, in.world_pos, flags, in.ao, in.origin, t, p);
-        rgb = res.srgb;
-        puddle_out = res.puddle;
-        fog_out = res.fog_alpha;
+    return vec4<f32>(shade(in, t, index).srgb, 1.0);
+}
+
+@fragment
+fn fs_see_through_ssr(in: VsOut) -> FsSsrOut {
+    let t = tile_texel(in);
+    let index = tile_index(in, t);
+    if (index == 0u) {
+        discard;
     }
-    var out: FsSsrOut;
-    out.color = vec4<f32>(rgb, 1.0);
-    out.gbuf = vec4<f32>(encode_depth16(in.view_depth), puddle_out, 1.0 - fog_out);
-    return out;
+    return ssr_out(in, shade(in, t, index));
 }
