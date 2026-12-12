@@ -12,6 +12,9 @@ use crate::city::{DEPTH_FORMAT, SSR_GBUF_FORMAT};
 
 /// Build a `256×256` `R8Uint` city heightmap (64 KB) storing each column's
 /// highest solid (non-flat) block top in layers (`0..=6`, 64 px per layer).
+/// A ramp counts from its foot: its surface climbs through its block, and
+/// were the block's top its height, the ramp's own column would shade the
+/// road on it from every light down there (car headlights going uphill).
 pub fn build_heightmap(map: &Cmp) -> Vec<u8> {
     let mut out = vec![0u8; MAP_DIM * MAP_DIM];
     for by in 0..MAP_DIM {
@@ -23,7 +26,7 @@ pub fn build_heightmap(map: &Cmp) -> Vec<u8> {
                     && b.face(Face::Lid) != 0
                     && !b.is_flat()
                 {
-                    top = (z + 1) as u8;
+                    top = if b.slope() == 0 { z + 1 } else { z } as u8;
                     break;
                 }
             }
@@ -33,7 +36,7 @@ pub fn build_heightmap(map: &Cmp) -> Vec<u8> {
     out
 }
 
-/// One dynamic light quad to draw. 48 bytes.
+/// One dynamic light quad to draw. 64 bytes.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LightInstance {
@@ -44,6 +47,9 @@ pub struct LightInstance {
     /// `xy`: forward unit vector for cones; `z`: `cos(half_angle)` (`<= -1.0`
     /// for omnidirectional point light); `w`: cone edge softness.
     pub dir_cone: [f32; 4],
+    /// `xy`: how far the quad climbs per map pixel east and south, so a
+    /// beam can lie along a ramp instead of under it; `zw` unused.
+    pub rise: [f32; 4],
 }
 
 impl LightInstance {
@@ -53,6 +59,7 @@ impl LightInstance {
             pos_radius: [pos[0], pos[1], pos[2], radius],
             color_intensity: [color[0], color[1], color[2], intensity],
             dir_cone: [0.0, -1.0, -2.0, 0.0],
+            rise: [0.0; 4],
         }
     }
 
@@ -71,7 +78,16 @@ impl LightInstance {
             pos_radius: [pos[0], pos[1], pos[2], radius],
             color_intensity: [color[0], color[1], color[2], intensity],
             dir_cone: [dir[0], dir[1], cos_half_angle, softness],
+            rise: [0.0; 4],
         }
+    }
+
+    /// This cone tilted to climb `per_px` map pixels for each pixel it
+    /// reaches forward (falls, if negative): a headlight beam along a ramp.
+    pub fn climbing(mut self, per_px: f32) -> Self {
+        let [dx, dy, ..] = self.dir_cone;
+        self.rise = [dx * per_px, dy * per_px, 0.0, 0.0];
+        self
     }
 }
 
@@ -323,6 +339,11 @@ impl LightRenderer {
                 format: wgpu::VertexFormat::Float32x4,
                 offset: 32,
                 shader_location: 2,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 48,
+                shader_location: 3,
             },
         ];
         let additive = wgpu::BlendState {

@@ -310,7 +310,7 @@ pub fn world_sprites(
     }
     for c in world.traffic.live() {
         let (x, y) = (c.x as i32, c.y as i32);
-        let pos = [x, y, world.map.ground_z(x, y, c.layer)];
+        let pos = [x, y, world.car_rest_z(c.model, c.x, c.y, c.face, c.layer)];
         let remap = (c.remap + 1).clamp(0, 255) as u8;
         if c.wrecked
             && let Some(ws) = scene.wreck_sprite(c.model, pos, c.face + 128)

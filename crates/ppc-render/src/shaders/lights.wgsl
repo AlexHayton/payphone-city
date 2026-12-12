@@ -37,6 +37,8 @@ fn vs_main(
     @location(1) color_intensity: vec4<f32>,
     // xy: forward unit dir; z: cos(half_angle) (<= -1 for omni); w: cone softness.
     @location(2) dir_cone: vec4<f32>,
+    // xy: climb per map pixel east and south (a beam along a ramp).
+    @location(3) rise: vec4<f32>,
 ) -> VsOut {
     var corners = array<vec2<f32>, 6>(
         vec2<f32>(-1.0, -1.0), vec2<f32>( 1.0, -1.0), vec2<f32>( 1.0,  1.0),
@@ -44,7 +46,8 @@ fn vs_main(
     );
     let c = corners[vi];
     let radius = pos_radius.w;
-    let base_world = vec3<f32>(pos_radius.xy + c * radius, pos_radius.z);
+    let offset = c * radius;
+    let base_world = vec3<f32>(pos_radius.xy + offset, pos_radius.z + dot(offset, rise.xy));
     // Lift slightly toward the eye so ground lights don't z-fight with roads.
     let world = base_world + normalize(g.camera.xyz - base_world) * 1.5;
 

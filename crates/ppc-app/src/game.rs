@@ -146,8 +146,8 @@ fn between(before: ([i32; 3], i32), now: ([i32; 3], i32), alpha: f32) -> Pose {
     }
 }
 
-/// Each traffic car's serial, position (16.16, with the ground's height)
-/// and face.
+/// Each traffic car's serial, position (16.16, with the height its body
+/// rests at) and face.
 fn traffic_poses(world: &World) -> Vec<(u64, ([i32; 3], i32))> {
     world
         .traffic
@@ -156,7 +156,10 @@ fn traffic_poses(world: &World) -> Vec<(u64, ([i32; 3], i32))> {
             let (x, y) = (c.x as i32, c.y as i32);
             (
                 c.serial,
-                ([x, y, world.map.ground_z(x, y, c.layer)], c.face),
+                (
+                    [x, y, world.car_rest_z(c.model, c.x, c.y, c.face, c.layer)],
+                    c.face,
+                ),
             )
         })
         .collect()

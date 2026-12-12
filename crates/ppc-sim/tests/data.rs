@@ -1351,3 +1351,83 @@ fn new_guernsey_accepts_two_nyc_taxis() {
         assert_eq!(w.score.score, expected, "taxi {}", i + 1);
     }
 }
+
+/// Fleet cars climbing San Andreas's ramps rest their uphill end on the
+/// slope, as the driven car does, rather than sinking it into the road:
+/// drawn at the centre's height the front half of the body went under the
+/// ramp's lid and showed through it.
+#[test]
+#[ignore = "needs game data (cargo data-test)"]
+fn sanb_traffic_rests_on_ramps() {
+    use ppc_sim::map::ground;
+    use ppc_sim::ppc_fixed::trig::{cos, sin};
+    let lv = common::level(&data(), 102);
+    let script = ppc_sim::script::Script::parse("# section: 102\n").unwrap();
+    let probe = common::world(&lv, &script, false);
+    // Road ramps where cars drive, a few blocks apart.
+    let mut ramps: Vec<(i32, i32)> = Vec::new();
+    for by in 0..256 {
+        for bx in 0..256 {
+            let Some(layer) = probe.map.stand_layer(bx, by) else {
+                continue;
+            };
+            if probe.map.slope(bx, by, layer) != 0
+                && probe.map.nav_ground(bx, by, layer) == ground::ROAD
+                && ramps
+                    .iter()
+                    .all(|&(x, y)| (x - bx).abs() + (y - by).abs() > 6)
+            {
+                ramps.push((bx, by));
+            }
+        }
+    }
+    assert!(!ramps.is_empty(), "SANB has road ramps");
+    let (mut seen, mut sunk, mut worst) = (0, 0, 0);
+    for &(bx, by) in &ramps {
+        let mut world = common::world(&lv, &script, false);
+        world.put_in_car(0, bx, by + 3, 0);
+        for _ in 0..400 {
+            world.step(TickInput::default());
+            for c in world.traffic.live().filter(|c| !c.wrecked) {
+                let (cx, cy) = ((c.x >> 21) as i32, (c.y >> 21) as i32);
+                if world.map.slope(cx, cy, c.layer) == 0 {
+                    continue;
+                }
+                seen += 1;
+                let drawn = world.car_rest_z(c.model, c.x, c.y, c.face, c.layer);
+                let centre = world.map.ground_z(c.x as i32, c.y as i32, c.layer);
+                // The nose and tail, as `Veh::nose` finds them.
+                let hl = i64::from(i32::from(world.cars[c.model].length >> 1).max(8) / 2);
+                let (s, k) = (i64::from(sin(c.face)), i64::from(cos(c.face)));
+                for end in [-hl, hl] {
+                    let (x, y) = (c.x + s * end * 4, c.y - k * end * 4);
+                    let (ex, ey) = ((x >> 21) as i32, (y >> 21) as i32);
+                    if !ground::walkable(world.map.nav_ground(ex, ey, c.layer)) {
+                        continue;
+                    }
+                    let road = world.map.ground_z(x as i32, y as i32, c.layer);
+                    if road > centre {
+                        sunk += 1;
+                        worst = worst.max((road - centre) >> 16);
+                    }
+                    // Within a pixel: the nose lies between two corners.
+                    assert!(
+                        drawn + (1 << 16) >= road,
+                        "car {} at ({cx},{cy}) layer {} sinks into the ramp: drawn at {} px, \
+                         the road under its end at {} px",
+                        c.model,
+                        c.layer,
+                        drawn >> 16,
+                        road >> 16
+                    );
+                }
+            }
+        }
+    }
+    println!(
+        "{} ramps; {seen} car-ticks on them; at the centre's height an end sank {sunk} times, \
+         up to {worst} px",
+        ramps.len()
+    );
+    assert!(seen > 0, "no traffic crossed a ramp");
+}
