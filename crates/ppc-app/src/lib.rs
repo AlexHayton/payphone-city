@@ -1000,6 +1000,11 @@ impl App {
                 .set_city_image(scene.level.files.name.clone(), img);
         }
         self.scene = Some(scene);
+        // Every level starts in clear weather, however long the menus took.
+        if let Some(o) = &mut self.overlay {
+            o.atmosphere
+                .restart_weather(self.started.elapsed().as_secs_f64());
+        }
         log::info!("city uploaded in {} ms", started.elapsed().as_millis());
         if let Some(w) = &self.window {
             w.request_redraw();

@@ -704,6 +704,14 @@ pub fn body_blocked(
         (rx as i32, ry as i32),
         hl,
         hw,
+    ) || map.tram_hit(
+        layer,
+        cx as i32,
+        cy as i32,
+        (fx as i32, fy as i32),
+        (rx as i32, ry as i32),
+        hl,
+        hw,
     )
 }
 

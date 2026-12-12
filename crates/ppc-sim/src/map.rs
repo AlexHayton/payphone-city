@@ -21,6 +21,7 @@
 //! neighbours.
 
 use ppc_fixed::fx::{BLOCK_SHIFT, FP};
+use ppc_fixed::trig::{cos, sin};
 use ppc_formats::cmp::{Block, Cmp, Face, MAP_DIM, MAP_LAYERS};
 
 /// Blocks along each side of the map.
@@ -52,12 +53,22 @@ pub mod nav {
     pub const E: u8 = 0x08;
     /// The block is a ramp.
     pub const SLOPE: u8 = 0x80;
+    /// Tram track let into a street, where the ground type goes: road to
+    /// whatever is on it, closed to the traffic's routing.
+    pub const TRAM: u8 = 0x60;
 
     pub fn dirs(v: u8) -> u8 {
         v & 0x0F
     }
     pub fn ground(v: u8) -> u8 {
+        if tram(v) {
+            return super::ground::ROAD;
+        }
         (v >> 4) & 7
+    }
+
+    pub fn tram(v: u8) -> bool {
+        v & 0x70 == TRAM
     }
 }
 
@@ -178,6 +189,18 @@ struct Trunk {
     y: i32,
 }
 
+/// A standing tram, solid to cars: its centre (16.16), heading (256 steps)
+/// and half length and width in whole pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TramBody {
+    pub layer: i32,
+    pub x: i64,
+    pub y: i64,
+    pub angle: i32,
+    pub half_len: i32,
+    pub half_wid: i32,
+}
+
 /// The map plus the grids derived from it.
 #[derive(Debug, Clone)]
 pub struct SimMap {
@@ -199,6 +222,8 @@ pub struct SimMap {
     door_walls: Vec<(i32, i32, i32, u8)>,
     /// Static tree/pole trunks sorted by `(layer, by, bx)` for fast lookup.
     trunks: Vec<Trunk>,
+    /// The trams standing in the streets ([`SimMap::set_trams`]).
+    trams: Vec<TramBody>,
 }
 
 type MapEdits = (
@@ -261,6 +286,7 @@ impl SimMap {
             walls: vec![0; n],
             door_walls: Vec::new(),
             trunks,
+            trams: Vec::new(),
         };
         // Ground first: the nav byte of a missing block reads it.
         for z in 0..LAYERS {
@@ -414,11 +440,18 @@ impl SimMap {
     }
 
     /// The ground type in the nav byte at `(x, y, z)`: like
-    /// [`ground_type`](Self::ground_type), but railway blocks are air and
-    /// dirt roads are road. What vehicles go by.
+    /// [`ground_type`](Self::ground_type), but train track is air and dirt
+    /// roads are road. What vehicles go by; the traffic also keeps off tram
+    /// track ([`Self::tram_track`]).
     #[inline]
     pub fn nav_ground(&self, x: i32, y: i32, z: i32) -> u8 {
         nav::ground(self.nav(x, y, z))
+    }
+
+    /// Is `(x, y, z)` tram track in a street (SANB)?
+    #[inline]
+    pub fn tram_track(&self, x: i32, y: i32, z: i32) -> bool {
+        nav::tram(self.nav(x, y, z))
     }
 
     /// The lowest layer of column `(x, y)` with road, pavement or field in
@@ -534,6 +567,48 @@ impl SimMap {
             }
         }
         false
+    }
+
+    /// Put the standing trams where cars will run into them.
+    pub fn set_trams(&mut self, trams: impl Iterator<Item = TramBody>) {
+        self.trams.clear();
+        self.trams.extend(trams);
+    }
+
+    /// Does a car's box touch a standing tram on layer `z`? Same box
+    /// parameters as [`SimMap::post_hit`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn tram_hit(
+        &self,
+        z: i32,
+        cx: i32,
+        cy: i32,
+        f: (i32, i32),
+        r: (i32, i32),
+        hl: i32,
+        hw: i32,
+    ) -> bool {
+        self.trams.iter().filter(|t| t.layer == z).any(|t| {
+            let (dx, dy) = ((t.x - i64::from(cx)) >> FP, (t.y - i64::from(cy)) >> FP);
+            let near = i64::from(hl + hw + t.half_len + t.half_wid);
+            if dx.abs() > near || dy.abs() > near {
+                return false;
+            }
+            let (s, c) = (sin(t.angle), cos(t.angle));
+            let (tf, tr) = ((s, -c), (c, s));
+            let dot = |a: (i32, i32), b: (i32, i32)| {
+                (i64::from(a.0) * i64::from(b.0) + i64::from(a.1) * i64::from(b.1)) >> 14
+            };
+            // Apart along any side of either box, and they do not touch.
+            [f, r, tf, tr].into_iter().all(|n| {
+                let d = (dx * i64::from(n.0) + dy * i64::from(n.1)).abs();
+                let reach = i64::from(hl) * dot(f, n).abs()
+                    + i64::from(hw) * dot(r, n).abs()
+                    + i64::from(t.half_len) * dot(tf, n).abs()
+                    + i64::from(t.half_wid) * dot(tr, n).abs();
+                d < reach
+            })
+        })
     }
 
     /// The slope value (0 flat, 1..=44 ramps) at `(x, y, z)`.
@@ -673,13 +748,22 @@ impl SimMap {
                 0
             };
         };
-        // AmiGTA1 departs from the original here: railway blocks are road
-        // to the original, which parks cars on the tracks.
-        if b.is_railway() {
-            return 0;
-        }
         let tm = (b.type_map & 0x7F) as u8;
         let slope = if b.slope() != 0 { nav::SLOPE } else { 0 };
+        // Track in a street can be driven over, as in the original. It has
+        // no arrows here, so nothing is routed along it. Train track stays
+        // closed, as in AmiGTA1; the original lets cars onto that too.
+        if b.is_railway() {
+            return if raw_ground(b) == ground::ROAD {
+                nav::TRAM | slope
+            } else {
+                0
+            };
+        }
+        if tm & 0x70 == nav::TRAM {
+            // No such ground type.
+            return 0;
+        }
         if tm & 0x70 == 0x40 && tm & 0x0F != 0 {
             // A field with direction arrows is a dirt road (SANB).
             return (tm & !0x70) | 0x20 | slope;
