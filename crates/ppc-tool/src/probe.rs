@@ -2345,6 +2345,43 @@ fn build_police_ram(model: u8, arrows: u8) -> Result<GeneratedOverlay> {
     })
 }
 
+/// How passers-by get round cars parked on the pavement
+/// (`docs/M6B_PARKED_CARS_TEST_PLAN.md`).
+///
+/// A long street, its road 1 block wide (y 128) between two pavements with
+/// buildings behind them: y 127, 1 block wide, and y 129..=130, 2 wide. Every
+/// 4 blocks a Bulldog (a little longer than a block and two thirds of one
+/// wide) stands on each, on y 127 and y 129, along the pavement and across it
+/// in turn. The ones across y 127 fill it. The road has no arrows, so no
+/// traffic comes.
+///
+/// The original makes passers-by just off the screen and lets go of them
+/// within 16 frames unless they come onto it, so nobody gets to a player who
+/// stands still: the player has to walk up the street, east from (102,128).
+fn build_ped_parked_cars() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena_width(98, 240, |_, y| match y {
+        127 | 129..=130 => Cell::Pavement,
+        128 => Cell::Road,
+        _ => Cell::Building,
+    });
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe Parked Cars")?;
+    let mut decls = Vec::new();
+    for (i, x) in (106..=234).step_by(4).enumerate() {
+        let (north, south) = if i % 2 == 0 { (256, 0) } else { (0, 256) };
+        decls.push(format!("{} 1 ({x},127,4) PARKED 31 {north}", 20 + 2 * i));
+        decls.push(format!("{} 1 ({x},129,4) PARKED 31 {south}", 21 + 2 * i));
+    }
+    decls.push("2 1 (102,128,4) PLAYER 20 256".to_string());
+    let decls: Vec<&str> = decls.iter().map(String::as_str).collect();
+    let ini_bytes = build_mission_ini("Probe Parked Cars", &decls)?;
+
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
 pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
     let generated = match preset {
         "arena" => build_arena()?,
@@ -2391,6 +2428,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         "change_block" => build_change_block()?,
         "telephone_turn" => build_telephone_turn()?,
         "ped_weapon" => build_ped_weapon()?,
+        "ped_parked_cars" => build_ped_parked_cars()?,
         "gang_fire_offscreen" => build_gang_fire_offscreen()?,
         _ if preset.starts_with("gang_fire_peds_") => {
             let rest = &preset["gang_fire_peds_".len()..];
@@ -2414,7 +2452,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         _ => match ped_score_preset(preset) {
             Some(built) => built?,
             None => bail!(
-                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, bench, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, red_arrowcar, mobile_brief6, object_clear_<pixels>, change_block, telephone_turn, ped_weapon, gang_fire_<type>[_<e|n><tenths>], gang_fire_peds_<type>[_<delay>], gang_fire_offscreen, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
+                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, bench, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, red_arrowcar, mobile_brief6, object_clear_<pixels>, change_block, telephone_turn, ped_weapon, ped_parked_cars, gang_fire_<type>[_<e|n><tenths>], gang_fire_peds_<type>[_<delay>], gang_fire_offscreen, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
             ),
         },
     };
