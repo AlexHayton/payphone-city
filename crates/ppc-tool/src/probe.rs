@@ -1394,6 +1394,149 @@ fn build_ped_weapon() -> Result<GeneratedOverlay> {
     })
 }
 
+/// How a gunman fires in GTA8.EXE (docs/M6B_PROBES.md, gang roles). An
+/// open road, the player at (127,129). One gunman of script type `ty`
+/// stands `tenths` tenths of a block east of him (`north`: north), with the
+/// gunmen's default pistol and the player as his goal, made 70 frames (3 s)
+/// after the level starts, once the view has zoomed in from the whole
+/// arena. The player faces him. At 2.5 blocks east he is well inside the
+/// view (about three blocks either side at rest, 1.85 up and down). The
+/// probe boots with `suckmyrocket` (armour 3), which does not stop a
+/// gunman's bullet: a run ends at the player's first hit. Beyond a bullet's
+/// reach (about 4.3 blocks) the player lives, and the bullets' ends show.
+fn build_gang_fire(ty: i32, north: bool, tenths: i32) -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|_, _| Cell::Road);
+    let name = format!("Probe Gang Fire {ty}");
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, &name)?;
+    let off = tenths * 64 / 10;
+    let (gx, gy, face, player) = if north {
+        (px(127), px(129) - off, 0, "2 1 (127,129,4) PLAYER 1 512")
+    } else {
+        (px(127) + off, px(129), 768, "2 1 (127,129,4) PLAYER 1 256")
+    };
+    let gunman = format!("20 1 ({gx},{gy},256) FUTUREPED 0 {face}");
+    let change = format!("103 CHANGE_PED_TYPE 20 0 -1 {ty} 2");
+    let ini_bytes = build_mission_ini_with_cmds(
+        &name,
+        &[player, "9 1 (127,129,4) TRIGGER 100 1", &gunman],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            "101 SURVIVE 0 0 0 70 0",
+            "102 PED_ON 20 0 -1 147 0",
+            &change,
+            "104 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// How a gunman's aim goes on past the fourth shot (docs/M6B_PROBES.md,
+/// gang roles): he fires at the script's men, not at the player, who
+/// watches from a block south of the line of fire. A gunman of type `ty`
+/// stands at (128.75,128.5) and six men of type 0 in turn stand 2.5 blocks
+/// west of him at (126.25,128.5), each made when the last is dead and given
+/// to him as his goal; each death pays its own digit (10, 100, ..., 10^6).
+/// The gunman is made `delay` frames after the level starts (70 when left
+/// out of `gang_fire_peds_<type>[_<delay>]`), to move his shots against
+/// the game's random numbers.
+fn build_gang_fire_peds(ty: i32, delay: i32) -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|_, _| Cell::Road);
+    let name = format!("Probe Gang Fire Peds {ty}");
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, &name)?;
+    let row = 128 * 64 + 32;
+    let gunman = format!("20 1 ({},{row},256) FUTUREPED 0 768", 128 * 64 + 48);
+    let men: Vec<String> = (30..36)
+        .map(|l| format!("{l} 1 ({},{row},256) FUTUREPED 0 256", 126 * 64 + 16))
+        .collect();
+    let mut decls = vec![
+        "2 1 (127,129,4) PLAYER 1 512".to_string(),
+        "9 1 (127,129,4) TRIGGER 100 1".to_string(),
+        gunman,
+    ];
+    decls.extend(men);
+    let mut cmds = vec![
+        "0 DONOWT 0 0 0 0 0".to_string(),
+        "100 DISABLE 9 0 0 0 0".to_string(),
+        format!("101 SURVIVE 0 0 0 {delay} 0"),
+        "102 PED_ON 20 0 -1 147 0".to_string(),
+    ];
+    for (k, man) in (30..36).enumerate() {
+        let at = 110 + 10 * k as i32;
+        let pay = 10i32.pow(k as u32 + 1);
+        cmds.push(format!("{at} PED_ON {man} 0 -1 148 0"));
+        cmds.push(format!("{} CHANGE_PED_TYPE 20 0 -1 {ty} {man}", at + 1));
+        cmds.push(format!(
+            "{} IS_GOAL_DEAD {man} {} {} 0 {pay}",
+            at + 2,
+            at + 3,
+            at + 2
+        ));
+        cmds.push(format!("{} SURVIVE 0 0 0 12 0", at + 3));
+    }
+    cmds.push("170 DONOWT 0 0 0 0 0".to_string());
+    let decls: Vec<&str> = decls.iter().map(String::as_str).collect();
+    let cmds: Vec<&str> = cmds.iter().map(String::as_str).collect();
+    let ini_bytes = build_mission_ini_with_cmds(&name, &decls, &cmds)?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// `gang_fire_<type>[_<e|n><tenths of a block>]`: where left out, 2.5
+/// blocks east (`e25`).
+fn gang_fire_preset(preset: &str) -> Option<Result<GeneratedOverlay>> {
+    let rest = preset.strip_prefix("gang_fire_")?;
+    let (ty, at) = rest.split_once('_').unwrap_or((rest, "e25"));
+    let ty = ty.parse().ok()?;
+    let north = match at.as_bytes().first()? {
+        b'e' => false,
+        b'n' => true,
+        _ => return None,
+    };
+    let tenths = at[1..].parse().ok()?;
+    Some(build_gang_fire(ty, north, tenths))
+}
+
+/// Whether a gunman fires from off the view (docs/M6B_PROBES.md, gang
+/// roles). An open road, the player at (127,129) facing north. A type-23
+/// gunman (stands, no miss) stands two and a half blocks north of him: off
+/// the view, which reaches about 1.85 blocks up and down at rest, yet
+/// nearer than the 2.5 blocks east from which `gang_fire_<type>`'s
+/// gunmen fire. The probe stands, then walks north into view.
+fn build_gang_fire_offscreen() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|_, _| Cell::Road);
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe Gang Fire Offscreen")?;
+    let gunman = format!("20 1 ({},{},256) FUTUREPED 0 0", px(127), px(129) - 160);
+    let ini_bytes = build_mission_ini_with_cmds(
+        "Probe Gang Fire Offscreen",
+        &[
+            "2 1 (127,129,4) PLAYER 1 512",
+            "9 1 (127,129,4) TRIGGER 100 1",
+            &gunman,
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            "101 SURVIVE 0 0 0 70 0",
+            "102 PED_ON 20 0 -1 147 0",
+            "103 CHANGE_PED_TYPE 20 0 -1 23 2",
+            "104 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
 /// What `CHANGE_BLOCK` and `CHANGE_TYPE` write into GTA8's map
 /// (docs/M6B_PROBES.md, CHANGE_BLOCK). The `explode_car` layout, without
 /// the car. Three cells by the player's start, (130..=132, 132) on layer 1
@@ -2248,6 +2391,20 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         "change_block" => build_change_block()?,
         "telephone_turn" => build_telephone_turn()?,
         "ped_weapon" => build_ped_weapon()?,
+        "gang_fire_offscreen" => build_gang_fire_offscreen()?,
+        _ if preset.starts_with("gang_fire_peds_") => {
+            let rest = &preset["gang_fire_peds_".len()..];
+            let (ty, delay) = rest.split_once('_').unwrap_or((rest, "70"));
+            build_gang_fire_peds(
+                ty.parse()
+                    .context("gang_fire_peds_<script type>[_<delay>]")?,
+                delay
+                    .parse()
+                    .context("gang_fire_peds_<script type>[_<delay>]")?,
+            )?
+        }
+        _ if preset.starts_with("gang_fire_") => gang_fire_preset(preset)
+            .context("gang_fire_<script type>[_<e|n><tenths of a block>]")??,
         _ if preset.starts_with("object_clear_") => {
             let off = preset["object_clear_".len()..]
                 .parse::<i16>()
@@ -2257,7 +2414,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         _ => match ped_score_preset(preset) {
             Some(built) => built?,
             None => bail!(
-                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, bench, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, red_arrowcar, mobile_brief6, object_clear_<pixels>, change_block, telephone_turn, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
+                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, bench, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, red_arrowcar, mobile_brief6, object_clear_<pixels>, change_block, telephone_turn, ped_weapon, gang_fire_<type>[_<e|n><tenths>], gang_fire_peds_<type>[_<delay>], gang_fire_offscreen, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
             ),
         },
     };
@@ -2447,6 +2604,34 @@ mod tests {
         assert_eq!(peds, (40..=49).collect::<Vec<_>>());
         let start = Start::from_section(&sections[0]).unwrap();
         assert_eq!((start.bx, start.by, start.angle), (127, 129, Some(64)));
+    }
+
+    #[test]
+    fn gang_fire_presets_make_their_gunmen_at_the_player() {
+        let types = |g: GeneratedOverlay| {
+            let sections = mission::parse(&g.ini_bytes).unwrap();
+            assert!(g.cmp.blocks.len() < 20, "blocks: {}", g.cmp.blocks.len());
+            sections[0]
+                .cmds
+                .iter()
+                .filter(|c| c.name == "CHANGE_PED_TYPE")
+                .map(|c| (c.p(4), c.p(5)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            types(gang_fire_preset("gang_fire_22").unwrap().unwrap()),
+            [(22, 2)]
+        );
+        assert_eq!(
+            types(gang_fire_preset("gang_fire_21_n46").unwrap().unwrap()),
+            [(21, 2)]
+        );
+        assert!(gang_fire_preset("gang_fire_21_x46").is_none());
+        assert_eq!(
+            types(build_gang_fire_peds(21, 70).unwrap()),
+            [(21, 30), (21, 31), (21, 32), (21, 33), (21, 34), (21, 35)]
+        );
+        assert_eq!(types(build_gang_fire_offscreen().unwrap()), [(23, 2)]);
     }
 
     #[test]

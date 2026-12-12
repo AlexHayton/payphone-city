@@ -547,6 +547,72 @@ pub enum Aim {
     Car(u64),
 }
 
+/// A standing gunman (script types 1, 11, 12, 21 to 23, 41 to 43) fires
+/// pairs: the second shot this many ticks after the first, 15 game frames
+/// (642 ms; `gang_fire_21`, `gang_fire_22`, docs/M6B_PROBES.md, gang
+/// roles), AmiGTA1's count.
+const GANG_PAIR_GAP: i32 = 30;
+
+/// And the next pair this many ticks after the second shot: 50 frames
+/// (2.14 s), so a pair every 65 (`gang_fire_21`), AmiGTA1's count.
+const GANG_PAIR_COOL: i32 = 100;
+
+/// A closing gunman's (8, 13, 24 to 40, 44 to 46) ticks between shots once
+/// he is near (half a block on foot, a block and a half from a car), and
+/// from farther off: AmiGTA1's, about 0.7 s and 9 s, which the owner
+/// confirms (2026-12-12).
+const GANG_CLOSE_NEAR_COOL: i32 = 32;
+const GANG_CLOSE_FAR_COOL: i32 = 430;
+
+/// A closing gunman's wait after coming back into the box round the player
+/// (about 2 s); a standing one fires at once. AmiGTA1's.
+const GANG_REAPPEAR_WAIT: i32 = 100;
+
+/// How far a gunman may be from the player, east-west and north-south in
+/// world px (32 to a block), and still fire: the view at rest (about 2.96
+/// by 1.85 blocks each way) and some 1.25 blocks more. A standing gunman
+/// fired from 4 blocks east and 3 north, never from 4.3 east or 3.5 north
+/// (`gang_fire_<type>_e40`, `_e43`, `_e46`, `_n30`, `_n35`); 2.5 blocks
+/// north, out of view, he shot the player dead (`gang_fire_offscreen`).
+/// AmiGTA1's box, ±190 by ±120 px, is wider: about 5.9 by 3.75 blocks.
+const GANG_REACH_X: i64 = 135;
+const GANG_REACH_Y: i64 = 99;
+
+/// Which way the `n`th shot (from 0) at someone on foot misses, for a
+/// gunman of `miss` px, as heading steps: -1 turned back (a shot fired west
+/// passes south of the man), 1 turned on (north of him), 0 dead on. The
+/// count is shared by every gunman (`Peds::gang_aim`), as AmiGTA1's is.
+///
+/// `gang_fire_21`/`_22` (at the player) and `gang_fire_peds_21`/`_22` (at
+/// one script man after another, 60 shots each) saw the side change with
+/// each pair of shots, the first pair back, and some shots, otherwise on
+/// that side, true: with 4 px of miss every 4th shot (the second of every
+/// other pair), with 8 px the 4th, the 11th and every 14th after it. The
+/// same run with the gunman made 11 frames later fired the same order. The
+/// rule behind the 8 px times was not found: they are the measured ones.
+/// AmiGTA1 turns every other shot each way and aims true once in 12 (8 px)
+/// or 7 (4 px).
+fn gang_aim_side(n: i32, miss: u8) -> i32 {
+    let k = n + 1;
+    let true_aim = if miss >= 8 {
+        k == 4 || (k >= 11 && (k - 11) % 14 == 0)
+    } else {
+        k % 4 == 0
+    };
+    if true_aim {
+        0
+    } else if (n / 2) % 2 == 0 {
+        -1
+    } else {
+        1
+    }
+}
+
+/// `Peds::gang_aim` runs on to here, then back by [`GANG_AIM_WRAP`]: past
+/// the 8 px gunmen's first two true shots, both orders repeat in 28.
+const GANG_AIM_TOP: i32 = 11 + 28;
+const GANG_AIM_WRAP: i32 = 28;
+
 /// The ticks between a standing gunman's flame puffs: one about every
 /// 2.2 s (`ped_weapon.probe`, docs/M6B_PROBES.md, PED_WEAPON).
 pub const FLAME_STAND_COOL: i32 = 110;
@@ -620,7 +686,10 @@ pub struct Peds {
     pub cop_shoot: i32,
     /// He has done a crime, so a cop at his car door pulls him out.
     cop_pulls_out: bool,
+    /// The gunmen's shots at men on foot so far, shared ([`gang_aim_side`]).
     gang_aim: i32,
+    /// AmiGTA1's alternating side, no longer used (the aim order is
+    /// `gang_aim`'s); kept so that saved checkpoints keep their layout.
     gang_side: bool,
     pub stats: PedStats,
     /// The crowd's size: the spawner fills the pool up to here. A line
@@ -2780,8 +2849,12 @@ impl Peds {
                 p.ty = 0;
             }
         } else if p.gang != 0 && (p.hunt_pl || self.aims.contains_key(&p.serial)) {
-            // A gunman at the player, a ped or a car: AmiGTA1's counts at
-            // 50 Hz, on screen.
+            // A gunman at the player, a ped or a car (docs/MISSION_VM.md,
+            // CHANGE_PED_TYPE; docs/M6B_PROBES.md, gang roles). AmiGTA1's
+            // routine, its counts twice the original's frames; the standing
+            // kind's pair, his first shot at once and his aim measured.
+            // "On screen" is the original's box round the player
+            // (GANG_REACH_X/Y), wider than his view.
             let at_car = if p.hunt_pl {
                 self.pl_in_car
             } else {
@@ -2790,7 +2863,7 @@ impl Peds {
             let flame = p.weapon == WEAPON_FLAME;
             let (sdx, sdy) = ((self.pl_x - p.x) >> 16, (self.pl_y - p.y) >> 16);
             let on_screen =
-                sdx > -190 && sdx < 190 && sdy > -120 && sdy < 120 && self.pl_layer == p.layer;
+                sdx.abs() < GANG_REACH_X && sdy.abs() < GANG_REACH_Y && self.pl_layer == p.layer;
             let near = d < if at_car { 48 } else { 16 };
             p.speed = if p.gang == 1 || near || p.gang_burst {
                 0
@@ -2806,32 +2879,35 @@ impl Peds {
                 p.gang_cool = p.gang_cool.min(FLAME_STREAM_COOL);
             }
             if !on_screen {
-                p.gang_cool = if p.gang == 1 { 0 } else { 100 };
+                p.gang_cool = if p.gang == 1 { 0 } else { GANG_REAPPEAR_WAIT };
                 p.gang_burst = false;
             } else if p.gang_cool == 0 {
-                let lim = if p.gang_miss == 8 { 10 } else { 5 };
                 let mut turn = 0;
                 if !at_car && p.gang_miss != 0 {
-                    if self.gang_aim > lim {
-                        self.gang_aim = 0;
-                    } else {
-                        let miss = i64::from(p.gang_miss);
-                        let r = if d > 32 {
-                            miss
-                        } else if d > 16 {
-                            miss / 2
-                        } else {
-                            0
-                        };
-                        if r > 0 && d > 0 {
-                            turn = ((r * 41 + d - 1) / d) as i32;
-                        }
-                        if self.gang_side {
-                            turn = -turn;
-                        }
-                        self.gang_aim += 1;
+                    let side = gang_aim_side(self.gang_aim, p.gang_miss);
+                    self.gang_aim += 1;
+                    if self.gang_aim >= GANG_AIM_TOP {
+                        self.gang_aim -= GANG_AIM_WRAP;
                     }
-                    self.gang_side = !self.gang_side;
+                    let miss = i64::from(p.gang_miss);
+                    let r = if d > 32 {
+                        miss
+                    } else if d > 16 {
+                        miss / 2
+                    } else {
+                        0
+                    };
+                    if r > 0 && d > 0 {
+                        // The miss as whole heading steps (256 to a turn),
+                        // rounded up as AmiGTA1 does, so that it passes him
+                        // by at least the miss: the original moves its aim
+                        // point that far aside, and a step is 3 px at the
+                        // edge of his reach. `gang_fire_21`/`_22` missed by
+                        // nearer 4 and 2 steps from 2.5 blocks (5 and 3
+                        // here); his mark (`weapons::PLAYER_BULLET_PX`)
+                        // misses both.
+                        turn = ((r * 41 + d - 1) / d) as i32 * side;
+                    }
                 }
                 p.shoot_req = true;
                 p.shoot_angle = (angle_to(p.x, p.y, tx, ty) + turn) & 255;
@@ -2848,13 +2924,17 @@ impl Peds {
                 } else if p.gang == 1 {
                     if !p.gang_burst {
                         p.gang_burst = true;
-                        p.gang_cool = 30;
+                        p.gang_cool = GANG_PAIR_GAP;
                     } else {
                         p.gang_burst = false;
-                        p.gang_cool = 100;
+                        p.gang_cool = GANG_PAIR_COOL;
                     }
                 } else {
-                    p.gang_cool = if near { 32 } else { 430 };
+                    p.gang_cool = if near {
+                        GANG_CLOSE_NEAR_COOL
+                    } else {
+                        GANG_CLOSE_FAR_COOL
+                    };
                     p.gang_burst = false;
                 }
             }
@@ -3792,6 +3872,112 @@ mod tests {
         peds.p[gi] = Ped::default();
         peds.refresh_aims(&|_| Some((0, 0)));
         assert!(peds.aims.is_empty());
+    }
+
+    #[test]
+    fn a_standing_gunman_fires_pairs_and_misses_as_gta8_did() {
+        // `gang_fire_21` in ppc-sim: the player stands on a road, a type-21
+        // gunman 2.5 blocks east (80 px) aims at him (docs/M6B_PROBES.md,
+        // gang roles).
+        let map = ground_patch(ground::ROAD, 16);
+        let layer = map.stand_layer(12, 12).unwrap();
+        let (px, py) = ((12 * 32 + 16) << 16, (12 * 32 + 16) << 16);
+        let mut peds = Peds::new(1, 1);
+        peds.set_view(0, 0, 0, false);
+        peds.set_player(px, py, layer, None, (0, 0), false);
+        let g = peds.spawn_mission(px + (80 << 16), py, layer, 192).unwrap();
+        assert!(peds.change_type(g, 21, Goal::Player));
+        let green = |_| true;
+        let ctx = TickCtx {
+            map: &map,
+            cars: &[],
+            cam: (px, py),
+            green: &green,
+        };
+        let mut shots = Vec::new();
+        for tick in 0..400 {
+            peds.tick(&ctx, &mut |_| {});
+            if let Some((_, _, _, _, a)) = peds.cop_shot() {
+                shots.push((tick, a));
+            }
+        }
+        let ticks: Vec<i32> = shots.iter().map(|&(t, _)| t).collect();
+        // The first at once, the second 15 frames on, the next pair 50
+        // frames after it.
+        assert_eq!(ticks[..5], [0, 30, 130, 160, 260]);
+        // Due west is 192. The original's first two passed south of him,
+        // the third north and the fourth hit; 5 steps each from here.
+        let west = angle_to(px + (80 << 16), py, px, py);
+        assert_eq!(west, 192);
+        let turns: Vec<i32> = shots.iter().take(5).map(|&(_, a)| a - west).collect();
+        assert_eq!(turns, [-5, -5, 5, 0, -5]);
+        let (_, y) = ahead(px + (80 << 16), py, west - 5, 80);
+        assert!(
+            y > py + (8 << 16),
+            "a turn back passes south of him, clear of his body: {y}"
+        );
+    }
+
+    #[test]
+    fn the_gunmens_aim_runs_in_gta8s_order() {
+        // `gang_fire_peds_21`/`_22`, 60 shots each, read from the frames:
+        // S south of the man (a turn back), N north, H a hit.
+        let read = |miss: u8, n: i32| {
+            let mut aim = 0;
+            (0..n)
+                .map(|_| {
+                    let c = match gang_aim_side(aim, miss) {
+                        -1 => 'S',
+                        1 => 'N',
+                        _ => 'H',
+                    };
+                    aim += 1;
+                    if aim >= GANG_AIM_TOP {
+                        aim -= GANG_AIM_WRAP;
+                    }
+                    c
+                })
+                .collect::<String>()
+        };
+        assert_eq!(
+            read(8, 60),
+            "SSNHSSNNSSHNSSNNSSNNSSNNHSNNSSNNSSNNSSHNSSNNSSNNSSNNHSNNSSNN"
+        );
+        assert_eq!(read(4, 60), "SSNH".repeat(15));
+    }
+
+    #[test]
+    fn a_standing_gunman_fires_from_4_blocks_east_or_3_north_and_no_further() {
+        // `gang_fire_21_e40`/`_e43` and `_n30`/`_n35` in ppc-sim: he fired
+        // from the nearer of each pair of places, never the further.
+        let map = ground_patch(ground::ROAD, 24);
+        let layer = map.stand_layer(12, 12).unwrap();
+        let (px, py) = ((12 * 32 + 16) << 16, (12 * 32 + 16) << 16);
+        let fires = |dx: i64, dy: i64| {
+            let mut peds = Peds::new(1, 1);
+            peds.set_view(0, 0, 0, false);
+            peds.set_player(px, py, layer, None, (0, 0), false);
+            let (gx, gy) = (px + (dx << 16), py + (dy << 16));
+            let g = peds
+                .spawn_mission(gx, gy, layer, angle_to(gx, gy, px, py))
+                .unwrap();
+            assert!(peds.change_type(g, 21, Goal::Player));
+            let green = |_| true;
+            let ctx = TickCtx {
+                map: &map,
+                cars: &[],
+                cam: (px, py),
+                green: &green,
+            };
+            (0..200).any(|_| {
+                peds.tick(&ctx, &mut |_| {});
+                peds.cop_shot().is_some()
+            })
+        };
+        assert!(fires(4 * 32, 0));
+        assert!(!fires(43 * 32 / 10, 0));
+        assert!(fires(0, -3 * 32));
+        assert!(!fires(0, -35 * 32 / 10));
     }
 
     #[test]

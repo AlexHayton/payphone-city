@@ -1,0 +1,51 @@
+# A gunman's aim over many shots in GTA8.EXE (docs/M6B_PROBES.md, gang
+# roles), on the `gang_fire_peds_<type>` overlay: he fires at the script's
+# men, one after another 2.5 blocks west of him, while the player watches
+# from a block south. A shot that hits stops short at the man; one that
+# misses flies its full life. Booted as gang_fire.probe (`suckmyrocket`),
+# frames every game frame for 84 s, a dump every 10 s for the score (each
+# man pays his own digit) and the men.
+#
+#     cargo run -p ppc-tool -- probe-overlay gang_fire_peds_21 --out tools/dosprobe/build/overlays/gang_fire_peds_21
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/gang_fire_peds_21 \
+#         --script tools/dosprobe/scripts/gang_fire_long.probe --out tools/dosprobe/out/gang_fire_peds_21_long \
+#         --cycles 150000 --fast --png --timeout 2400
+#     python3 tools/dosprobe/analyze_gunfire.py tools/dosprobe/out/gang_fire_peds_21_long --target 185,92 --near 100
+3500 tap esc 80
++2000 tap enter 80
++3000 tap delete 60
++300 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap backspace 50
++120 tap s 50
++120 tap u 50
++120 tap c 50
++120 tap k 50
++120 tap m 50
++120 tap y 50
++120 tap r 50
++120 tap o 50
++120 tap c 50
++120 tap k 50
++120 tap e 50
++120 tap t 50
++150 tap enter 80
++500 tap enter 80
++1200 tap enter 80
+
+18500 burst f 1950 43
+30000 memdump l30 0 a00000
+40000 memdump l40 0 a00000
+50000 memdump l50 0 a00000
+60000 memdump l60 0 a00000
+70000 memdump l70 0 a00000
+80000 memdump l80 0 a00000
+90000 memdump l90 0 a00000
+100000 memdump l100 0 a00000
+102500 shot end
+103000 quit

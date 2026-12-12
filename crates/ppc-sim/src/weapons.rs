@@ -530,6 +530,14 @@ pub struct Fire {
     frame_tick: i32,
 }
 
+/// How near the player's centre, each way in world px, somebody else's
+/// bullet must pass to hit him on foot: his mark, far smaller than his
+/// six-pixel body against blasts and flames. In GTA8.EXE gunmen's bullets
+/// that passed about 3 px from his centre missed him, and those nearer
+/// than a pixel killed him (docs/M6B_PROBES.md, gang roles); the owner's
+/// call (2026-12-12), where ppc-sim had 7.
+const PLAYER_BULLET_PX: i64 = 2;
+
 /// The player as the weapons see him: on foot a six-pixel body, in a car
 /// its box squared off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -693,12 +701,22 @@ impl Weapons {
     }
 
     /// Did a shot's step from `(x0, y0)` to `(x1, y1)` pass through the
-    /// player on foot? Points no more than 4 px apart along the step, each
-    /// against his body plus a pixel for the bullet.
+    /// player on foot? Points no more than a pixel apart along the step,
+    /// each against his mark ([`PLAYER_BULLET_PX`]).
     fn target_on_path(&self, x0: i64, y0: i64, x1: i64, y1: i64, layer: i32) -> bool {
+        let Some(t) = self.target else {
+            return false;
+        };
+        if t.layer != layer {
+            return false;
+        }
         let (ddx, ddy) = (x1 - x0, y1 - y0);
-        let n = (ddx.abs().max(ddy.abs()) >> 18) + 1;
-        (1..=n).any(|k| self.target_within(x0 + ddx / n * k, y0 + ddy / n * k, layer, 1))
+        let n = (ddx.abs().max(ddy.abs()) >> FP) + 1;
+        (1..=n).any(|k| {
+            let (x, y) = (x0 + ddx / n * k, y0 + ddy / n * k);
+            ((t.x - x) >> FP).abs() <= PLAYER_BULLET_PX
+                && ((t.y - y) >> FP).abs() <= PLAYER_BULLET_PX
+        })
     }
 
     fn splat(&mut self, x: i64, y: i64, layer: i32) {
@@ -1614,5 +1632,30 @@ mod tests {
         // The standing bullet starts a pixel behind him: facing north,
         // a pixel south.
         assert_eq!((w.shots[0].x, w.shots[0].y), (0, 1 << 16));
+    }
+
+    #[test]
+    fn a_bullet_hits_the_player_on_foot_only_near_his_centre() {
+        // GTA8.EXE: a gunman's bullet 3 px off missed him, one dead on
+        // killed him (`gang_fire_22`). A step of 15 px west, past him at
+        // (100,100), `off` px south of his centre.
+        let mut w = Weapons::default();
+        w.set_target(Target {
+            x: 100 << FP,
+            y: 100 << FP,
+            layer: 2,
+            car: None,
+        });
+        let passes = |off: i64| {
+            let y = (100 + off) << FP;
+            w.target_on_path(108 << FP, y, 93 << FP, y, 2)
+        };
+        assert!(passes(0));
+        assert!(passes(2));
+        assert!(!passes(3));
+        assert!(!passes(-3));
+        assert!(!passes(7), "ppc-sim's old 7 px mark");
+        // Not his layer: no hit.
+        assert!(!w.target_on_path(108 << FP, 100 << FP, 93 << FP, 100 << FP, 3));
     }
 }
