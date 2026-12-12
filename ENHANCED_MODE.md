@@ -80,7 +80,7 @@ An optional `time_override` (`0.0..=24.0` hours) evaluates the exact same 5-knot
 ### Dynamic Entity Shadows & Headlight Shadow Wedges
 
 - **Ground shadows (`FLAG_SHADOW`)**: pedestrians, vehicles, tree canopies, crates, upright cones, barricades, barrels, and upright bins project ground shadows via `Scene::entity_shadow_offset` (`crates/ppc-app/src/scene.rs`). By day they align with `sun_dir`; at night they project away from approaching car headlights or the nearest kerb streetlight.
-- **Headlight occluders**: up to 48 nearby circular occluders (`MAX_OCCLUDERS = 48`) — including the player, pedestrians, traffic/parked cars, crates, upright cones, barricades, barrels, upright bins, payphones, and pre-scanned static street props — are uploaded in `AtmosphereUniform`. Inside `city.wgsl`, `headlight_occluder_vis` casts soft perspective shadow wedges behind each occluder inside car headlight cones.
+- **Headlight occluders**: up to 48 nearby circular occluders (`MAX_OCCLUDERS = 48`) — including the player, pedestrians, traffic/parked cars, crates, upright cones, barricades, barrels, upright bins, payphones, and pre-scanned static street props — are gathered each frame. `AtmosphereResources::prepare` uploads only the lights that reach the view, and with each headlight the occluders that can stand in its beam (`ShaderLight::beam_casters`, `MAX_BEAM_CASTERS`), so a lit pixel tests a few rather than all 48. Inside `city.wgsl`, `headlight_occluder_vis` casts soft perspective shadow wedges behind each occluder inside car headlight cones.
 
 ---
 

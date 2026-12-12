@@ -682,6 +682,17 @@ mod tests {
                 faces: [0, 0, 0, 0, 0],
             },
         );
+        // A plate beside it, for the see-through faces' pipelines.
+        cmp_b.set(
+            17,
+            16,
+            0,
+            ppc_formats::cmp::Block {
+                type_map: 0x0080,
+                type_map_ext: 0,
+                faces: [1, 1, 1, 1, 1],
+            },
+        );
         let map = ppc_formats::cmp::Cmp::parse(&cmp_b.build()).unwrap();
         let banks = crate::city_mesh::TileBanks {
             side: style.side_tiles,
@@ -732,7 +743,7 @@ mod tests {
         settings.weather = crate::atmosphere::Weather::Storm;
         let cam = Camera::top_down(Vec3::new(16.5 * 64.0, 16.5 * 64.0, 512.0));
         city.prepare(&gpu.queue, &cam, 1.0);
-        let atmo = city.prepare_atmosphere(&gpu.queue, &cam, &settings, 1.5, &[], &[]);
+        let atmo = city.prepare_atmosphere(&gpu.queue, &cam, 1.0, &settings, 1.5, &[], &[]);
 
         let mut batch = crate::sprites::SpriteBatch::default();
         batch.push(crate::sprites::SpriteInstance {

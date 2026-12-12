@@ -1411,6 +1411,7 @@ impl Scene {
         self.last_atmo = self.city.prepare_atmosphere(
             &gpu.queue,
             camera,
+            aspect,
             &self.atmosphere,
             seconds,
             &self.shader_lights,
@@ -1795,3 +1796,105 @@ pub const SKY: wgpu::Color = wgpu::Color {
     b: 0.0,
     a: 1.0,
 };
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use ppc_assets::{Dataset, FsSource};
+    use ppc_render::atmosphere::{TimeOfDay, Weather};
+    use ppc_render::glam::Vec3;
+    use ppc_render::offscreen::{OFFSCREEN_FORMAT, Offscreen};
+    use ppc_sim::input::TickInput;
+
+    /// Times what the game draws of Windy City on a stormy night, with its
+    /// traffic, street lamps, reflections and bloom, and again without the
+    /// shader lights. `FRAMES_OUT=<folder>` also saves each place's frame
+    /// as raw RGBA, the same every run, to compare two builds exactly:
+    ///
+    /// `cargo test --release -p ppc-app frame_times -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a benchmark: needs campaigns/windy_city/dist and a GPU"]
+    fn enhanced_frame_times() {
+        const SIZE: (u32, u32) = (2560, 1600);
+        /// Frames between waits for the GPU, so it does not idle and slow.
+        const BATCH: usize = 10;
+        const ROUNDS: usize = 12;
+        const SECONDS: f64 = 1.5;
+
+        let dir = ppc_assets::find_windy_city_dir().expect("campaigns/windy_city/dist");
+        let src = FsSource::new(dir);
+        let sections = ppc_assets::level::sections(&src, Dataset::WindyCity).unwrap();
+        let files = ppc_assets::level::find(&src, Dataset::WindyCity, sections[0].id).unwrap();
+        let level = Level::load(&src, files).unwrap();
+        let gpu = pollster::block_on(Gpu::headless()).unwrap();
+        let target = Offscreen::new(&gpu.device, SIZE.0, SIZE.1);
+        let mut game = crate::game::Game::new(&level);
+        let mut scene = Scene::new(
+            &gpu,
+            OFFSCREEN_FORMAT,
+            SIZE,
+            level,
+            &game.world,
+            HudFonts::default(),
+            HudFilter::SmoothHd,
+        );
+        scene.atmosphere.time_of_day = TimeOfDay::Night;
+        scene.atmosphere.weather = Weather::Storm;
+        scene.atmosphere.weather_seed = 1;
+        for (bx, by) in [
+            (100, 78),
+            (115, 120),
+            (100, 100),
+            (120, 200),
+            (90, 70),
+            (30, 180),
+        ] {
+            game.world.put_in_car(0, bx, by, 0);
+            // Some nine seconds, for the traffic to gather.
+            for _ in 0..400 {
+                game.advance(21_429, TickInput::default());
+            }
+            let eye = game.frame().follow.pos + Vec3::Z * 512.0;
+            let camera = Camera::top_down(eye);
+            let extra = scene.game_sprites(&game);
+            scene.sync_lights(&game, &camera, SECONDS);
+            let draw = |scene: &mut Scene| {
+                let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                let view = target.view();
+                scene.draw(&gpu, &mut encoder, view, SIZE, &camera, SECONDS, &extra);
+                gpu.queue.submit([encoder.finish()]);
+            };
+            if let Some(out) = std::env::var_os("FRAMES_OUT") {
+                draw(&mut scene);
+                let file = std::path::Path::new(&out).join(format!("{bx}_{by}.rgba"));
+                std::fs::write(file, target.read(&gpu)).unwrap();
+            }
+            let lit = scene.shader_lights.clone();
+            let mut took = [Vec::new(), Vec::new()];
+            for round in 0..=ROUNDS {
+                for (lights, took) in [&lit[..], &[]].into_iter().zip(&mut took) {
+                    scene.shader_lights = lights.to_vec();
+                    let start = std::time::Instant::now();
+                    for _ in 0..BATCH {
+                        draw(&mut scene);
+                    }
+                    gpu.device
+                        .poll(wgpu::PollType::wait_indefinitely())
+                        .unwrap();
+                    // The first round warms up.
+                    if round > 0 {
+                        took.push(start.elapsed().as_secs_f64() * 1e3 / BATCH as f64);
+                    }
+                }
+            }
+            let [all, none] = took.map(|mut t| {
+                t.sort_by(f64::total_cmp);
+                t[t.len() / 2]
+            });
+            println!(
+                "{bx},{by}: {all:.3} ms a frame, {none:.3} without its {} lights",
+                lit.len()
+            );
+        }
+    }
+}

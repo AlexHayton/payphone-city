@@ -42,11 +42,79 @@ pub struct DrawStats {
     pub triangles: usize,
 }
 
+/// A pipeline each for the solid faces and the see-through ones, whose
+/// shader discards.
+struct FacePipelines {
+    solid: wgpu::RenderPipeline,
+    see_through: wgpu::RenderPipeline,
+}
+
+/// Index ranges to draw, the solid faces' and the see-through ones'.
+#[derive(Debug, Default)]
+struct FaceRuns {
+    solid: Vec<std::ops::Range<u32>>,
+    see_through: Vec<std::ops::Range<u32>>,
+}
+
+impl FaceRuns {
+    /// The chunks of `chunks` in `frustum`. Neighbours in a row are
+    /// contiguous in the index buffer, so they become one draw where no
+    /// see-through face lies between.
+    fn collect(&mut self, chunks: &[crate::city_mesh::Chunk], frustum: &Frustum) -> DrawStats {
+        self.solid.clear();
+        self.see_through.clear();
+        let mut stats = DrawStats::default();
+        for c in chunks {
+            if c.index_count == 0 {
+                continue;
+            }
+            let (min, max) = c.bounds();
+            if !frustum.intersects_box(Vec3::from(min), Vec3::from(max)) {
+                continue;
+            }
+            stats.chunks += 1;
+            stats.triangles += c.index_count as usize / 3;
+            for (runs, range) in [
+                (&mut self.solid, c.solid()),
+                (&mut self.see_through, c.see_through()),
+            ] {
+                match runs.last_mut() {
+                    _ if range.is_empty() => {}
+                    Some(last) if last.end == range.start => last.end = range.end,
+                    _ => runs.push(range),
+                }
+            }
+        }
+        stats.draws = self.solid.len() + self.see_through.len();
+        stats
+    }
+
+    fn is_empty(&self) -> bool {
+        self.solid.is_empty() && self.see_through.is_empty()
+    }
+
+    /// Draw them, the solid ones first so they hide what is behind them.
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, pipelines: &FacePipelines) {
+        for (pipeline, runs) in [
+            (&pipelines.solid, &self.solid),
+            (&pipelines.see_through, &self.see_through),
+        ] {
+            if runs.is_empty() {
+                continue;
+            }
+            pass.set_pipeline(pipeline);
+            for r in runs {
+                pass.draw_indexed(r.clone(), 0, 0..1);
+            }
+        }
+    }
+}
+
 /// The city's GPU resources and pipeline.
 pub struct CityRenderer {
-    pipeline: wgpu::RenderPipeline,
-    ssr_pipeline: wgpu::RenderPipeline,
-    shadow_pipeline: wgpu::RenderPipeline,
+    pipelines: FacePipelines,
+    ssr_pipelines: FacePipelines,
+    shadow_pipelines: FacePipelines,
     bind_group: wgpu::BindGroup,
     atmosphere: AtmosphereResources,
     globals: wgpu::Buffer,
@@ -60,9 +128,9 @@ pub struct CityRenderer {
     /// How many vertices and indices of the mesh are in the buffers.
     uploaded: (usize, usize),
     /// Index ranges to draw this frame.
-    runs: Vec<std::ops::Range<u32>>,
+    runs: FaceRuns,
     /// Index ranges visible to the sun shadow camera.
-    shadow_runs: Vec<std::ops::Range<u32>>,
+    shadow_runs: FaceRuns,
     pub mesh_stats: MeshStats,
     pub last_draw: DrawStats,
     pub debug_view: DebugView,
@@ -358,12 +426,20 @@ impl CityRenderer {
                     cache: None,
                 })
             };
-        let pipeline = make_city_pipeline("city", "fs_main", &[Some(target_format.into())]);
-        let ssr_pipeline = make_city_pipeline(
-            "city (ssr)",
-            "fs_main_ssr",
-            &[Some(target_format.into()), Some(SSR_GBUF_FORMAT.into())],
-        );
+        let targets = [Some(target_format.into())];
+        let pipelines = FacePipelines {
+            solid: make_city_pipeline("city", "fs_solid", &targets),
+            see_through: make_city_pipeline("city (see-through)", "fs_see_through", &targets),
+        };
+        let ssr_targets = [Some(target_format.into()), Some(SSR_GBUF_FORMAT.into())];
+        let ssr_pipelines = FacePipelines {
+            solid: make_city_pipeline("city (ssr)", "fs_solid_ssr", &ssr_targets),
+            see_through: make_city_pipeline(
+                "city (ssr, see-through)",
+                "fs_see_through_ssr",
+                &ssr_targets,
+            ),
+        };
 
         let shadow_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("city_shadow.wgsl"),
@@ -375,49 +451,59 @@ impl CityRenderer {
                 bind_group_layouts: &[Some(&layout), Some(&atmosphere.shadow_layout)],
                 immediate_size: 0,
             });
-        let shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("city shadow"),
-            layout: Some(&shadow_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shadow_shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(vertex_buffer_layout)],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                front_face: wgpu::FrontFace::Cw,
-                cull_mode: Some(wgpu::Face::Back),
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: SHADOW_DEPTH_FORMAT,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
-                stencil: Default::default(),
-                bias: wgpu::DepthBiasState {
-                    constant: 2,
-                    slope_scale: 2.0,
-                    clamp: 0.0,
+        let make_shadow_pipeline = |label: &str, vertex: &str, fragment: Option<&str>| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&shadow_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shadow_shader,
+                    entry_point: Some(vertex),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(vertex_buffer_layout.clone())],
                 },
-            }),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shadow_shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    front_face: wgpu::FrontFace::Cw,
+                    cull_mode: Some(wgpu::Face::Back),
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: SHADOW_DEPTH_FORMAT,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: Default::default(),
+                    bias: wgpu::DepthBiasState {
+                        constant: 2,
+                        slope_scale: 2.0,
+                        clamp: 0.0,
+                    },
+                }),
+                multisample: Default::default(),
+                fragment: fragment.map(|entry| wgpu::FragmentState {
+                    module: &shadow_shader,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    targets: &[],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let shadow_pipelines = FacePipelines {
+            solid: make_shadow_pipeline("city shadow", "vs_solid", None),
+            see_through: make_shadow_pipeline(
+                "city shadow (see-through)",
+                "vs_see_through",
+                Some("fs_see_through"),
+            ),
+        };
 
         let (vertices, indices) = mesh_buffers(device, queue, mesh);
 
         CityRenderer {
-            pipeline,
-            ssr_pipeline,
-            shadow_pipeline,
+            pipelines,
+            ssr_pipelines,
+            shadow_pipelines,
             bind_group,
             atmosphere,
             globals,
@@ -428,8 +514,8 @@ impl CityRenderer {
             animator,
             mesh_chunks: mesh.chunks.clone(),
             uploaded: (mesh.vertices.len(), mesh.indices.len()),
-            runs: Vec::new(),
-            shadow_runs: Vec::new(),
+            runs: FaceRuns::default(),
+            shadow_runs: FaceRuns::default(),
             mesh_stats: mesh.stats,
             last_draw: DrawStats::default(),
             debug_view: DebugView::Normal,
@@ -520,29 +606,7 @@ impl CityRenderer {
         };
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 
-        // Visible chunks, merged into runs: chunks are contiguous in the
-        // index buffer, so neighbours in a row become one draw.
-        let frustum = Frustum::new(&vp);
-        self.runs.clear();
-        let mut stats = DrawStats::default();
-        for c in &self.mesh_chunks {
-            if c.index_count == 0 {
-                continue;
-            }
-            let (min, max) = c.bounds();
-            if !frustum.intersects_box(Vec3::from(min), Vec3::from(max)) {
-                continue;
-            }
-            stats.chunks += 1;
-            stats.triangles += c.index_count as usize / 3;
-            let range = c.first_index..c.first_index + c.index_count;
-            match self.runs.last_mut() {
-                Some(last) if last.end == range.start => last.end = range.end,
-                _ => self.runs.push(range),
-            }
-        }
-        stats.draws = self.runs.len();
-        self.last_draw = stats;
+        self.last_draw = self.runs.collect(&self.mesh_chunks, &Frustum::new(&vp));
     }
 
     /// Upload the `256×256` city column heightmap for dynamic light occlusion.
@@ -551,36 +615,32 @@ impl CityRenderer {
     }
 
     /// Update atmosphere lighting and cull chunks for the sun shadow pass.
+    /// Lights that reach nothing in view are left out.
     #[allow(clippy::too_many_arguments)]
     pub fn prepare_atmosphere(
         &mut self,
         queue: &wgpu::Queue,
         camera: &Camera,
+        aspect: f32,
         settings: &AtmosphereSettings,
         seconds: f64,
         shader_lights: &[ShaderLight],
         occluders: &[LightOccluder],
     ) -> AtmosphereFrame {
-        let frame =
-            self.atmosphere
-                .prepare(queue, camera, settings, seconds, shader_lights, occluders);
-        self.shadow_runs.clear();
+        let frame = self.atmosphere.prepare(
+            queue,
+            camera,
+            aspect,
+            settings,
+            seconds,
+            shader_lights,
+            occluders,
+        );
         if settings.shadows_active() {
-            let frustum = self.atmosphere.light_frustum();
-            for c in &self.mesh_chunks {
-                if c.index_count == 0 {
-                    continue;
-                }
-                let (min, max) = c.bounds();
-                if !frustum.intersects_box(Vec3::from(min), Vec3::from(max)) {
-                    continue;
-                }
-                let range = c.first_index..c.first_index + c.index_count;
-                match self.shadow_runs.last_mut() {
-                    Some(last) if last.end == range.start => last.end = range.end,
-                    _ => self.shadow_runs.push(range),
-                }
-            }
+            self.shadow_runs
+                .collect(&self.mesh_chunks, &self.atmosphere.light_frustum());
+        } else {
+            self.shadow_runs = FaceRuns::default();
         }
         frame
     }
@@ -591,33 +651,27 @@ impl CityRenderer {
             return;
         }
         let mut pass = self.atmosphere.begin_shadow_pass(encoder);
-        pass.set_pipeline(&self.shadow_pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_bind_group(1, &self.atmosphere.shadow_bind_group, &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        for r in &self.shadow_runs {
-            pass.draw_indexed(r.clone(), 0, 0..1);
-        }
+        self.shadow_runs.draw(&mut pass, &self.shadow_pipelines);
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        self.draw_with_pipeline(pass, &self.pipeline);
+        self.draw_with(pass, &self.pipelines);
     }
 
     pub fn draw_ssr(&self, pass: &mut wgpu::RenderPass<'_>) {
-        self.draw_with_pipeline(pass, &self.ssr_pipeline);
+        self.draw_with(pass, &self.ssr_pipelines);
     }
 
-    fn draw_with_pipeline(&self, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline) {
-        pass.set_pipeline(pipeline);
+    fn draw_with(&self, pass: &mut wgpu::RenderPass<'_>, pipelines: &FacePipelines) {
         pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_bind_group(1, &self.atmosphere.bind_group, &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        for r in &self.runs {
-            pass.draw_indexed(r.clone(), 0, 0..1);
-        }
+        self.runs.draw(pass, pipelines);
     }
 
     /// The palette texture, for other renderers that colour with it.
