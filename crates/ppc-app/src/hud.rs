@@ -24,6 +24,10 @@ const PAGER_WIN_Y1: f32 = 38.0;
 const PAGER_LED_X: f32 = 22.0;
 const PAGER_LED_Y: f32 = 38.0;
 
+/// Size of the score, lives, ammunition and countdown digits on a screen
+/// taller than it is wide, where full size takes up most of its width.
+const PORTRAIT_DIGITS: f32 = 0.8;
+
 /// Duration of the car name plaque in 50 Hz sim ticks (45 original frames).
 const CARNAME_TICKS: i32 = 90;
 
@@ -399,6 +403,11 @@ impl HudState {
     }
 
     /// Populate `batch` with every active HUD element for the current frame.
+    ///
+    /// `touch_row` is the page's row of touch buttons under the weapon icon:
+    /// the highest its top may be, and its height, 0 for no row. Returns where
+    /// its top goes.
+    #[allow(clippy::too_many_arguments)]
     pub fn build(
         &self,
         world: &World,
@@ -406,12 +415,14 @@ impl HudState {
         batch: &mut HudBatch,
         vw: f32,
         brief_bottom: f32,
+        touch_row: [f32; 2],
         paused: bool,
-    ) {
+    ) -> f32 {
         batch.clear();
         let vh = HUD_VIRTUAL_H;
         let right = vw - 8.0;
         let top = 6.0;
+        let digit_scale = if vw < vh { PORTRAIT_DIGITS } else { 1.0 };
 
         // 1. Score (top-right, SCORE font), with green Lives (`x4`) and yellow
         //    Multiplier (`x1`, always shown) stacked to its immediate left in
@@ -481,6 +492,9 @@ impl HudState {
                 true,
             );
         }
+
+        // All of it so far is the score's block: keep it in its corner.
+        batch.scale_since(0, [right, top], digit_scale);
 
         // 2. Cop heads (top-centre, 1..=4 shimmering icons).
         let mut top_centre_y = 4.0f32;
@@ -560,14 +574,10 @@ impl HudState {
                 let pager_w = renderer
                     .sprite_size(HudSprite::Pager)
                     .map_or(160.0, |s| s[0]);
-                renderer.push_indices(
-                    batch,
-                    HudFontKind::Score,
-                    PAGER_X + pager_w + 6.0,
-                    PAGER_Y + 14.0,
-                    &digits,
-                    true,
-                );
+                let at = [PAGER_X + pager_w + 6.0, PAGER_Y + 14.0];
+                let mark = batch.mark();
+                renderer.push_indices(batch, HudFontKind::Score, at[0], at[1], &digits, true);
+                batch.scale_since(mark, at, digit_scale);
             }
         }
 
@@ -585,10 +595,14 @@ impl HudState {
         // at the top left (DOSBox-X: MIAMI's tank frenzy, 99, 98, ...).
         if let Some(secs) = world.kf_seconds() {
             let digits = digits_of(secs.max(0) as u64);
+            let mark = batch.mark();
             renderer.push_indices(batch, HudFontKind::Score, left_x, left_y, &digits, true);
-            left_y += renderer.font_height(HudFontKind::Score).unwrap_or(20.0) + 6.0;
+            batch.scale_since(mark, [left_x, left_y], digit_scale);
+            let clock_h = renderer.font_height(HudFontKind::Score).unwrap_or(20.0);
+            left_y += clock_h * digit_scale + 6.0;
         }
         let w = world.arms.weapon;
+        let mut weapon_h = None;
         if (1..=4).contains(&w) {
             let sp = HudSprite::Weapon((w - 1) as u8);
             let [iw, ih] = renderer.sprite_size(sp).unwrap_or([64.0, 36.0]);
@@ -596,16 +610,21 @@ impl HudState {
             let ammo = world.arms.ammo[w].max(0) as u64;
             let digits = digits_of(ammo);
             let ah = renderer.font_height(HudFontKind::Score).unwrap_or(20.0);
+            let ammo_x = left_x + iw + 6.0;
+            let mark = batch.mark();
             renderer.push_indices(
                 batch,
                 HudFontKind::Score,
-                left_x + iw + 6.0,
+                ammo_x,
                 left_y + (ih - ah) * 0.5,
                 &digits,
                 true,
             );
-            left_y += ih + 6.0;
+            batch.scale_since(mark, [ammo_x, left_y + ih * 0.5], digit_scale);
+            weapon_h = Some(ih);
         }
+        let row_top;
+        (row_top, left_y) = below_weapon(left_y, weapon_h, touch_row);
         if world.armour > 0 {
             let sp = HudSprite::Armour(self.ind_on);
             let ih = renderer.sprite_size(sp).map_or(38.0, |s| s[1]);
@@ -665,6 +684,21 @@ impl HudState {
         if let Some(text) = card_bytes {
             draw_big_card(renderer, batch, vw, vh, &text);
         }
+        row_top
+    }
+}
+
+/// Where the left column goes on below the weapon icon at `y`: the top of the
+/// touch button row, and the top of the next icon. Without a weapon the row,
+/// or with no row the next icon, takes the weapon's place.
+fn below_weapon(y: f32, weapon_h: Option<f32>, [min_top, row_h]: [f32; 2]) -> (f32, f32) {
+    const GAP: f32 = 6.0;
+    let next = y + weapon_h.map_or(0.0, |h| h + GAP);
+    if row_h > 0.0 {
+        let row_top = next.max(min_top);
+        (row_top, row_top + row_h + GAP)
+    } else {
+        (next, next)
     }
 }
 
@@ -798,6 +832,23 @@ mod tests {
                 &b"RED CAR"[..],
             ]
         );
+    }
+
+    #[test]
+    fn left_column_is_unchanged_without_touch_buttons() {
+        assert_eq!(below_weapon(6.0, None, [9.0, 0.0]).1, 6.0);
+        assert_eq!(below_weapon(6.0, Some(36.0), [9.0, 0.0]).1, 48.0);
+    }
+
+    #[test]
+    fn touch_buttons_go_under_the_weapon_or_take_its_place() {
+        let row = [9.0, 32.0];
+        // Armed: under the weapon, and armour under the row.
+        assert_eq!(below_weapon(6.0, Some(36.0), row), (48.0, 86.0));
+        // Unarmed: at the top, no nearer the edge than the page allows.
+        assert_eq!(below_weapon(6.0, None, row), (9.0, 47.0));
+        // Unarmed with the pager showing: right under the pager.
+        assert_eq!(below_weapon(72.0, None, row), (72.0, 110.0));
     }
 
     #[test]

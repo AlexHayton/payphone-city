@@ -19,6 +19,10 @@ pub const MAP_TEX_DIM: usize = MAP_DIM * BLOCK_SAMPLES;
 /// Minimum and maximum map zoom in logical pixels per city block.
 const MAX_ZOOM_PX_PER_BLOCK: f32 = 28.0;
 
+/// Side of a map screen button, and the space above and below their row.
+const MAP_BUTTON: f32 = 40.0;
+const TOOLS_PAD: f32 = 6.0;
+
 /// Theme colours harmonized with the GTA 1 HUD and front-end.
 pub(crate) const PANEL_BG: Color32 = Color32::from_rgba_premultiplied(16, 18, 24, 236);
 pub(crate) const PANEL_CARD: Color32 = Color32::from_rgba_premultiplied(24, 27, 35, 244);
@@ -251,12 +255,21 @@ impl MapScreen {
             frame_rect.min,
             pos2(frame_rect.max.x, frame_rect.min.y + header_h),
         );
+        // The buttons have a row of their own under the title: in the browser the
+        // page puts its Full screen button over the title's right end.
+        let tools_rect = Rect::from_min_max(
+            pos2(frame_rect.min.x, header_rect.max.y),
+            pos2(
+                frame_rect.max.x,
+                header_rect.max.y + MAP_BUTTON + 2.0 * TOOLS_PAD,
+            ),
+        );
         let footer_rect = Rect::from_min_max(
             pos2(frame_rect.min.x, frame_rect.max.y - footer_h),
             frame_rect.max,
         );
         let body_rect = Rect::from_min_max(
-            pos2(frame_rect.min.x + 8.0, header_rect.max.y + 4.0),
+            pos2(frame_rect.min.x + 8.0, tools_rect.max.y),
             pos2(frame_rect.max.x - 8.0, footer_rect.min.y - 4.0),
         );
 
@@ -296,7 +309,10 @@ impl MapScreen {
 
         let (px, py) = player_block_pos(world);
         let player_district = district_at(world.map.cmp(), px as usize, py as usize).unwrap_or("");
-        let title = if player_district.is_empty() {
+        // A phone held upright has no room for the place names.
+        let title = if !wide {
+            "CITY MAP".to_string()
+        } else if player_district.is_empty() {
             format!("CITY MAP  —  {}", level_name.to_uppercase())
         } else {
             format!(
@@ -317,28 +333,41 @@ impl MapScreen {
                 .strong()
                 .color(GTA_GOLD),
         );
-        header_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let back_label = if opened_directly {
-                "Close [Esc / M]"
+
+        let mut tools_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(tools_rect.shrink2(vec2(8.0, TOOLS_PAD)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        tools_ui.spacing_mut().item_spacing.x = 8.0;
+        if map_button(&mut tools_ui, MapIcon::ZoomOut, "Zoom out [-]").clicked() {
+            self.zoom_around(1.0 / 1.35, map_rect.center(), map_rect);
+        }
+        if map_button(&mut tools_ui, MapIcon::ZoomIn, "Zoom in [+]").clicked() {
+            self.zoom_around(1.35, map_rect.center(), map_rect);
+        }
+        if map_button(&mut tools_ui, MapIcon::WholeCity, "Show the whole city").clicked() {
+            self.zoom = Self::min_zoom(map_rect);
+            self.center = vec2(MAP_DIM as f32 * 0.5, MAP_DIM as f32 * 0.5);
+        }
+        if map_button(
+            &mut tools_ui,
+            MapIcon::Player,
+            "Center map on player [Space / C]",
+        )
+        .clicked()
+        {
+            self.center_on_player(world);
+            self.clamp_center(map_rect);
+        }
+        tools_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let (icon, name) = if opened_directly {
+                (MapIcon::Close, "Close [Esc / M]")
             } else {
-                "Back [Esc]"
+                (MapIcon::Back, "Back [Esc]")
             };
-            if gta_button(ui, back_label).clicked() {
+            if map_button(ui, icon, name).clicked() {
                 go_back = true;
-            }
-            if center_on_player_button(ui).clicked() {
-                self.center_on_player(world);
-                self.clamp_center(map_rect);
-            }
-            if gta_button(ui, "Fit").clicked() {
-                self.zoom = Self::min_zoom(map_rect);
-                self.center = vec2(MAP_DIM as f32 * 0.5, MAP_DIM as f32 * 0.5);
-            }
-            if gta_button(ui, " + ").clicked() {
-                self.zoom_around(1.35, map_rect.center(), map_rect);
-            }
-            if gta_button(ui, " - ").clicked() {
-                self.zoom_around(1.0 / 1.35, map_rect.center(), map_rect);
             }
         });
 
@@ -577,15 +606,17 @@ impl MapScreen {
                 .font(FontId::monospace(12.0))
                 .color(TEXT_MAIN),
         );
-        footer_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                egui::RichText::new(
-                    "Drag / Arrows: Pan   •   Wheel / Pinch / +/-: Zoom   •   Space: Center",
-                )
-                .font(FontId::proportional(11.5))
-                .color(TEXT_MUTED),
-            );
-        });
+        if wide {
+            footer_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(
+                        "Drag / Arrows: Pan   •   Wheel / Pinch / +/-: Zoom   •   Space: Center",
+                    )
+                    .font(FontId::proportional(11.5))
+                    .color(TEXT_MUTED),
+                );
+            });
+        }
 
         go_back
     }
@@ -607,119 +638,129 @@ impl MapScreen {
         );
         let mut lui = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(10.0)));
         if vertical {
-            lui.label(
-                egui::RichText::new("LEGEND")
-                    .font(FontId::proportional(13.0))
-                    .strong()
-                    .color(GTA_GOLD),
-            );
-            lui.add_space(6.0);
-            let items: &[(MarkerKind, &str, usize)] = &[
-                (
-                    MarkerKind::Player {
-                        heading_rad: 0.0,
-                        in_car: false,
-                    },
-                    "Player",
-                    1,
-                ),
-                (
-                    MarkerKind::MissionObjective,
-                    "Objective",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::MissionObjective))
-                        .count(),
-                ),
-                (
-                    MarkerKind::Payphone,
-                    "Payphone",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::Payphone))
-                        .count(),
-                ),
-                (
-                    MarkerKind::SprayShop,
-                    "Respray Shop",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::SprayShop))
-                        .count(),
-                ),
-                (
-                    MarkerKind::BombShop,
-                    "Bomb Shop",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::BombShop))
-                        .count(),
-                ),
-                (
-                    MarkerKind::Crane,
-                    "Export Crane",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::Crane))
-                        .count(),
-                ),
-                (
-                    MarkerKind::Police,
-                    "Police",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::Police))
-                        .count(),
-                ),
-                (
-                    MarkerKind::Hospital,
-                    "Hospital",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::Hospital))
-                        .count(),
-                ),
-                (
-                    MarkerKind::FireStation,
-                    "Fire Station",
-                    markers
-                        .iter()
-                        .filter(|m| matches!(m.kind, MarkerKind::FireStation))
-                        .count(),
-                ),
-            ];
-            for &(kind, name, count) in items {
-                lui.horizontal(|ui| {
-                    let (icon_rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-                    draw_marker_icon(ui.painter(), icon_rect.center(), kind, time, 0.78);
-                    let text = if count > 1 {
-                        format!("{name} ({count})")
-                    } else if count == 0 {
-                        format!("{name} (—)")
-                    } else {
-                        name.to_string()
-                    };
-                    let color = if count > 0 { TEXT_MAIN } else { TEXT_MUTED };
-                    ui.label(
-                        egui::RichText::new(text)
-                            .font(FontId::proportional(12.5))
-                            .color(color),
+            // A phone held sideways is too short for all of it. Dragging is always
+            // on: by default egui waits for a first touch, and the finger that
+            // opened the map was on the page's button, not here.
+            egui::ScrollArea::vertical()
+                .id_salt("city_map_legend")
+                .scroll_source(egui::scroll_area::ScrollSource::ALL)
+                .auto_shrink(false)
+                .show(&mut lui, |lui| {
+                    lui.label(
+                        egui::RichText::new("LEGEND")
+                            .font(FontId::proportional(13.0))
+                            .strong()
+                            .color(GTA_GOLD),
                     );
+                    lui.add_space(6.0);
+                    let items: &[(MarkerKind, &str, usize)] = &[
+                        (
+                            MarkerKind::Player {
+                                heading_rad: 0.0,
+                                in_car: false,
+                            },
+                            "Player",
+                            1,
+                        ),
+                        (
+                            MarkerKind::MissionObjective,
+                            "Objective",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::MissionObjective))
+                                .count(),
+                        ),
+                        (
+                            MarkerKind::Payphone,
+                            "Payphone",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::Payphone))
+                                .count(),
+                        ),
+                        (
+                            MarkerKind::SprayShop,
+                            "Respray Shop",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::SprayShop))
+                                .count(),
+                        ),
+                        (
+                            MarkerKind::BombShop,
+                            "Bomb Shop",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::BombShop))
+                                .count(),
+                        ),
+                        (
+                            MarkerKind::Crane,
+                            "Export Crane",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::Crane))
+                                .count(),
+                        ),
+                        (
+                            MarkerKind::Police,
+                            "Police",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::Police))
+                                .count(),
+                        ),
+                        (
+                            MarkerKind::Hospital,
+                            "Hospital",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::Hospital))
+                                .count(),
+                        ),
+                        (
+                            MarkerKind::FireStation,
+                            "Fire Station",
+                            markers
+                                .iter()
+                                .filter(|m| matches!(m.kind, MarkerKind::FireStation))
+                                .count(),
+                        ),
+                    ];
+                    for &(kind, name, count) in items {
+                        lui.horizontal(|ui| {
+                            let (icon_rect, _) =
+                                ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+                            draw_marker_icon(ui.painter(), icon_rect.center(), kind, time, 0.78);
+                            let text = if count > 1 {
+                                format!("{name} ({count})")
+                            } else if count == 0 {
+                                format!("{name} (—)")
+                            } else {
+                                name.to_string()
+                            };
+                            let color = if count > 0 { TEXT_MAIN } else { TEXT_MUTED };
+                            ui.label(
+                                egui::RichText::new(text)
+                                    .font(FontId::proportional(12.5))
+                                    .color(color),
+                            );
+                        });
+                        lui.add_space(2.0);
+                    }
+                    lui.add_space(8.0);
+                    lui.separator();
+                    lui.add_space(6.0);
+                    lui.label(
+                        egui::RichText::new("LAYERS")
+                            .font(FontId::proportional(12.0))
+                            .strong()
+                            .color(GTA_GOLD),
+                    );
+                    lui.add_space(4.0);
+                    lui.checkbox(&mut self.show_districts, "District Names");
+                    lui.checkbox(&mut self.show_services, "Police / Hospital / Fire");
                 });
-                lui.add_space(2.0);
-            }
-            lui.add_space(8.0);
-            lui.separator();
-            lui.add_space(6.0);
-            lui.label(
-                egui::RichText::new("LAYERS")
-                    .font(FontId::proportional(12.0))
-                    .strong()
-                    .color(GTA_GOLD),
-            );
-            lui.add_space(4.0);
-            lui.checkbox(&mut self.show_districts, "District Names");
-            lui.checkbox(&mut self.show_services, "Police / Hospital / Fire");
         } else {
             lui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut self.show_districts, "Districts");
@@ -742,66 +783,95 @@ pub(crate) fn gta_button(ui: &mut Ui, label: &str) -> egui::Response {
     ui.add(btn)
 }
 
-/// High-visibility gold primary button with a crosshair icon for centering on the player.
-fn center_on_player_button(ui: &mut Ui) -> egui::Response {
-    let ink = Color32::from_rgb(16, 18, 24);
-    let galley = ui.painter().layout_no_wrap(
-        "Center on Player".to_string(),
-        FontId::proportional(13.5),
-        ink,
-    );
-    let icon_w = 14.0;
-    let gap = 6.0;
-    let pad = vec2(10.0, 5.0);
-    let desired = vec2(
-        pad.x * 2.0 + icon_w + gap + galley.size().x,
-        (galley.size().y + pad.y * 2.0).max(26.0),
-    );
-    let (rect, response) = ui.allocate_exact_size(desired, Sense::click());
+/// The pictures on the map screen's buttons.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum MapIcon {
+    ZoomOut,
+    ZoomIn,
+    WholeCity,
+    Player,
+    Close,
+    Back,
+}
+
+impl MapIcon {
+    /// Lines to draw, in points from the button's centre.
+    fn lines(self) -> &'static [[(f32, f32); 2]] {
+        match self {
+            Self::ZoomOut => &[[(-7.0, 0.0), (7.0, 0.0)]],
+            Self::ZoomIn => &[[(-7.0, 0.0), (7.0, 0.0)], [(0.0, -7.0), (0.0, 7.0)]],
+            // A city: its limits, and the streets between the blocks.
+            Self::WholeCity => &[
+                [(-9.0, -9.0), (9.0, -9.0)],
+                [(9.0, -9.0), (9.0, 9.0)],
+                [(9.0, 9.0), (-9.0, 9.0)],
+                [(-9.0, 9.0), (-9.0, -9.0)],
+                [(-3.0, -9.0), (-3.0, 9.0)],
+                [(-9.0, 2.0), (9.0, 2.0)],
+                [(3.5, 2.0), (3.5, 9.0)],
+            ],
+            // Crosshair ticks, round the circle `map_button` adds.
+            Self::Player => &[
+                [(-10.0, 0.0), (-5.0, 0.0)],
+                [(5.0, 0.0), (10.0, 0.0)],
+                [(0.0, -10.0), (0.0, -5.0)],
+                [(0.0, 5.0), (0.0, 10.0)],
+            ],
+            Self::Close => &[[(-6.5, -6.5), (6.5, 6.5)], [(6.5, -6.5), (-6.5, 6.5)]],
+            Self::Back => &[
+                [(-8.0, 0.0), (8.0, 0.0)],
+                [(-8.0, 0.0), (-2.0, -6.0)],
+                [(-8.0, 0.0), (-2.0, 6.0)],
+            ],
+        }
+    }
+}
+
+/// An icon button big enough for a finger. `name` is what it does, shown on
+/// hover and given to screen readers. Centring on the player is in gold.
+fn map_button(ui: &mut Ui, icon: MapIcon, name: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(MAP_BUTTON), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let response = response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text("Center map on player [Space / C]");
+        .on_hover_text(name);
 
     if ui.is_rect_visible(rect) {
-        let fill = if response.is_pointer_button_down_on() {
-            Color32::from_rgb(218, 168, 54)
-        } else if response.hovered() {
-            Color32::from_rgb(255, 214, 102)
-        } else {
-            GTA_GOLD
+        let gold = icon == MapIcon::Player;
+        let down = response.is_pointer_button_down_on();
+        let hovered = response.hovered();
+        let fill = match (gold, down, hovered) {
+            (true, true, _) => Color32::from_rgb(218, 168, 54),
+            (true, false, true) => Color32::from_rgb(255, 214, 102),
+            (true, false, false) => GTA_GOLD,
+            (false, true, _) => Color32::from_rgb(24, 27, 35),
+            (false, false, true) => Color32::from_rgb(48, 54, 68),
+            (false, false, false) => Color32::from_rgb(34, 38, 48),
         };
-        let border = if response.hovered() {
-            Stroke::new(2.0, Color32::WHITE)
+        let border = if hovered { GTA_GOLD } else { PANEL_BORDER };
+        let ink = if gold {
+            Color32::from_rgb(16, 18, 24)
         } else {
-            Stroke::new(1.5, Color32::from_rgb(255, 240, 180))
+            TEXT_MAIN
         };
         let painter = ui.painter();
         painter.rect(
             rect,
-            CornerRadius::same(5),
+            CornerRadius::same(6),
             fill,
-            border,
+            Stroke::new(1.0, border),
             StrokeKind::Inside,
         );
-
-        // Crisp vector target/crosshair icon on the left.
-        let ic = pos2(rect.min.x + pad.x + icon_w * 0.5, rect.center().y);
-        let r = 4.6;
-        let stroke = Stroke::new(1.6, ink);
-        painter.circle_stroke(ic, r, stroke);
-        painter.circle_filled(ic, 1.5, ink);
-        painter.line_segment([ic + vec2(-r - 2.2, 0.0), ic + vec2(-r + 1.2, 0.0)], stroke);
-        painter.line_segment([ic + vec2(r - 1.2, 0.0), ic + vec2(r + 2.2, 0.0)], stroke);
-        painter.line_segment([ic + vec2(0.0, -r - 2.2), ic + vec2(0.0, -r + 1.2)], stroke);
-        painter.line_segment([ic + vec2(0.0, r - 1.2), ic + vec2(0.0, r + 2.2)], stroke);
-
-        let text_pos = pos2(
-            rect.min.x + pad.x + icon_w + gap,
-            rect.center().y - galley.size().y * 0.5,
-        );
-        painter.galley(text_pos, galley, ink);
+        let centre = rect.center();
+        let stroke = Stroke::new(2.0, ink);
+        for &[a, b] in icon.lines() {
+            painter.line_segment([centre + vec2(a.0, a.1), centre + vec2(b.0, b.1)], stroke);
+        }
+        if icon == MapIcon::Player {
+            painter.circle_stroke(centre, 6.5, stroke);
+            painter.circle_filled(centre, 1.8, ink);
+        }
     }
-
     response
 }
 

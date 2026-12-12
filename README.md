@@ -265,11 +265,12 @@ only to its own site. An unpacked folder works too. "Game data" (top right)
 chooses another or forgets the saved files. `?level=102` or
 `?game=london69&level=2` picks the level.
 
-On a touch screen the keys appear as buttons along the bottom: a pad for
-moving and turning on the left; on the right, Fire, Car (in and out), Jump
-(and handbrake), Horn and the weapon buttons. `?touch` shows them anywhere.
-"Full screen" (top right) fills the screen, and on a phone asks to turn to
-landscape. iPhones give pages no full screen; there the button is hidden, and
+On a touch screen the keys appear as icon buttons along the bottom: movement
+or the steering wheel on the left; on the right, aiming or the pedals, the car
+(in and out), jump and horn. `?touch` shows them anywhere. Map and full screen
+sit at the top left, under the weapon icon, and below them the buttons that
+change weapon, once there is one to change to. Full screen (top right in the
+launcher) fills the screen, and on a phone asks to turn to landscape. iPhones give pages no full screen; there the button is hidden, and
 adding the page to the home screen opens it without the browser's bars.
 
 ### Hosting the web app
