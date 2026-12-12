@@ -1,0 +1,29 @@
+# Park benches under a car (docs/M6B_PROBES.md, Park benches). The `bench`
+# overlay: the player boards the south-facing Bulldog at (128,128) and holds
+# Up 3 s, through benches at y=131.5 (crossways), 134.5 (lengthways) and
+# 137.5 (crossways); coasts 4 s, then backs over what is left for 2 s.
+# Bursts every 86 ms (2 game frames): whether a bench blocks or slows the
+# car (background shift), what its 13 frames do, whether it slides, and
+# what stays on the ground.
+#
+#     cargo run -p ppc-tool -- probe-overlay bench --out tools/dosprobe/build/overlays/bench
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/bench \
+#         --script tools/dosprobe/scripts/bench_drive.probe --out tools/dosprobe/out/bench_drive \
+#         --cycles 150000 --fast --png
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+17000 shot start
++50 tap enter 70
++4500 shot boarded
++100 down up
++0 burst drive 82 86
++3000 up up
++4000 down down
++0 burst reverse 24 86
++2000 up down
++500 shot after_reverse
++2000 shot settled
++100 quit

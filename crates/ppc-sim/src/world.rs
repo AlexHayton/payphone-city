@@ -2,6 +2,7 @@
 
 use crate::barrels::Barrels;
 use crate::barricades::Barricades;
+use crate::benches::Benches;
 use crate::bins::Bins;
 use crate::boxes::Crates;
 use crate::cars::{
@@ -334,6 +335,7 @@ pub struct World {
     pub pickups: Pickups,
     pub cones: Cones,
     pub barricades: Barricades,
+    pub benches: Benches,
     pub barrels: Barrels,
     pub bins: Bins,
     pub crates: Crates,
@@ -673,6 +675,7 @@ checkpoint_fields!(
     pickups,
     cones,
     barricades,
+    benches,
     barrels,
     bins,
     crates,
@@ -739,6 +742,7 @@ impl World {
         let score = Score::new(map.cmp().style_number);
         let cones = Cones::from_map(&map);
         let barricades = Barricades::from_map(&map);
+        let benches = Benches::from_map(&map);
         let barrels = Barrels::from_map(&map);
         let bins = Bins::from_map(&map);
         let crates = Crates::from_map(&map);
@@ -768,6 +772,7 @@ impl World {
             pickups: Pickups::new(),
             cones,
             barricades,
+            benches,
             barrels,
             bins,
             crates,
@@ -1115,6 +1120,7 @@ impl World {
         self.pickups.tick();
         self.cones.tick(&self.map);
         self.barricades.tick(&self.map);
+        self.benches.tick(&self.map);
         self.barrels.tick(&self.map);
         self.bins.tick(&self.map);
         self.crates.tick();
@@ -1130,6 +1136,7 @@ impl World {
         self.pickups_tick();
         self.cones_tick();
         self.barricades_tick();
+        self.benches_tick();
         self.barrels_tick();
         self.bins_tick();
         self.crates_tick();
@@ -1880,6 +1887,63 @@ impl World {
                 .hit_vehicle(cx, cy, face, hl, hw, layer, vx, vy);
             if crashed > 0 {
                 self.emit_sfx(crate::audio::snd::IMPACT_MED, cx as i32, cy as i32, layer);
+            }
+        }
+    }
+
+    /// Moving vehicles (player's car and traffic) knock park benches about,
+    /// which costs them speed ([`crate::benches::BenchHit::slow`]).
+    fn benches_tick(&mut self) {
+        if self.benches.b.is_empty() {
+            return;
+        }
+        if let Some(d) = &mut self.driven
+            && (d.veh.vx != 0 || d.veh.vy != 0)
+        {
+            let v = &mut d.veh;
+            let hit = self.benches.hit_vehicle(
+                v.ox,
+                v.oy,
+                v.angle(),
+                v.len / 2,
+                v.wid / 2,
+                d.layer,
+                // His physics steps every other tick.
+                v.vx / 2,
+                v.vy / 2,
+            );
+            v.vx = hit.slow(v.vx);
+            v.vy = hit.slow(v.vy);
+            let (x, y, layer) = (v.ox as i32, v.oy as i32, d.layer);
+            if hit.knocked > 0 {
+                self.emit_sfx(crate::audio::snd::IMPACT_LIGHT, x, y, layer);
+            }
+        }
+        for i in 0..self.traffic.n {
+            let c = &self.traffic.cars[i];
+            if c.done || (c.speed == 0 && c.knock <= 0) {
+                continue;
+            }
+            let ci = &self.cars[c.model];
+            let (cx, cy, face, layer) = (c.x, c.y, c.face, c.layer);
+            let (hl, hw) = (crate::traffic::half_len(ci), crate::traffic::half_wid(ci));
+            let (vx, vy) = if c.knock > 0 {
+                (c.kvx, c.kvy)
+            } else {
+                (
+                    (i64::from(sin(face)) * (c.speed >> 4)) >> 10,
+                    -(i64::from(cos(face)) * (c.speed >> 4)) >> 10,
+                )
+            };
+            let hit = self
+                .benches
+                .hit_vehicle(cx, cy, face, hl, hw, layer, vx, vy);
+            let c = &mut self.traffic.cars[i];
+            c.speed = hit.slow(c.speed);
+            c.kvx = hit.slow(c.kvx);
+            c.kvy = hit.slow(c.kvy);
+            if hit.knocked > 0 {
+                self.emit_sfx(crate::audio::snd::IMPACT_LIGHT, cx as i32, cy as i32, layer);
             }
         }
     }
@@ -4685,6 +4749,7 @@ impl World {
         self.pickups.sim_hash(&mut h);
         self.cones.sim_hash(&mut h);
         self.barricades.sim_hash(&mut h);
+        self.benches.sim_hash(&mut h);
         self.barrels.sim_hash(&mut h);
         self.bins.sim_hash(&mut h);
         self.crates.sim_hash(&mut h);

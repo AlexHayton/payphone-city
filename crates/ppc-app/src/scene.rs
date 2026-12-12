@@ -145,10 +145,11 @@ impl Scene {
         );
         let mut statics = SpriteBatch::default();
         let skipped = push_startup_objects(&level.map, &level.style, &atlas, &mut statics, |o| {
-            // The simulation owns the parked vehicles, cones, barricades, barrels, bins, and crates and draws them itself.
+            // The simulation owns the parked vehicles, cones, barricades, benches, barrels, bins, and crates and draws them itself.
             ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_none()
                 && !ppc_sim::cones::is_cone(o)
                 && !ppc_sim::barricades::is_barricade(o)
+                && !ppc_sim::benches::is_bench(o)
                 && !ppc_sim::barrels::is_barrel(o)
                 && !ppc_sim::bins::is_bin(o)
                 && !ppc_sim::boxes::is_crate(o)
@@ -163,6 +164,7 @@ impl Scene {
                 || ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_some()
                 || ppc_sim::cones::is_cone(o)
                 || ppc_sim::barricades::is_barricade(o)
+                || ppc_sim::benches::is_bench(o)
                 || ppc_sim::barrels::is_barrel(o)
                 || ppc_sim::bins::is_bin(o)
                 || ppc_sim::boxes::is_crate(o)
@@ -474,6 +476,29 @@ impl Scene {
                 bar.frame(),
                 pos,
                 sim_angle(bar.angle),
+            ) {
+                if shadows {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.0),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
+        }
+        for bench in &world.benches.b {
+            let pos = ground(bench.x, bench.y, bench.layer, 0);
+            if let Some(inst) = object_sprite(
+                style,
+                &self.atlas,
+                usize::from(ppc_sim::benches::OBJ_BENCH),
+                bench.frame(),
+                pos,
+                // The art faces south, as `draw_angle` has it for the
+                // static props: without the half turn it has its back to
+                // the wrong side (checked against `GTA8.EXE`).
+                sim_angle(bench.angle + 128),
             ) {
                 if shadows {
                     out.push(shadow_of(
@@ -1328,6 +1353,9 @@ impl Scene {
             }
             for bar in &world.barricades.b {
                 push_occ(ground(bar.x, bar.y, bar.layer, 0), 10.0);
+            }
+            for bench in &world.benches.b {
+                push_occ(ground(bench.x, bench.y, bench.layer, 0), 6.5);
             }
             for barrel in &world.barrels.b {
                 push_occ(ground(barrel.x, barrel.y, barrel.layer, 0), 7.5);

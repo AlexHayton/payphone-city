@@ -309,6 +309,48 @@ fn build_getin() -> Result<GeneratedOverlay> {
     })
 }
 
+/// What a car and a walker do to park benches (style object 8, `32×16×8`,
+/// 13 frames). The Bulldog at (128,128) with the player beside it at
+/// (129,128). Measured: a `PARKED` turn of 0 faces the car south, and the
+/// player walks off east whether his `PLAYER` turn is 256 or 768. So
+/// straight ahead of the car, down the middle of x=128, stand three
+/// benches: crossways (rot 0, drawn wide) at y=131.5, lengthways (rot 256)
+/// at 134.5 and crossways again at 137.5. A fourth, lengthways, stands two
+/// blocks east of the player, for walking into.
+fn build_bench() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|_, _| Cell::Pavement);
+    for (bx, by, rotation) in [
+        (128, 131, 0),
+        (128, 134, 256),
+        (128, 137, 0),
+        (131, 128, 256),
+    ] {
+        b.object(StartupObject {
+            x: bx * 64 + 32,
+            y: by * 64 + 32,
+            z: 255,
+            kind: 8,
+            remap: 0,
+            rotation,
+            pitch: 0,
+            roll: 0,
+        });
+    }
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe Bench")?;
+    let ini_bytes = build_mission_ini(
+        "Probe Bench",
+        &[
+            "1 1 (128,128,4) PARKED 31 0",
+            "5 1 (129,128,4) PLAYER 1 256",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
 fn build_vault() -> Result<GeneratedOverlay> {
     let mut b = fill_arena(|x, y| {
         if x == 130 && (123..=133).contains(&y) {
@@ -1748,6 +1790,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         "corners" => build_corners()?,
         "shooting" => build_shooting()?,
         "getin" => build_getin()?,
+        "bench" => build_bench()?,
         "vault" => build_vault()?,
         "blocked_exit" => build_blocked_exit()?,
         "combat_water" => build_combat_water()?,
@@ -1781,7 +1824,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         _ => match ped_score_preset(preset) {
             Some(built) => built?,
             None => bail!(
-                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
+                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, bench, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
             ),
         },
     };

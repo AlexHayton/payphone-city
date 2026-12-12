@@ -6188,6 +6188,69 @@ fn vehicles_smash_crate_stacks() {
 }
 
 #[test]
+fn vehicles_knock_park_benches_about_and_walkers_pass_through() {
+    use ppc_formats::cmp::StartupObject;
+    use ppc_sim::benches::OBJ_BENCH;
+
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let bench_at = |x: i32, y: i32, rotation: i16, remap: u8| StartupObject {
+        x: ((x * 32 + 16) * 2) as i16,
+        y: ((y * 32 + 16) * 2) as i16,
+        z: 255,
+        kind: OBJ_BENCH,
+        remap,
+        rotation,
+        pitch: 0,
+        roll: 0,
+    };
+    b.object(bench_at(15, 13, 0, 0));
+    b.object(bench_at(18, 12, 256, 0));
+    // A parked car whose model is 8 is not a bench.
+    b.object(bench_at(21, 12, 0, 128));
+
+    let mut w = world(&b, south(18, 10));
+    assert_eq!(w.benches.b.len(), 2);
+    let untouched = w.benches.b[1];
+
+    // The player walks south through bench 1: it neither stops him nor moves.
+    run(&mut w, Buttons::UP, 80);
+    assert!(
+        w.player.block().1 > 12,
+        "he walked through: {:?}",
+        w.player.block()
+    );
+    assert_eq!(w.benches.b[1], untouched);
+
+    // Driving south through bench 0 knocks it on and costs the car speed: it
+    // is behind a car that met no bench. Bench 1 is left alone.
+    let start = w.benches.b[0];
+    w.put_in_car(0, 15, 10, 128);
+    run(&mut w, Buttons::UP, 60);
+    assert!(w.benches.stat_knocked >= 1, "the car should knock bench 0");
+    assert_eq!(w.benches.b[1], untouched);
+    let mut clear = world(&b, south(18, 10));
+    clear.benches.b.clear();
+    clear.put_in_car(0, 15, 10, 128);
+    run(&mut clear, Buttons::UP, 60);
+    let y = |w: &World| w.driven.as_ref().expect("driving").veh.oy;
+    assert!(y(&w) > start.y, "the bench does not stop the car");
+    assert!(y(&w) < y(&clear), "the bench slows it");
+
+    let saved = w.checkpoint().expect("checkpoint");
+    let hash_before = w.hash();
+    w.restore_checkpoint(&saved).expect("restore");
+    assert_eq!(w.hash(), hash_before);
+
+    run(&mut w, Buttons::NONE, 120);
+    let bench = w.benches.b[0];
+    assert!(!bench.moving());
+    assert_eq!(bench.frame(), 0, "upright again, not broken");
+    assert!(bench.y > start.y, "it was knocked south");
+    assert_ne!(bench.angle, start.angle, "it was turned");
+}
+
+#[test]
 fn vehicles_knock_over_trash_cans() {
     use ppc_formats::cmp::StartupObject;
     use ppc_sim::bins::{OBJ_BIN, OBJ_BIN_LID};
