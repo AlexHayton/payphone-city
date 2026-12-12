@@ -737,7 +737,7 @@ impl CarBody {
 
     /// How far it is from `(x, y)` along the car's side on heading `way` to
     /// clear its corner, whole px.
-    fn to_corner(&self, x: i64, y: i64, way: i32) -> i64 {
+    fn corner_distance(&self, x: i64, y: i64, way: i32) -> i64 {
         let (along, across) = self.place(x, y);
         let left = match (way - self.face) & 255 {
             0 => (self.half_len << 16) - along,
@@ -2645,7 +2645,7 @@ impl Peds {
         let passable = |&way: &i32| {
             // All the way to the corner, and a step past the car.
             let w = heading(way);
-            let far = car.to_corner(x, y, w).max(1);
+            let far = car.corner_distance(x, y, w).max(1);
             let (cx, cy) = ahead(x, y, w, far);
             let past = ahead(cx, cy, (side + 128) & 255, CAR_LOOK_ROUND);
             let clear = |from: (i64, i64), to: (i64, i64)| {
@@ -2670,7 +2670,7 @@ impl Peds {
                 .filter(passable)
                 .min_by_key(|&way| {
                     let w = heading(way);
-                    car.to_corner(x, y, w) + i64::from(turn(p.angle, w).abs()) / 4
+                    car.corner_distance(x, y, w) + i64::from(turn(p.angle, w).abs()) / 4
                 })
         };
         if let Some(way) = way {
