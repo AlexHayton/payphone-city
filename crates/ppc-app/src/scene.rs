@@ -1610,14 +1610,24 @@ impl Scene {
         let brief_bottom = HUD_VIRTUAL_H;
         #[cfg(target_arch = "wasm32")]
         let brief_bottom = brief_bottom * (1.0 - crate::web::brief_inset());
-        hud.build(
+        #[cfg(not(target_arch = "wasm32"))]
+        let touch_row = [0.0; 2];
+        #[cfg(target_arch = "wasm32")]
+        let touch_row = crate::web::hud_row().map(|f| HUD_VIRTUAL_H * f);
+        let _row_top = hud.build(
             world,
             &self.hud_renderer,
             &mut self.hud_batch,
             vw,
             brief_bottom,
+            touch_row,
             paused,
         );
+        // Hidden, the row keeps its last place, so it is right when it returns.
+        #[cfg(target_arch = "wasm32")]
+        if touch_row[1] > 0.0 {
+            crate::web::set_hud_row_top(_row_top / HUD_VIRTUAL_H);
+        }
         self.hud_renderer.draw(
             &gpu.device,
             &gpu.queue,

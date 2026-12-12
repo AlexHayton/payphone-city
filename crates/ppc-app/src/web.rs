@@ -40,9 +40,12 @@ thread_local! {
     static RETURN_LAUNCHER: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     static START_LAUNCHER: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     static PAUSE: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
+    static MAP: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     static TOUCH: RefCell<Option<TouchSink>> = RefCell::new(None);
     static TOUCH_STICK: RefCell<Option<TouchStickSink>> = RefCell::new(None);
     static BRIEF_INSET: Cell<f32> = const { Cell::new(0.0) };
+    static HUD_ROW: Cell<[f32; 2]> = const { Cell::new([0.0; 2]) };
+    static HUD_ROW_TOP: Cell<f32> = const { Cell::new(-1.0) };
 }
 
 pub fn set_canvas_id(id: &str) {
@@ -363,6 +366,27 @@ pub fn brief_inset() -> f32 {
     BRIEF_INSET.get()
 }
 
+/// The button row under the weapon icon, in fractions of the canvas height:
+/// the highest its top may be (clear of the screen's edge and any notch), and
+/// its height, 0 when it is not shown.
+#[wasm_bindgen]
+pub fn ppc_set_hud_row(min_top: f32, height: f32) {
+    HUD_ROW.set([min_top, height]);
+}
+
+pub fn hud_row() -> [f32; 2] {
+    HUD_ROW.get()
+}
+
+/// Tell the page where the button row under the weapon icon goes, as a
+/// fraction of the canvas height. Called every frame, so it reaches the page
+/// only when the row moves.
+pub fn set_hud_row_top(top: f32) {
+    if HUD_ROW_TOP.replace(top) != top {
+        call_window_fn("ppcSetHudRowTop", Some(JsValue::from(top)));
+    }
+}
+
 /// Tell the page whether Classic Controls is active (classic D-pad vs modern twin-stick).
 pub fn set_classic_controls(classic: bool) {
     set_root_attr(
@@ -374,6 +398,11 @@ pub fn set_classic_controls(classic: bool) {
 /// Tell the page whether the player is on foot, driving a car, or driving a tank.
 pub fn set_control_mode(mode: &str) {
     set_root_attr("data-control-mode", mode);
+}
+
+/// Tell the page whether the player has another weapon to change to.
+pub fn set_weapon_choice(choice: bool) {
+    set_root_attr("data-weapon-choice", if choice { "true" } else { "false" });
 }
 
 fn set_root_attr(name: &str, value: &str) {
@@ -432,6 +461,20 @@ pub fn set_pause_sink(f: impl Fn() + 'static) {
 #[wasm_bindgen]
 pub fn ppc_pause() {
     PAUSE.with(|s| {
+        if let Some(f) = s.borrow().as_ref() {
+            f();
+        }
+    });
+}
+
+pub fn set_map_sink(f: impl Fn() + 'static) {
+    MAP.with(|s| *s.borrow_mut() = Some(Box::new(f)));
+}
+
+/// The on-screen Map button: open the city map, as its key does.
+#[wasm_bindgen]
+pub fn ppc_map() {
+    MAP.with(|s| {
         if let Some(f) = s.borrow().as_ref() {
             f();
         }

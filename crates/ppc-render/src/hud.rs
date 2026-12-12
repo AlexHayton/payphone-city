@@ -587,6 +587,25 @@ impl HudBatch {
     pub fn is_empty(&self) -> bool {
         self.quads.is_empty()
     }
+
+    /// Where the next element goes, for [`Self::scale_since`].
+    pub fn mark(&self) -> usize {
+        self.quads.len()
+    }
+
+    /// Resize everything pushed since `mark` by `scale`, leaving the point
+    /// `(x, y)` where it is.
+    pub fn scale_since(&mut self, mark: usize, [x, y]: [f32; 2], scale: f32) {
+        for q in &mut self.quads[mark..] {
+            let [qx, qy, w, h] = q.dst;
+            q.dst = [
+                x + (qx - x) * scale,
+                y + (qy - y) * scale,
+                w * scale,
+                h * scale,
+            ];
+        }
+    }
 }
 
 /// GPU resources and packed font/icon atlases for the 2D HUD.
@@ -1047,6 +1066,24 @@ fn upload_atlas(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scaling_leaves_the_anchor_and_earlier_quads_alone() {
+        let quad = |dst| HudQuad {
+            dst,
+            src: [0.0; 4],
+            tint: WHITE,
+            clip: NO_CLIP,
+        };
+        let mut b = HudBatch::default();
+        b.quads.push(quad([1.0, 2.0, 3.0, 4.0]));
+        let mark = b.mark();
+        b.quads.push(quad([60.0, 10.0, 40.0, 20.0]));
+        // Right-aligned at 100: it still ends there.
+        b.scale_since(mark, [100.0, 10.0], 0.5);
+        assert_eq!(b.quads[0].dst, [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(b.quads[1].dst, [80.0, 10.0, 20.0, 10.0]);
+    }
 
     #[test]
     fn epx2_rounds_diagonal_and_preserves_transparency() {
