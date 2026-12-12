@@ -61,7 +61,7 @@
 //!   Every one of them, scattered or not, scores as a Krishna
 //!   ([`crate::score::kind::KRISHNA`]).
 
-use ppc_fixed::fx::{BLOCK_SHIFT, FP};
+use ppc_fixed::fx::{BLOCK_PX, BLOCK_SHIFT, FP};
 use ppc_fixed::trig::{cos, dir16, sin};
 use ppc_formats::style::CarInfo;
 
@@ -166,9 +166,11 @@ pub mod sub {
 }
 
 const COP_ARREST_PX: i64 = 10;
-/// How far from him a policeman fires: his screen's edge (owner, 3 heads, on foot).
-const COP_FIRE_X_PX: i64 = 3 * 64;
-const COP_FIRE_Y_PX: i64 = 2 * 64;
+/// How far from him a policeman fires: his screen's edge, about 3 blocks
+/// either side and 2 above and below (owner, 3 heads, on foot), in world
+/// px of 32 to a block. It was 3 and 2 times 64, 6 and 4 blocks.
+const COP_FIRE_X_PX: i64 = 3 * BLOCK_PX as i64;
+const COP_FIRE_Y_PX: i64 = 2 * BLOCK_PX as i64;
 const COP_PULL_TICKS: i32 = 20 + 6 * 4;
 const COP_DOOR_PX: i64 = 6;
 pub const COP_ARREST_WAIT: i32 = 90;
@@ -4078,6 +4080,7 @@ mod tests {
         let ctx = TickCtx {
             map: &map,
             cars: &[],
+            standing: &[],
             cam: (px, py),
             green: &green,
         };
@@ -4153,6 +4156,7 @@ mod tests {
             let ctx = TickCtx {
                 map: &map,
                 cars: &[],
+                standing: &[],
                 cam: (px, py),
                 green: &green,
             };
