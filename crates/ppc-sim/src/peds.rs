@@ -25,7 +25,9 @@
 //! corner, and a T-junction is a coin toss per ped. We keep all four, so
 //! the oracle can check us (`docs/PARITY.md`).
 //!
-//! Ours, beyond AmiGTA1: a ped who ends up in the water drowns as the
+//! Ours, beyond AmiGTA1: passers-by walk round a car standing in their way
+//! ([`CarBody`]), where AmiGTA1's walk through it; a ped who ends up in the
+//! water drowns as the
 //! player does (AmiGTA1's peds stand on it); the pool is sized to the view
 //! ([`Peds::cap_for`]); and the sidestep's quarter-turn bend comes off
 //! again before his next tick and is given up once that side is walled,
@@ -73,15 +75,15 @@ use crate::view::{SimView, ZOOM_MAX};
 /// AmiGTA1's pool, at its view ([`SimView::AMIGTA1`]).
 pub const AMIGTA1_PEDS: usize = 12;
 /// The game's crowd cap at rest ([`SimView::GAME`]).
-pub const GAME_PEDS_REST: usize = 64;
+pub const GAME_PEDS_REST: usize = 32;
 /// Maximum crowd cap when the camera zooms out at speed.
-pub const GAME_PEDS_MAX: usize = 90;
+pub const GAME_PEDS_MAX: usize = 45;
 /// Pavement blocks in view that carry one ambient ped in the game's crowd: a
 /// view of water and rooftops gets a thin crowd however big its cap.
-const PAVEMENT_PER_PED: usize = 2;
+const PAVEMENT_PER_PED: usize = 4;
 /// A spawn is refused when this many living peds already stand within
 /// [`CROWD_RADIUS`] blocks of it, so no one strip of pavement takes the crowd.
-const CROWD_LIMIT: usize = 4;
+const CROWD_LIMIT: usize = 2;
 /// Blocks, either way, a spawn looks around for [`CROWD_LIMIT`].
 const CROWD_RADIUS: i64 = 3;
 /// Candidate edge attempts per tick while refilling the larger game crowd.
@@ -214,6 +216,17 @@ const APART_PX: i64 = 5;
 const DODGE_TICKS: i32 = 24;
 const LEAVE_TICKS: i32 = 100;
 const DODGE_TURN: i32 = 64;
+/// How far from a car's side a passer-by keeps, px, and how far ahead he
+/// sees it.
+const CAR_MARGIN: i64 = cars::PED_CAR_MARGIN as i64;
+const CAR_LOOK: i64 = 4;
+/// On his way round a car he looks this far, so as not to turn in again at
+/// once, and for this many ticks after it he keeps to the same way round.
+const CAR_LOOK_ROUND: i64 = 8;
+const CAR_TICKS: i32 = 40;
+/// `dodge_side` on the way round a car, with the car on his left; negated,
+/// on his right. A sidestep's is 1 or -1.
+const ROUND_CAR: i32 = 2;
 
 /// Ticks a ped lasts under water: the player's 100 health at 3 every
 /// other tick.
@@ -394,7 +407,12 @@ impl Ped {
 
     /// Is he in the middle of a sidestep?
     pub fn dodging(&self) -> bool {
-        self.dodge > 0
+        self.dodge > 0 && !self.rounding()
+    }
+
+    /// Is he on his way round a car?
+    fn rounding(&self) -> bool {
+        self.dodge > 0 && self.dodge_side.abs() == ROUND_CAR
     }
 
     /// Is he drawn? Not while under water.
@@ -739,6 +757,83 @@ pub struct TickCtx<'a> {
     pub cam: (i64, i64),
     /// Is the light green for traffic along x (or y)?
     pub green: &'a dyn Fn(bool) -> bool,
+    /// The cars standing still, which passers-by walk round.
+    pub standing: &'a [CarBody],
+}
+
+/// A standing car as passers-by meet it: its centre (16.16), heading and
+/// half length and width in px.
+#[derive(Debug, Clone, Copy)]
+pub struct CarBody {
+    pub x: i64,
+    pub y: i64,
+    pub layer: i32,
+    pub face: i32,
+    pub half_len: i64,
+    pub half_wid: i64,
+}
+
+impl CarBody {
+    /// Where `(x, y)` is from the car's centre, 16.16 px: along its length
+    /// and across it.
+    fn place(&self, x: i64, y: i64) -> (i64, i64) {
+        let (s, c) = (i64::from(sin(self.face)), i64::from(cos(self.face)));
+        let (dx, dy) = (x - self.x, y - self.y);
+        ((dx * s - dy * c) >> 14, (dx * c + dy * s) >> 14)
+    }
+
+    /// How far inside the car, with [`CAR_MARGIN`] round it, 16.16 px;
+    /// negative outside.
+    fn depth(&self, x: i64, y: i64) -> i64 {
+        let (along, across) = self.place(x, y);
+        let long = ((self.half_len + CAR_MARGIN) << 16) - along.abs();
+        let wide = ((self.half_wid + CAR_MARGIN) << 16) - across.abs();
+        long.min(wide)
+    }
+
+    /// The side of the car nearest `(x, y)`: the heading straight out of it.
+    fn side(&self, x: i64, y: i64) -> i32 {
+        let (along, across) = self.place(x, y);
+        let out = if along.abs() - (self.half_len << 16) > across.abs() - (self.half_wid << 16) {
+            if along >= 0 { 0 } else { 128 }
+        } else if across >= 0 {
+            64
+        } else {
+            -64
+        };
+        (self.face + out) & 255
+    }
+
+    /// How far it is from `(x, y)` along the car's side on heading `way` to
+    /// clear its corner, whole px.
+    fn corner_distance(&self, x: i64, y: i64, way: i32) -> i64 {
+        let (along, across) = self.place(x, y);
+        let left = match (way - self.face) & 255 {
+            0 => (self.half_len << 16) - along,
+            128 => (self.half_len << 16) + along,
+            64 => (self.half_wid << 16) - across,
+            _ => (self.half_wid << 16) + across,
+        };
+        (left >> 16) + CAR_MARGIN + 1
+    }
+}
+
+/// The car in the way of somebody stepping from `(x, y)` to `to`: one he
+/// would be further inside of. So anybody caught in a car can walk out.
+fn car_ahead(cars: &[CarBody], layer: i32, (x, y): (i64, i64), to: (i64, i64)) -> Option<&CarBody> {
+    cars.iter().find(|c| {
+        let d = if c.layer == layer {
+            c.depth(to.0, to.1)
+        } else {
+            0
+        };
+        d > 0 && d > c.depth(x, y)
+    })
+}
+
+/// The shorter turn from heading `a` to `b`, -128..128.
+fn turn(a: i32, b: i32) -> i32 {
+    ((b - a + 128) & 255) - 128
 }
 
 fn ground_at(map: &SimMap, x: i64, y: i64, z: i32) -> u8 {
@@ -2545,7 +2640,9 @@ impl Peds {
                 p.dodge_side = -1;
             }
         }
-        if p.dodge > 0 {
+        if p.rounding() {
+            p.dodge -= 1;
+        } else if p.dodge > 0 {
             let a = (p.angle + DODGE_TURN * p.dodge_side) & 255;
             p.dodge -= 1;
             if p.dodge_side != 0 && p.speed > 0 {
@@ -2565,6 +2662,10 @@ impl Peds {
             }
         }
 
+        // The police and the script's people have car doors to get to.
+        if !p.cop && !p.mission {
+            Self::round_car(&mut p, map, ctx.standing);
+        }
         if p.speed > 0 {
             self.step(&mut p, here, map, i, say);
         }
@@ -2575,6 +2676,92 @@ impl Peds {
         Self::block_clock(&mut p);
         Self::cadence(&mut p);
         p
+    }
+
+    /// A standing car in his way: along its side to a corner he can get
+    /// round, the nearer one, then on as he was going. He keeps to the way
+    /// round he has chosen; when there is none he turns back. (Ours:
+    /// AmiGTA1's people walk through cars; the original's go round.)
+    fn round_car(p: &mut Ped, map: &SimMap, cars: &[CarBody]) {
+        let (x, y, layer) = (p.x, p.y, p.layer);
+        // A car has stopped on top of him, or he got up beside one.
+        if let Some(c) = cars
+            .iter()
+            .find(|c| c.layer == layer && c.depth(x, y) > 1 << 16)
+        {
+            let (ox, oy) = ahead(0, 0, c.side(x, y), 1);
+            Self::shove(map, p, ox, oy);
+        }
+        if p.speed == 0 {
+            return;
+        }
+        let rounding = p.rounding();
+        let look = if rounding { CAR_LOOK_ROUND } else { CAR_LOOK };
+        let Some(car) = car_ahead(cars, layer, (x, y), ahead(x, y, p.angle, look)) else {
+            return;
+        };
+        // Nobody strolling leaves the pavement for it.
+        let strolling = p.mode == mode::IDLE && pavement_at(map, x, y, layer);
+        let open = |x: i64, y: i64| {
+            if strolling {
+                pavement_at(map, x, y, layer)
+            } else {
+                walkable(map, x, y, layer)
+            }
+        };
+        let side = car.side(x, y);
+        let heading = |way: i32| (side + way.signum() * 64) & 255;
+        let passable = |&way: &i32| {
+            // All the way to the corner, and a step past the car.
+            let w = heading(way);
+            let far = car.corner_distance(x, y, w).max(1);
+            let (cx, cy) = ahead(x, y, w, far);
+            let past = ahead(cx, cy, (side + 128) & 255, CAR_LOOK_ROUND);
+            let clear = |from: (i64, i64), to: (i64, i64)| {
+                open(to.0, to.1) && car_ahead(cars, layer, from, to).is_none()
+            };
+            (1..=far / CAR_LOOK).all(|k| clear((x, y), ahead(x, y, w, k * CAR_LOOK)))
+                && clear((x, y), (cx, cy))
+                && clear((cx, cy), past)
+        };
+        // Somewhere to be that the car is standing on.
+        let covered = (p.tx != 0 || p.ty != 0)
+            && cars
+                .iter()
+                .any(|c| c.layer == layer && c.depth(p.tx, p.ty) > 0);
+        let way = if covered || p.blk_ticks > 2 * LEAVE_TICKS {
+            None
+        } else if rounding {
+            Some(p.dodge_side).filter(passable)
+        } else {
+            [-ROUND_CAR, ROUND_CAR]
+                .into_iter()
+                .filter(passable)
+                .min_by_key(|&way| {
+                    let w = heading(way);
+                    car.corner_distance(x, y, w) + i64::from(turn(p.angle, w).abs()) / 4
+                })
+        };
+        if let Some(way) = way {
+            let w = heading(way);
+            p.bent = turn(0, p.bent + turn(p.angle, w));
+            p.angle = w;
+            p.dodge = CAR_TICKS;
+            p.dodge_side = way;
+            return;
+        }
+        // Back the way he came, straight out from the car.
+        if p.mode == mode::CROSS {
+            p.mode = mode::IDLE;
+            p.sub = sub::WANDER;
+            p.timer = 3 * 3 / 2;
+        }
+        p.angle = if strolling { snap_cardinal(side) } else { side };
+        p.bent = 0;
+        p.dodge = 0;
+        p.tx = 0;
+        p.ty = 0;
+        p.blk_ticks = 0;
     }
 
     /// The cadence: the run cycle from speed 3.
@@ -4003,11 +4190,17 @@ mod tests {
     #[test]
     fn the_pool_keeps_amigta1_density() {
         assert_eq!(Peds::cap_for(SimView::AMIGTA1), 12);
-        assert_eq!(Peds::cap_for(SimView::GAME), 64);
-        assert_eq!(Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_MAX)), 90);
+        assert_eq!(Peds::cap_for(SimView::GAME), GAME_PEDS_REST);
+        assert_eq!(
+            Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_MAX)),
+            GAME_PEDS_MAX
+        );
         // Between rest and the widest zoom the crowd grows steadily.
         let mid = Peds::cap_for(SimView::GAME.at(crate::view::ZOOM_ONE * 3 / 2));
-        assert!((64..90).contains(&mid), "mid-zoom cap {mid}");
+        assert!(
+            (GAME_PEDS_REST..GAME_PEDS_MAX).contains(&mid),
+            "mid-zoom cap {mid}"
+        );
     }
 
     /// A map of `n`×`n` blocks of `kind` ground from block (8, 8), the rest air.
@@ -4045,19 +4238,19 @@ mod tests {
         let (hw, hh) = (SimView::GAME.half_w, SimView::GAME.half_h);
         // The cap a fresh game-view pool gets from a map, camera on a block.
         let cap_on = |map: &SimMap, b: i32| {
-            let mut peds = Peds::new(1, 64);
+            let mut peds = Peds::new(1, GAME_PEDS_REST);
             peds.set_view(hw, hh, 0, true);
             peds.view_cap(map, b, b)
         };
-        // A 6x6 patch of pavement carries one ped per PAVEMENT_PER_PED blocks.
-        let patch = ground_patch(ground::PAVEMENT, 6);
-        assert_eq!(cap_on(&patch, 10), 36 / PAVEMENT_PER_PED);
+        // An 8x8 patch of pavement carries one ped per PAVEMENT_PER_PED blocks.
+        let patch = ground_patch(ground::PAVEMENT, 8);
+        assert_eq!(cap_on(&patch, 12), 64 / PAVEMENT_PER_PED);
         // Water and rooftops carry none, but the floor stays.
         let water = ground_patch(ground::AIR, 6);
         assert_eq!(cap_on(&water, 10), AMIGTA1_PEDS);
         // A view with plenty of pavement keeps the whole cap.
         let plaza = ground_patch(ground::PAVEMENT, 24);
-        assert_eq!(cap_on(&plaza, 20), 64);
+        assert_eq!(cap_on(&plaza, 20), GAME_PEDS_REST);
         // AmiGTA1's pool of 12 is never touched.
         let mut ami = Peds::new(1, AMIGTA1_PEDS);
         ami.set_view(SimView::AMIGTA1.half_w, SimView::AMIGTA1.half_h, 0, true);
@@ -4071,7 +4264,7 @@ mod tests {
         // A one-block view on block (11, 11): every edge block is within
         // CROWD_RADIUS of the middle, so a crowd there shuts them all.
         let try_spawns = |peds: &mut Peds| (0..200).any(|_| peds.spawn_one(&map, 11, 11));
-        let mut peds = Peds::new(1, 64);
+        let mut peds = Peds::new(1, GAME_PEDS_REST);
         peds.set_view(0, 0, 0, false);
         for (k, p) in peds.p.iter_mut().take(CROWD_LIMIT).enumerate() {
             p.alive = true;

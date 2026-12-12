@@ -3298,6 +3298,80 @@ fn a_train_runs_round_its_loop_and_stops_at_stations() {
     assert_ne!(w.trains.trains[0].s, s0);
 }
 
+/// [`rail_loop`]'s loop as tram track let into a street, as SANB's is.
+fn tram_loop() -> CmpBuilder {
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..46, 5..26);
+    let mut rail = |x: u8, y: u8, hint: u8| {
+        let mut r = block(ROAD);
+        r.type_map_ext = RAILWAY | hint;
+        b.set(x, y, 2, r);
+    };
+    for x in 10..=40 {
+        rail(x, 10, if x == 25 { 7 } else { 0 });
+        rail(x, 20, if x == 25 { 6 } else { 0 });
+    }
+    for y in 11..20 {
+        rail(10, y, 0);
+        rail(40, y, 0);
+    }
+    b
+}
+
+#[test]
+fn a_car_drives_over_tram_track_but_not_train_track() {
+    use ppc_sim::traffic::roads;
+    // South from (15, 7), over the track at y 10.
+    let drive = |b: &CmpBuilder| {
+        let mut w = world(b, south(15, 7));
+        w.put_in_car(0, 15, 7, 128);
+        run(&mut w, Buttons::UP, 150);
+        (w.player.block().1, w)
+    };
+    let (y, w) = drive(&tram_loop());
+    assert!(y > 12, "stopped at y {y}");
+    // The traffic is still not routed along it.
+    assert!(!roads::drivable(&w.map, 15, 10, 2));
+    assert_eq!(roads::nav_dirs(&w.map, 15, 10, 2), 0);
+
+    // The same street with the train's kind of track in it.
+    let mut b = tram_loop();
+    for x in 10..=40 {
+        let mut r = block(FIELD);
+        r.type_map_ext = RAILWAY;
+        b.set(x, 10, 2, r);
+    }
+    let (y, _) = drive(&b);
+    assert!(y < 10, "onto the train's track at y {y}");
+}
+
+#[test]
+fn a_standing_tram_stops_a_car() {
+    let mut w = world(&tram_loop(), south(15, 7));
+    w.cars.push(CarInfo {
+        model: 12,
+        width: 44,
+        length: 120,
+        ..bus()
+    });
+    assert!(w.trains.trains[0].tram);
+    let tram = w.trains.carriage(0, 0);
+    let (bx, by) = ((tram.body.0 >> 21) as i32, (tram.body.1 >> 21) as i32);
+    assert_eq!(by, 10);
+    // South at its side: the car stops against it.
+    w.put_in_car(0, bx, 7, 128);
+    run(&mut w, Buttons::UP, 150);
+    assert!(w.player.block().1 < by, "through the tram");
+    assert!(w.drain_log().iter().any(|l| l.text.contains("wall hit")));
+
+    // Once it is wrecked the fleet's wreck stands there, not the tram.
+    let mut events = Vec::new();
+    w.trains.wreck(0, &mut events);
+    w.put_in_car(0, bx, 7, 128);
+    run(&mut w, Buttons::UP, 150);
+    assert!(w.player.block().1 > by, "the tram is still there");
+}
+
 #[test]
 fn an_open_line_has_no_trains() {
     let mut b = rail_loop();
@@ -3506,6 +3580,113 @@ fn a_ped_in_the_water_drowns() {
     run(&mut w, Buttons::NONE, ppc_sim::peds::DROWN_TICKS as u32 + 2);
     assert!(log_has(&mut w, &format!("ped: {i} drowned")));
     assert_eq!(w.peds.stats.drowned, 1);
+}
+
+/// Is `(x, y)` inside the body of the car at `(cx, cy)` facing `face`, with
+/// `m` px taken off all round?
+fn in_body(ci: &CarInfo, (cx, cy): (i64, i64), face: i32, (x, y): (i64, i64), m: i64) -> bool {
+    use ppc_fixed::trig::{cos, sin};
+    let (hl, hw) = ppc_sim::cars::half_size(ci);
+    let (s, c) = (i64::from(sin(face)), i64::from(cos(face)));
+    let (dx, dy) = ((x - cx) >> 16, (y - cy) >> 16);
+    let (along, across) = ((dx * s - dy * c) >> 14, (dx * c + dy * s) >> 14);
+    along.abs() < i64::from(hl) - m && across.abs() < i64::from(hw) - m
+}
+
+#[test]
+fn a_passer_by_walks_round_a_parked_car() {
+    // A wide pavement, a car in the middle of it at each of four angles,
+    // and a man walking at it from the west a little off its centre.
+    let floor = Block {
+        faces: [0, 0, 0, 0, 1],
+        ..Block::default()
+    };
+    let mut b = CmpBuilder::new(1);
+    for x in 5..45 {
+        for y in 18..23 {
+            b.set(x, y, 1, floor).set(x, y, 2, block(PAVEMENT));
+        }
+    }
+    let px = |v: i64| v << 16;
+    for face in [0, 32, 64, 100] {
+        for off in [-12, -6, 0, 5, 12] {
+            let mut w = world(&b, south(25, 20));
+            w.peds.clear();
+            w.peds.set_cap(0);
+            let car = (px(20 * 32 + 16), px(20 * 32 + 16));
+            w.traffic.abandon(&w.cars, 0, car.0, car.1, face, 2, -1, 0);
+            assert!(w.peds.drop_ped(px(18 * 32), car.1 + px(off), 2, 64, -1, 0));
+            let i = w.peds.p.iter().position(|p| p.alive).unwrap();
+            let serial = w.peds.p[i].serial;
+            // On his feet and walking east, keeping on at it.
+            let mut passed = false;
+            let (mut last, mut turns) = (64, 0);
+            for t in 0..1200 {
+                {
+                    let p = &mut w.peds.p[i];
+                    assert!(p.alive && p.serial == serial);
+                    (p.down, p.speed) = (0, p.speed.max(1));
+                    if t == 0 {
+                        p.angle = 64;
+                    }
+                }
+                w.step(TickInput::default());
+                let p = &w.peds.p[i];
+                assert!(
+                    !in_body(&w.cars[0], car, face, (p.x, p.y), 1),
+                    "face {face} off {off} tick {t}: in the car at {:?}",
+                    ((p.x - car.0) >> 16, (p.y - car.1) >> 16)
+                );
+                let d = (p.angle - last) & 255;
+                turns += u32::from(d.min(256 - d) >= 32);
+                last = p.angle;
+                if p.x > car.0 + px(24) {
+                    passed = true;
+                    break;
+                }
+            }
+            assert!(passed, "face {face} off {off}: never got round it");
+            assert!(turns <= 8, "face {face} off {off}: {turns} sharp turns");
+        }
+    }
+}
+
+#[test]
+fn a_car_across_the_whole_pavement_turns_a_passer_by_back() {
+    // One block of pavement, road either side, and a bus across it.
+    let floor = Block {
+        faces: [0, 0, 0, 0, 1],
+        ..Block::default()
+    };
+    let mut b = CmpBuilder::new(1);
+    for x in 5..45 {
+        for y in 18..23 {
+            let kind = if y == 20 { PAVEMENT } else { ROAD };
+            b.set(x, y, 1, floor).set(x, y, 2, block(kind));
+        }
+    }
+    let px = |v: i64| v << 16;
+    let mut w = world(&b, south(25, 20));
+    w.peds.clear();
+    w.peds.set_cap(0);
+    let bus = (px(20 * 32 + 16), px(20 * 32 + 16));
+    w.traffic.abandon(&w.cars, 1, bus.0, bus.1, 0, 2, -1, 0);
+    assert!(w.peds.drop_ped(px(18 * 32), bus.1, 2, 64, -1, 0));
+    let i = w.peds.p.iter().position(|p| p.alive).unwrap();
+    (w.peds.p[i].down, w.peds.p[i].angle, w.peds.p[i].speed) = (0, 64, 1);
+    let mut back = false;
+    for _ in 0..600 {
+        w.peds.p[i].speed = w.peds.p[i].speed.max(1);
+        w.step(TickInput::default());
+        let p = &w.peds.p[i];
+        assert!(!in_body(&w.cars[1], bus, 0, (p.x, p.y), 1), "in the bus");
+        assert_eq!(p.y >> 21, 20, "left the pavement");
+        back |= p.x < px(17 * 32);
+        if back {
+            break;
+        }
+    }
+    assert!(back, "stood at the bus");
 }
 
 #[test]

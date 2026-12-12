@@ -163,6 +163,11 @@ impl Arms {
         self.weapon = w;
     }
 
+    /// Whether [`Self::cycle`] has anything to change to.
+    pub fn can_cycle(&self) -> bool {
+        (0..weapon::COUNT).any(|w| w != self.weapon && (w == weapon::FIST || self.ammo[w] > 0))
+    }
+
     /// Hand him weapon `w` with `rounds` units (the scripts' order).
     pub fn give(&mut self, w: usize, rounds: i32) {
         if w < weapon::COUNT {
@@ -1508,6 +1513,20 @@ mod tests {
         assert_eq!(a.weapon, weapon::FIST);
         a.cycle(false);
         assert_eq!(a.weapon, weapon::FLAME);
+    }
+
+    #[test]
+    fn there_is_a_weapon_to_change_to_only_with_a_loaded_gun() {
+        let mut a = Arms::default();
+        assert!(!a.can_cycle());
+        a.give(weapon::PISTOL, 5);
+        // The fist is a choice from the gun, and the gun from the fist.
+        assert!(a.can_cycle());
+        a.cycle(true);
+        assert_eq!(a.weapon, weapon::FIST);
+        assert!(a.can_cycle());
+        a.disarm();
+        assert!(!a.can_cycle());
     }
 
     #[test]

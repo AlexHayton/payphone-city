@@ -23,7 +23,7 @@
         --muted: #9aa2b6;
         --accent: #f2c14e;
         --line: #323848;
-        --key: clamp(48px, 13vw, 66px);
+        --key: clamp(48px, min(13vw, 15vh), 66px);
       }
       html, body {
         margin: 0;
@@ -264,6 +264,10 @@
 
       /* Touch screens: classic D-pad or modern context-aware twin-stick overlay. */
       #touch {
+        --small: clamp(46px, 12.2vw, 50px);
+        --pause: clamp(38px, min(10vw, 14vh), 51px);
+        /* As tall as fits between Pause and the aim stick on a short screen. */
+        --mini: clamp(48px, min(16vw, 84.5vh - 225px), 78px);
         position: fixed;
         left: 0;
         right: 0;
@@ -302,16 +306,68 @@
       #touch [data-key="left"] { grid-area: 2 / 1; }
       #touch [data-key="right"] { grid-area: 2 / 3; }
       #touch [data-key="down"] { grid-area: 3 / 2; }
-      #pause-game { position: fixed; right: 12px; top: 64px; pointer-events: auto; }
-      #touch .gun { font-size: 12px; }
+      /* Just under the score and its multiplier, which grow with the screen's height. */
+      #pause-game { position: fixed; right: 12px; top: 15.5vh; top: 15.5dvh; pointer-events: auto; }
+      /* The game draws the score smaller on an upright screen. */
+      @media (orientation: portrait) { #pause-game { top: 13vh; top: 13dvh; } }
+      #touch #pause-game { width: var(--pause); height: var(--pause); }
+      /* It takes touches a little outside its edge, being small. */
+      #pause-game::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
+
+      /* The buttons under the weapon icon. The game says how far down that is
+         (--hud-row-top) and draws its other icons below them. */
+      #hud-row {
+        position: fixed;
+        left: max(12px, env(safe-area-inset-left));
+        top: calc(var(--hud-row-top, .1) * 100vh);
+        top: calc(var(--hud-row-top, .1) * 100dvh);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .hud-line { display: flex; gap: 8px; }
+      #hud-row button { width: var(--small); height: var(--small); border-radius: 12px; pointer-events: auto; }
+      /* Changing weapon: only with another to change to, and not at the wheel. */
+      html:not([data-weapon-choice="true"]) #gun-row { display: none; }
+      html[data-control-mode="car"]:not([data-classic-controls="true"]) #gun-row { display: none; }
+      /* A very short screen has no room for a second line above the stick. */
+      @media (max-height: 355px) { #hud-row { flex-direction: row; } }
+      @media (max-height: 430px) { html[data-classic-controls="true"] #hud-row { flex-direction: row; } }
+      #hud-row button[hidden] { display: none; }
+      html[data-touch="true"][data-playing="true"] #fullscreen-button { display: none; }
+
+      /* Touch icons: one set of line drawings, each a <symbol> below. */
+      .icon {
+        display: block;
+        width: 60%;
+        height: 60%;
+        margin: auto;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .8));
+        pointer-events: none;
+      }
+      button.down .icon { filter: none; }
+      #touch .gun .icon { width: 70%; height: 70%; }
+      #touch .pedals [data-key="up"] .icon { height: 54%; }
+      .pad [data-key="left"] .icon { transform: rotate(-90deg); }
+      .pad [data-key="right"] .icon { transform: rotate(90deg); }
+      .pad [data-key="down"] .icon { transform: rotate(180deg); }
+      .get-out { display: none; }
+      html[data-control-mode="car"] .get-in, html[data-control-mode="tank"] .get-in { display: none; }
+      html[data-control-mode="car"] .get-out, html[data-control-mode="tank"] .get-out { display: inline; }
 
       html:not([data-classic-controls="true"]) #touch .classic-only { display: none; }
       html[data-classic-controls="true"] #touch .modern-only { display: none; }
 
       .modern-left, .modern-right { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-      .modern-right { align-items: flex-end; }
-      .mini-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-      #touch .mini-acts button { width: clamp(44px, 11vw, 54px); height: clamp(44px, 11vw, 54px); font-size: 12px; }
+      .modern-left { flex: none; }
+      .modern-right { align-items: flex-end; min-width: 0; }
+      .mini-acts { display: flex; gap: 8px; justify-content: flex-end; }
+      #touch .mini-acts button { flex: none; width: var(--mini); height: var(--mini); }
       .stick {
         position: relative;
         width: clamp(120px, 28vw, 152px);
@@ -325,24 +381,16 @@
         box-sizing: border-box;
       }
       .stick.firing { border-color: rgba(255, 120, 70, .85); box-shadow: 0 0 18px rgba(255, 120, 70, .35) inset; }
-      .stick .stick-label {
-        position: absolute;
-        bottom: 10px;
-        font-size: 11px;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        color: rgba(255, 255, 255, .45);
-        pointer-events: none;
-      }
       .stick .knob {
-        width: 46%;
-        height: 46%;
+        position: absolute;
+        inset: 27%;
         border-radius: 50%;
         background: rgba(242, 193, 78, .55);
         border: 2px solid rgba(255, 255, 255, .55);
         box-shadow: 0 4px 12px rgba(0, 0, 0, .45);
         pointer-events: none;
         will-change: transform;
+        display: grid;
       }
       .stick.firing .knob { background: rgba(255, 120, 70, .85); }
       #steering-wheel { display: none; }
@@ -351,7 +399,7 @@
       #steering-wheel svg { width: 92%; pointer-events: none; }
 
       .pedals { display: none; gap: 10px; align-items: flex-end; }
-      #touch .pedals button { width: clamp(58px, 15vw, 76px); height: clamp(58px, 15vw, 76px); border-radius: 16px; }
+      #touch .pedals button { width: clamp(52px, 15vw, 76px); height: clamp(52px, 15vw, 76px); border-radius: 16px; }
       #touch .pedals button[data-key="up"] { height: clamp(78px, 20vw, 102px); background: rgba(74, 180, 108, .42); }
       #touch .pedals button[data-key="down"] { background: rgba(220, 82, 74, .42); }
       #touch .pedals button.down { background: rgba(242, 193, 78, .75); color: #111; }
@@ -359,8 +407,13 @@
       html[data-control-mode="car"] #touch .car-only { display: flex; }
       html[data-control-mode="tank"] #touch .car-only { display: flex; }
       html[data-control-mode="tank"] #touch .foot-only { display: flex; }
-      html[data-control-mode="tank"] #touch .pedals button { width: clamp(48px, 12vw, 60px); height: clamp(48px, 12vw, 60px); }
-      .tank-row { display: flex; gap: 10px; align-items: flex-end; }
+      /* A tank has a car's pedals in their usual place, and the aim stick above
+         them; beside them on a screen too short to stack the two. */
+      .tank-row { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 10px; }
+      @media (orientation: landscape) and (max-height: 520px) {
+        .tank-row { flex-direction: row-reverse; }
+        html[data-control-mode="tank"] #touch .pedals button { width: clamp(52px, min(15vw, 21vh), 76px); }
+      }
     </style>
   </head>
   <body>
@@ -432,29 +485,100 @@
       </form>
     </dialog>
 
+    <!-- Touch icons, 24 x 24. Each takes its colour from the button. -->
+    <svg style="display: none" aria-hidden="true">
+      <symbol id="i-map" viewBox="0 0 24 24">
+        <path d="M11 5.8 9 5 3 7.5v12L9 17l6 2.5 6-2.5v-2M9 5v12M15 15v4.5"/>
+        <path d="M17.5 12.8s-4-3.4-4-6.7a4 4 0 0 1 8 0c0 3.3-4 6.7-4 6.7z"/>
+        <circle cx="17.5" cy="6.2" r="1" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><path d="M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6"/></symbol>
+      <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M3 9h6V3M21 9h-6V3M15 21v-6h6M9 21v-6H3"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <path d="M8 5v14M16 5v14" stroke-width="4"/>
+      </symbol>
+      <symbol id="i-gas" viewBox="0 0 24 24">
+        <path d="M8.5 4.5 12 1.5l3.5 3"/>
+        <rect x="7.5" y="8" width="9" height="14.5" rx="2"/>
+        <path d="M11 12h2M11 15.25h2M11 18.5h2"/>
+      </symbol>
+      <symbol id="i-brake" viewBox="0 0 24 24">
+        <path d="M12 3v6"/>
+        <rect x="2" y="9" width="20" height="10.5" rx="2.5"/>
+        <path d="M7 12.5v3.5M12 12.5v3.5M17 12.5v3.5"/>
+      </symbol>
+      <symbol id="i-drift" viewBox="0 0 24 24">
+        <path d="M6.5 7.5 8 3.3a2 2 0 0 1 1.9-1.3h4.2A2 2 0 0 1 16 3.3l1.5 4.2"/>
+        <path d="M6.5 7.5h11a2 2 0 0 1 2 2v4h-15v-4a2 2 0 0 1 2-2zM8 10.5h.01M16 10.5h.01"/>
+        <path d="M7.5 16.5c3 1.8-2.5 3.5.5 6M15.5 16.5c3 1.8-2.5 3.5.5 6"/>
+      </symbol>
+      <symbol id="i-horn" viewBox="0 0 24 24">
+        <path d="M7 5v12c1.2-2.8 3-4 6-4h9M7 5c1.2 2.8 3 4 6 4h9M22 7.5v7"/>
+        <path d="M12 13v2.5a3 3 0 0 0 3 3h1a3 3 0 0 0 3-3V13"/>
+        <path d="M3.5 11H1.5M3.8 7 2 6M3.8 15 2 16"/>
+      </symbol>
+      <symbol id="i-car" viewBox="0 0 24 24">
+        <path d="M5 19H2.5v-3.2a1.5 1.5 0 0 1 1.2-1.5L6 13.8l2-3.3h7l3 3.3 2.3.5a1.5 1.5 0 0 1 1.2 1.5V19H19M9.5 19h5"/>
+        <circle cx="7.25" cy="19" r="2"/><circle cx="16.75" cy="19" r="2"/>
+      </symbol>
+      <symbol id="i-car-in" viewBox="0 0 24 24">
+        <use href="#i-car"/><path d="M11.5 1v6M8.8 4.5l2.7 2.7 2.7-2.7"/>
+      </symbol>
+      <symbol id="i-car-out" viewBox="0 0 24 24">
+        <use href="#i-car"/><path d="M11.5 7.5v-6M8.8 4l2.7-2.7L14.2 4"/>
+      </symbol>
+      <symbol id="i-jump" viewBox="0 0 24 24">
+        <circle cx="15.5" cy="3.8" r="2.2" fill="currentColor" stroke="none"/>
+        <path d="M13 8.5 10.5 13.5" stroke-width="3"/>
+        <path d="M13 8.2l3.8 2.6 3.7-1.8M13 8.2 8.5 7.5 6 10.5M10.5 13.5l4.7 1 1.3 4M10.5 13.5 7.5 16.5 3 16"/>
+        <path d="M5 22h14" stroke-dasharray="2.5 3.25"/>
+      </symbol>
+      <symbol id="i-aim" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="7"/><path d="M12 1.5V7M12 17v5.5M1.5 12H7M17 12h5.5"/>
+        <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="i-pistol" viewBox="0 0 24 24">
+        <path d="M1.5 7H16v4H9.8L7 12l-1 5.5H2l1.3-6.3L1.5 10z" fill="currentColor" stroke-width="1"/>
+        <path d="M7 14.5h2.2a1.5 1.5 0 0 0 1.5-1.5v-2" stroke-width="1.5"/>
+      </symbol>
+      <symbol id="i-gun-next" viewBox="0 0 24 24"><use href="#i-pistol"/><path d="M19 8l3.5 4-3.5 4"/></symbol>
+      <symbol id="i-gun-prev" viewBox="0 0 24 24"><use href="#i-pistol" x="7"/><path d="M5 8l-3.5 4L5 16"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 5 20 18H4z" fill="currentColor"/></symbol>
+      <symbol id="i-move" viewBox="0 0 24 24">
+        <path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>
+      </symbol>
+    </svg>
+
     <div id="touch" hidden aria-label="Touch controls">
-      <button id="pause-game" type="button" aria-label="Pause game">Pause</button>
+      <button id="pause-game" type="button" aria-label="Pause game"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg></button>
+      <div id="hud-row">
+        <div class="hud-line">
+          <button id="map-button" type="button" aria-label="City map"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg></button>
+          <button id="touch-fullscreen-button" type="button" aria-label="Full screen" hidden><svg class="icon" aria-hidden="true"><use href="#i-full"/></svg></button>
+        </div>
+        <div id="gun-row" class="hud-line">
+          <button type="button" class="gun" data-key="prev" aria-label="Previous weapon"><svg class="icon" aria-hidden="true"><use href="#i-gun-prev"/></svg></button>
+          <button type="button" class="gun" data-key="next" aria-label="Next weapon"><svg class="icon" aria-hidden="true"><use href="#i-gun-next"/></svg></button>
+        </div>
+      </div>
       <!-- Classic Controls overlay -->
       <div class="pad classic-only">
-        <button type="button" data-key="up" aria-label="Forward">▲</button>
-        <button type="button" data-key="left" aria-label="Turn left">◀</button>
-        <button type="button" data-key="right" aria-label="Turn right">▶</button>
-        <button type="button" data-key="down" aria-label="Back">▼</button>
+        <button type="button" data-key="up" aria-label="Forward"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <button type="button" data-key="left" aria-label="Turn left"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <button type="button" data-key="right" aria-label="Turn right"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <button type="button" data-key="down" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
       </div>
       <div class="acts classic-only">
-        <button type="button" class="gun" data-key="prev" aria-label="Previous weapon">◀ Gun</button>
-        <button type="button" class="gun" data-key="next" aria-label="Next weapon">Gun ▶</button>
-        <button type="button" data-key="special" aria-label="Horn">Horn</button>
-        <button type="button" data-key="enter" aria-label="Get in or out of a car">Car</button>
-        <button type="button" data-key="jump" aria-label="Jump or handbrake">Jump</button>
-        <button type="button" data-key="fire" aria-label="Fire">Fire</button>
+        <button type="button" data-key="special" aria-label="Horn"><svg class="icon" aria-hidden="true"><use href="#i-horn"/></svg></button>
+        <button type="button" data-key="enter" aria-label="Get in or out of a car"><svg class="icon" aria-hidden="true"><use class="get-in" href="#i-car-in"/><use class="get-out" href="#i-car-out"/></svg></button>
+        <button type="button" data-key="jump" aria-label="Jump or handbrake"><svg class="icon" aria-hidden="true"><use href="#i-jump"/></svg></button>
+        <button type="button" data-key="fire" aria-label="Fire"><svg class="icon" aria-hidden="true"><use href="#i-aim"/></svg></button>
       </div>
 
       <!-- Modern Twin-Stick & Context-Aware Driving overlay -->
       <div class="modern-left modern-only">
         <div id="stick-left" class="stick" data-stick="left" aria-label="Move or steer">
-          <div class="knob"></div>
-          <span class="stick-label">Move</span>
+          <div class="knob"><svg class="icon" aria-hidden="true"><use href="#i-move"/></svg></div>
         </div>
         <div id="steering-wheel" class="stick" data-stick="left" role="group" aria-label="Steering wheel">
           <svg viewBox="0 0 100 100" aria-hidden="true" fill="none">
@@ -469,21 +593,18 @@
       </div>
       <div class="modern-right modern-only">
         <div class="mini-acts">
-          <button type="button" class="gun foot-only" data-key="prev" aria-label="Previous weapon">◀ Gun</button>
-          <button type="button" class="gun foot-only" data-key="next" aria-label="Next weapon">Gun ▶</button>
-          <button type="button" data-key="special" aria-label="Horn or special">Horn</button>
-          <button type="button" class="foot-only" data-key="jump" aria-label="Jump">Jump</button>
-          <button type="button" data-key="enter" aria-label="Get in or out of a car">Car</button>
+          <button type="button" data-key="special" aria-label="Horn or special"><svg class="icon" aria-hidden="true"><use href="#i-horn"/></svg></button>
+          <button type="button" class="foot-only" data-key="jump" aria-label="Jump"><svg class="icon" aria-hidden="true"><use href="#i-jump"/></svg></button>
+          <button type="button" data-key="enter" aria-label="Get in or out of a car"><svg class="icon" aria-hidden="true"><use class="get-in" href="#i-car-in"/><use class="get-out" href="#i-car-out"/></svg></button>
         </div>
         <div class="tank-row">
           <div class="pedals car-only">
-            <button type="button" data-key="jump" aria-label="Handbrake">Drift</button>
-            <button type="button" data-key="down" aria-label="Brake or reverse">Brake</button>
-            <button type="button" data-key="up" aria-label="Accelerate">Gas</button>
+            <button type="button" data-key="jump" aria-label="Handbrake"><svg class="icon" aria-hidden="true"><use href="#i-drift"/></svg></button>
+            <button type="button" data-key="down" aria-label="Brake or reverse"><svg class="icon" aria-hidden="true"><use href="#i-brake"/></svg></button>
+            <button type="button" data-key="up" aria-label="Accelerate"><svg class="icon" aria-hidden="true"><use href="#i-gas"/></svg></button>
           </div>
           <div id="stick-right" class="stick foot-only" data-stick="right" aria-label="Aim and fire">
-            <div class="knob"></div>
-            <span class="stick-label">Aim / Fire</span>
+            <div class="knob"><svg class="icon" aria-hidden="true"><use href="#i-aim"/></svg></div>
           </div>
         </div>
       </div>
@@ -506,10 +627,14 @@
       const status = $("status"), bar = $("progress");
       const forget = $("forget"), continueStale = $("continue-stale");
       const touchPad = $("touch");
+      const hudRow = $("hud-row");
       const fullscreenButton = $("fullscreen-button");
+      const touchFullscreenButton = $("touch-fullscreen-button");
+      const fullscreenButtons = [fullscreenButton, touchFullscreenButton];
 
       let wasm = null;
       $("pause-game").onclick = () => wasm?.ppc_pause();
+      $("map-button").onclick = () => wasm?.ppc_map();
       const wasmReady = new Promise((resolve) => {
         if (window.wasmBindings) return resolve(window.wasmBindings);
         addEventListener("TrunkApplicationStarted", () => resolve(window.wasmBindings), { once: true });
@@ -750,12 +875,15 @@
         } else {
           bootSplash.hidden = true;
         }
-        fullscreenButton.hidden = !canFullscreen;
+        offerFullscreen();
         showTouch();
       };
       window.ppcSetInLauncher = (_inLauncher) => {
-        fullscreenButton.hidden = !canFullscreen;
+        offerFullscreen();
         showTouch();
+      };
+      window.ppcSetHudRowTop = (top) => {
+        document.documentElement.style.setProperty("--hud-row-top", top);
       };
       window.ppcOpenImportModal = () => {
         status.textContent = "";
@@ -782,7 +910,7 @@
         for (const e of entries) w.ppc_add_file(e.path, new Uint8Array(e.bytes));
         w.ppc_files_done();
         if (importDialog.open) importDialog.close();
-        fullscreenButton.hidden = !canFullscreen;
+        offerFullscreen();
         showTouch();
         $("ppc-canvas").focus();
       }
@@ -921,7 +1049,10 @@
       const root = document.documentElement;
       const canFullscreen = !!(root.requestFullscreen || root.webkitRequestFullscreen);
       const inFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-      fullscreenButton.addEventListener("click", async () => {
+      function offerFullscreen() {
+        for (const b of fullscreenButtons) b.hidden = !canFullscreen;
+      }
+      async function toggleFullscreen() {
         try {
           if (inFullscreen()) {
             await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -935,9 +1066,14 @@
           console.warn("full screen refused", e);
         }
         $("ppc-canvas").focus();
-      });
+      }
+      for (const b of fullscreenButtons) b.addEventListener("click", toggleFullscreen);
       const showFullscreenState = () => {
-        fullscreenButton.textContent = inFullscreen() ? "Exit full screen" : "Full screen";
+        const full = inFullscreen();
+        const label = full ? "Exit full screen" : "Full screen";
+        fullscreenButton.textContent = label;
+        touchFullscreenButton.setAttribute("aria-label", label);
+        touchFullscreenButton.querySelector("use").setAttribute("href", full ? "#i-unfull" : "#i-full");
       };
       document.addEventListener("fullscreenchange", showFullscreenState);
       document.addEventListener("webkitfullscreenchange", showFullscreenState);
@@ -947,12 +1083,13 @@
         || new URLSearchParams(location.search).has("touch");
       function showTouch() {
         touchPad.hidden = !touchScreen;
+        root.dataset.touch = touchScreen;
         $("launcher-button").hidden = touchScreen;
       }
       showTouch();
       addEventListener("touchstart", () => { touchScreen = true; showTouch(); }, { once: true, passive: true });
 
-      // Send the reserved height as a fraction of the canvas so it matches the HUD at any pixel density.
+      // Send the reserved heights as fractions of the canvas so they match the HUD at any pixel density.
       wasmReady.then((w) => {
         const canvas = $("ppc-canvas");
         const observer = new ResizeObserver(() => {
@@ -962,9 +1099,14 @@
             ? Math.min(game.height, Math.max(0, game.bottom - controls.top)) / game.height
             : 0;
           w.ppc_set_brief_inset(inset);
+          // The row keeps as far from the top edge as the corner buttons do.
+          const edge = parseFloat(getComputedStyle($("corner")).top) || 0;
+          const row = hudRow.getBoundingClientRect().height;
+          if (game.height > 0) w.ppc_set_hud_row(edge / game.height, row / game.height);
         });
         observer.observe(canvas);
         observer.observe(touchPad, { box: "border-box" });
+        observer.observe(hudRow);
       });
 
       const pressed = new Map();

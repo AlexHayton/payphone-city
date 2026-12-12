@@ -173,6 +173,8 @@ enum UserEvent {
     TouchStick(bool, f32, f32),
     #[cfg(target_arch = "wasm32")]
     Pause,
+    #[cfg(target_arch = "wasm32")]
+    Map,
 }
 
 struct App {
@@ -788,6 +790,20 @@ impl App {
         web::set_playing(false);
     }
 
+    /// Open the Map Screen straight from gameplay; closing it returns to play.
+    fn open_map(&mut self) {
+        if self.menu.is_none()
+            && !self.pause.open
+            && let Some(g) = &self.game
+        {
+            self.controls.clear_held();
+            self.audio.pause_game(true);
+            self.pause.open_map(&g.world, true);
+            #[cfg(target_arch = "wasm32")]
+            web::set_playing(false);
+        }
+    }
+
     fn show_result(&mut self) {
         if self
             .game
@@ -984,6 +1000,11 @@ impl App {
                 .set_city_image(scene.level.files.name.clone(), img);
         }
         self.scene = Some(scene);
+        // Every level starts in clear weather, however long the menus took.
+        if let Some(o) = &mut self.overlay {
+            o.atmosphere
+                .restart_weather(self.started.elapsed().as_secs_f64());
+        }
         log::info!("city uploaded in {} ms", started.elapsed().as_millis());
         if let Some(w) = &self.window {
             w.request_redraw();
@@ -1030,16 +1051,8 @@ impl App {
             self.pause_game();
         }
         // Direct Map hotkey (`M` by default) or gamepad Select: open the Map Screen straight from gameplay.
-        if (self.controls.take_map_toggle() || gp_nav.map)
-            && self.menu.is_none()
-            && !self.pause.open
-            && let Some(g) = &self.game
-        {
-            self.controls.clear_held();
-            self.audio.pause_game(true);
-            self.pause.open_map(&g.world, true);
-            #[cfg(target_arch = "wasm32")]
-            web::set_playing(false);
+        if self.controls.take_map_toggle() || gp_nav.map {
+            self.open_map();
         }
         let pause_open = self.pause.open;
         let effective_paused = self.controls.paused || pause_open;
@@ -1057,7 +1070,11 @@ impl App {
                     driving_tank: g.world.driving_tank(),
                 });
         #[cfg(target_arch = "wasm32")]
-        if self.menu.is_none() && !pause_open && self.game.is_some() {
+        if self.menu.is_none()
+            && !pause_open
+            && let Some(g) = &self.game
+        {
+            web::set_weapon_choice(g.world.arms.can_cycle());
             web::set_control_mode(if play_ctx.driving_tank {
                 "tank"
             } else if play_ctx.driving {
@@ -1742,6 +1759,12 @@ impl ApplicationHandler<UserEvent> for App {
                     self.pause_game();
                 }
             }
+            #[cfg(target_arch = "wasm32")]
+            UserEvent::Map => {
+                if !self.in_launcher {
+                    self.open_map();
+                }
+            }
             UserEvent::Touch(b, down) => {
                 if !self.in_launcher && self.menu.is_none() && !self.pause.open {
                     self.controls.touch(b, down)
@@ -2088,6 +2111,10 @@ pub fn run_web(canvas_id: &str) {
     let proxy = event_loop.create_proxy();
     web::set_pause_sink(move || {
         let _ = proxy.send_event(UserEvent::Pause);
+    });
+    let proxy = event_loop.create_proxy();
+    web::set_map_sink(move || {
+        let _ = proxy.send_event(UserEvent::Map);
     });
     let proxy = event_loop.create_proxy();
     web::set_touch_sink(move |b, down| {

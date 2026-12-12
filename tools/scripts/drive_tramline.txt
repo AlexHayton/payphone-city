@@ -1,0 +1,16 @@
+# Over San Andreas's tram lines, which are part of the street.
+#
+# The tracks run north and south through the junction at x 109 on layer 2.
+# From (105,102) the car heads east over them, stops and lets him out on
+# the far side. Trams' track is road with the railway bit set; the original
+# lets cars over it, and the fleet's cars are only kept from turning along
+# it.
+#
+# section: 102
+# expect: car: out at (3643,
+# reject: car: wall hit
+drive 0 105 102 64
+run 100 1 0 0 0
+run 56 0 0 0 1
+enter
+wait 56
