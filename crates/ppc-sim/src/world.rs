@@ -1503,6 +1503,7 @@ impl World {
             0
         };
         self.peds.set_cop_shoot(shoot_mode);
+        self.peds.set_cop_pulls_out(self.score.guilty);
         while let Some((si, sx, sy, sl, sa)) = self.peds.cop_shot() {
             let w = weapons::ped_gun(self.peds.p[si].weapon);
             if self.weapons.fire(w, sx, sy, sl, sa, false, Some(si))
@@ -1627,6 +1628,43 @@ impl World {
                 ));
             }
         }
+        // The cops' calls: the ones a cop on foot makes at the arrest, and "hold it" at a shot
+        // or a stolen car, from the nearest cop on foot or in a police car, when there is
+        // heat (the sound layer drops it past sixteen blocks).
+        for (kind, ped, x, y, layer) in self.peds.take_shouts() {
+            self.audio.push(crate::audio::AudioEvent::CopShout {
+                kind,
+                ped,
+                x: x as i32,
+                y: y as i32,
+                layer,
+            });
+        }
+        let call = std::mem::take(&mut self.score.shout);
+        if call != 0 && self.score.level > 0 {
+            let (px, py) = self.view_centre();
+            let foot = self.peds.nearest_cop(px, py);
+            let car = self.traffic.cars[..self.traffic.n]
+                .iter()
+                .filter(|c| !c.done && c.cop >= 2)
+                .min_by_key(|c| ((c.x - px) >> 16).abs() + ((c.y - py) >> 16).abs())
+                .map(|c| (0u8, c.x, c.y, c.layer));
+            let near =
+                |c: &(u8, i64, i64, i32)| ((c.1 - px) >> 16).abs() + ((c.2 - py) >> 16).abs();
+            let from = match (foot, car) {
+                (Some(f), Some(c)) => Some(if near(&f) <= near(&c) { f } else { c }),
+                (f, c) => f.or(c),
+            };
+            if let Some((ped, x, y, layer)) = from {
+                self.audio.push(crate::audio::AudioEvent::CopShout {
+                    kind: call,
+                    ped,
+                    x: x as i32,
+                    y: y as i32,
+                    layer,
+                });
+            }
+        }
         if let Some((yx, yy, yl)) = self.traffic.yell.take() {
             self.audio.push(crate::audio::AudioEvent::StreetYell {
                 x: yx as i32,
@@ -1637,7 +1675,8 @@ impl World {
         }
         while let Some((cx, cy, cl, ca)) = self.traffic.take_roadblock_cop() {
             if self.peds.spawn_cop(cx, cy, cl, ca) {
-                self.peds.post_last_cop();
+                let gun = if self.score.level >= 4 { 2 } else { 0 };
+                self.peds.post_last_cop(gun);
             }
         }
         if self.peds.cop_event()

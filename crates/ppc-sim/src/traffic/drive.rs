@@ -1119,7 +1119,13 @@ impl Traffic {
                 let (fdx, fdy) = heading_step(angle);
                 let behind = (bx - pbx) * fdx + (by - pby) * fdy;
                 let side = ((pbx - bx) * fdy - (pby - by) * fdx).abs();
-                if (1..=10).contains(&behind) && side <= 2 && self.uturn_try(map, idx, bx, by) {
+                // Measured by the owner in the original: a chasing police car never swings
+                // round (a hunter of a script does).
+                if self.cars[idx].cop != 2
+                    && (1..=10).contains(&behind)
+                    && side <= 2
+                    && self.uturn_try(map, idx, bx, by)
+                {
                     self.cars[idx].uturn_cool = 75;
                     self.cars[idx].cop_re = 0;
                     self.stat_cop_uturns += 1;
@@ -1133,29 +1139,32 @@ impl Traffic {
                 && ddx <= COP_STOP_BLOCKS
                 && ddy <= COP_STOP_BLOCKS
                 && Self::is_slow(self.pl_speed, self.pl_still);
+            // A police car that has got ahead of a man driving on does not ram him: it
+            // stops where it is, across his way, and he has to swerve (owner, in the
+            // original). Ahead is within the reach along his heading and a lane and a
+            // half either side of it.
+            let in_path = {
+                let (vx, vy) = (self.pl_vx >> 8, self.pl_vy >> 8);
+                let vm = vx.abs().max(vy.abs()) + vx.abs().min(vy.abs()) / 2;
+                let (rx, ry) = (
+                    (self.cars[idx].x - self.pl_x) >> FP,
+                    (self.cars[idx].y - self.pl_y) >> FP,
+                );
+                let (dot, cross) = (rx * vx + ry * vy, (rx * vy - ry * vx).abs());
+                self.wanted_in_car
+                    && vm > 0
+                    && !Self::is_slow(self.pl_speed, self.pl_still)
+                    && dot > 0
+                    && dot <= i64::from(COP_STOP_BLOCKS) * 32 * vm
+                    && cross <= COP_PATH_HALF_PX * vm
+            };
             let c = &mut self.cars[idx];
-            // Both cars stopped (AmiGTA1, as above): him in a car, it closes in before
-            // it brakes, unless it cannot get there (ours: the distance and
-            // the time it gives itself).
-            // Once there, it stays stopping for as long as he stays slow
-            // and in reach, though he rolls on a little while it brakes.
-            if stop_car && c.cop == 2 {
-                let near = ((self.pl_x - c.x) >> FP).abs() <= COP_CLOSE_PX
-                    && ((self.pl_y - c.y) >> FP).abs() <= COP_CLOSE_PX;
-                c.cop_close = if near {
-                    COP_CLOSE_STUCK + 1
-                } else {
-                    (c.cop_close + if c.still { 4 } else { 1 }).min(COP_CLOSE_STUCK + 1)
-                };
-            } else {
-                c.cop_close = 0;
-            }
-            let close = !stop_car || c.cop_close > COP_CLOSE_STUCK;
+            // Within reach of a slow player it brakes where it is, off his screen
+            // if he sat still while it was far (owner, in the original).
             if c.cop == 2
                 && c.hunt == 0
                 && c.layer == self.pl_layer
-                && (stop_foot || stop_car)
-                && close
+                && (stop_foot || stop_car || in_path)
             {
                 if c.speed > c.brake {
                     c.speed -= c.brake;
@@ -1164,7 +1173,9 @@ impl Traffic {
                 }
                 c.hold = hold::QUEUE;
                 // The driver gets out once his own car has stopped too.
-                if c.speed < PL_SLOW {
+                if !(stop_foot || stop_car) {
+                    c.cop_wait = 0;
+                } else if c.speed < PL_SLOW {
                     c.cop_wait += 1;
                 }
                 if c.cop_wait >= COP_OUT_TICKS && self.cop_out_req.is_none() {
@@ -2084,7 +2095,34 @@ impl Traffic {
                     };
                     let my_cross = if c.lane_axis != 0 { c.y } else { c.x };
                     if (0..=5 * 32).contains(&along) && ((pl_cross - my_cross) >> FP).abs() <= cut {
-                        c.lane_off = pl_cross;
+                        // Only across road: his line may lie on the pavement
+                        // beside the street, and a car steered onto it has no
+                        // road to drive on (it stalled at the corner).
+                        let axis = c.lane_axis;
+                        let (mb, pb) = (my_cross >> BS, pl_cross >> BS);
+                        let (bx0, by0) = (c.x >> BS, c.y >> BS);
+                        let step = (pb - mb).signum();
+                        let mut last = mb;
+                        let mut k = mb;
+                        while k != pb {
+                            k += step;
+                            let (qx, qy) = if axis != 0 { (bx0, k) } else { (k, by0) };
+                            if !roads::drivable(map, qx as i32, qy as i32, c.layer) {
+                                break;
+                            }
+                            last = k;
+                        }
+                        c.lane_off = if last == pb {
+                            pl_cross
+                        } else {
+                            // The far edge of the last road block towards him.
+                            let edge = if step > 0 {
+                                (last * 32 + 26) << FP
+                            } else {
+                                (last * 32 + 6) << FP
+                            };
+                            edge.clamp((last * 32 + 6) << FP, (last * 32 + 26) << FP)
+                        };
                     }
                 }
                 move_face = if !self.is_junction(bx, by, layer) {

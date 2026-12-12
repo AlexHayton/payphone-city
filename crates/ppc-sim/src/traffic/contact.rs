@@ -580,7 +580,15 @@ impl Traffic {
                 )
             };
             let inertia = i64::from(oi.moment).max(1);
-            if vrel > KNOCK_HARD {
+            if o.cop == 2 || o.hunt != 0 {
+                // A chaser is not knocked loose (the original, probed on a long
+                // road, `docs/M6B_PROBES.md`): its speed collapses to the car's at
+                // the touch, then it keeps its foot down and shoves him along,
+                // a car's length behind, as long as the road lasts. The player's
+                // share of the impulse is above; his speed is not halved.
+                o.speed = o.speed.min(pspd.max(SPEED_UNIT));
+                o.hold = hold::NONE;
+            } else if vrel > KNOCK_HARD {
                 // A crash: the original's push, the striker's step plus the
                 // line between them, scaled by its capped mass.
                 let am = pm.min(HIT_MASS_CAP);

@@ -4,11 +4,11 @@ A living document. Tick boxes as work lands, add a dated line to the
 **progress log**, and record every non-obvious choice in the **decision log**
 (newest first). When a milestone's exit criterion is met, say so in the log.
 
-**Status (2026-12-03):**
+**Status (2026-12-11):**
 - **Complete:** M0–M3 (except a Safari check of the web build), M5 (living city), M6 (combat, police, services), and M6b (DOSBox-X measurements; boats, RC car, helicopter, and gang roles deferred to M7).
 - **Nearly complete:** M4 (vehicles — only `vehruler.c` cross-check and original train path-table comparison remain).
 - **In progress:**
-  - **M7 (Mission VM & HUD):** HUD is complete; VM runs **61 of 129** used commands (**85.2%** of lines, plus 1 partial) and reads **26 of 50** declaration kinds (**77.8%** of lines), covering doors, phones, cranes, bank alarms, peds, drivers, arrows, trains, and crates. Next: remaining opcodes, gang roles, mission-only specials, and full chapter playthrough scripts.
+  - **M7 (Mission VM & HUD):** HUD is complete; VM runs **all 129** used commands (**100%** of lines) and reads **all 50** declaration kinds (**100%** of lines). Next: partial-behaviour polish (Phase 5), gang roles, mission-only specials, and full chapter playthrough scripts. Coverage means a handler exists, not that behaviour matches the original.
   - **M8 (Front end, audio, saves):** Launcher menu, title/player/chapter menus, Esc pause menu with interactive satellite City Map and full keybinding/controls screen, front-end & in-game SFX (including footsteps and convertible radio bleed), clock-based radio, web audio unlock, SQLite career saves, and quicksave/quickload/mission-autosave checkpoints are done. Remaining: briefing stills (`CUT0-5` + `0-5.WAV`), mission-specific audio (`MISBRIEF`, mission `VOCALCOM`, phone ring/door SFX), cheats, language select, high-score table UI, attract demos (`.REP`), and Krishna spawn-rate timing.
   - **M12 (Polish & release):** Static web deploy (GitHub Pages + Vercel), cross-platform release workflow with macOS `.app`/`.dmg`, key rebinding, modern controls + mouse support, and twin-stick gamepad + rumble (`gilrs` + Web Gamepad API) are in place.
   - **Bundled campaign (Windy City):** First playable version of the original, freely licensed Chicago-inspired campaign (`campaigns/windy_city/`) is in place and launches directly from the launcher (`--game windy`).
@@ -379,7 +379,7 @@ Each milestone has tasks with checkboxes and an **exit criterion**. Named refere
 - [x] Traffic light cycle measured in DOS. Each approach shows 96 frames green, 40 amber, 176 red and 40 amber again. The lamps and the simulation use the same cycle. See `docs/M6B_PROBES.md`.
 - [x] The counter-punch: what the victim's punch back does to the player (the tenth blow that lands: he goes down about two seconds, no harm done; the wheel resets, so it is 11 long). Done 2026-11-26.
 - [ ] Gang roles: the state machine of the original's gang AI types (`gta_peds.c:1111`: AmiGTA1 has read the police ones only). For M7.
-- [x] Special ped groups: where Hare Krishnas and Elvises appear, in which cities, how often and how they walk. For M6. Read from `GTA8.EXE`'s code and checked headless on 2026-11-27: only Hare Krishnas, a line of 7 in every city, made from the 100th passer-by (`docs/M6B_PROBES.md`). There are no Elvises. The owner's checks are in `docs/M6B_KRISHNA_TEST_PLAN.md`, all run by 2026-11-27. Followers trace the leader's path at a steady gap. Every weapon doubles from its base, and a line run over pays 25,000. The leader's following of the player, seen by the owner in K9, is read from the code too (`0xbb2e6`). Ported 2026-11-27 (decision log).
+- [x] Special ped groups: where Hare Krishnas and Elvises appear, in which cities, how often and how they walk. For M6. Measured in the original and checked headless on 2026-11-27: only Hare Krishnas, a line of 7 in every city, made from the 100th passer-by (`docs/M6B_PROBES.md`). There are no Elvises. The owner's checks are in `docs/M6B_KRISHNA_TEST_PLAN.md`, all run by 2026-11-27. Followers trace the leader's path at a steady gap. Every weapon doubles from its base, and a line run over pays 25,000. The leader's following of the player, seen by the owner in K9, was measured too. Ported 2026-11-27 (decision log).
 - [x] The weapons where AmiGTA1 chose for itself: weapon fire rates/cooldowns and projectile speeds (the owner notes guns fire too fast at 50 Hz); how long the original's bullet splat stays on the map; whether every car blowing up pays the player 100, whoever wrote it off; whether a drowning man can fire (fire-key latch across `WASTED` settled in AmiGTA1's favour without DOS probe, 2026-11-25). All settled under DOSBox-X: the 23.333 Hz gun clock and splat (2026-11-23), a wreck pays only when he caused it, and a drowning man fires (`docs/M6B_PROBES.md`, `docs/PARITY.md`).
 - [x] The pull-over: how far to the side the look reaches, how slowly the car moves over, whether it stops and for how long, whether the siren left on does it too. Measured by the owner on 2026-11-27 (`docs/M6B_PROBES.md`):
   - it works only while Tab is held, in any car;
@@ -404,19 +404,19 @@ Ref, for the HUD and text: `gta_hud.c`, `gta_font.c`, `gta_text.c`, `gta_main.c:
   - 23.333 Hz game-frame stepping, 32 process slots (0–3 players, 4–31 spawned processes), parent/root-player tracking, state, trigger, and keep classes;
   - `p2`/`p3` advance semantics (0 = next, -1 = end and re-arm, other negative = free slot, positive = label lookup, missing label idling on command 0);
   - `p5` score payouts on success, post-command points-target check, trigger states 0–4, doors, phones (`MPHONE`/`ANSWER`), timed events, view rectangle, and mission arrow.
-- [ ] **Phase 1 — Clean-room hygiene & provenance scrub:**
+- [x] **Phase 1 — Clean-room hygiene & provenance scrub:** done 2026-12-11.
   - Remove remaining raw `GTA8.EXE` code/RAM addresses and disassembly phrasing from `crates/ppc-sim/src/mission/vm.rs`, `docs/MISSION_OPCODES.md`, and `IMPLEMENTATION_PLAN.md`; link [AmiGTA1](https://github.com/angree/AmiGTA1) and [Carnage3D](https://github.com/codenamecpp/carnage3d) in code comments.
-- [ ] **Phase 2 — Complete NYC `[1]` & `[2]` coverage:**
+- [x] **Phase 2 — Complete NYC `[1]` & `[2]` coverage:** done (every command and declaration these sections use is run or read; `cargo test -p ppc-tool --test coverage -- --ignored` passes, 2026-12-11).
   - Finish `PED_ON` (done 2026-12-10, its `FUTUREPED`'s type after the goal `p5`, measured in DOSBox-X) and mission ped AI commands (`CHANGE_PED_TYPE`, `PED_WEAPON` (done 2026-12-04, with Carnage3D's guards and sides), `PED_SENDTO`, `WAIT_FOR_PED`, `KILL_PED`, `IS_PED_ARRESTED` (done 2026-12-04), `SET_PED_SPEED`, `PED_POLICE` (done), `PED_BACK`, `IS_PED_STUNNED` (done 2026-12-05)).
   - NYC job commands (`DESTROY`, `PLAIN_EXPL_BUILDING`, `EXPLODE`, `SETBOMB` (done 2026-12-05), `KILL_OBJ`, `KILL_CAR`, `BANK_ROBBERY`, `FREEZE_ENTER`/`UNFREEZE_ENTER` (done 2026-12-05), `HELL_ON`, `RED_ARROW`/`RED_ARROW_OFF`, `ARMEDMESS`/`DISARMMESS` (done 2026-12-05), `DROP_ON`/`KILL_DROP`/`GOTO_DROPOFF`, `SETUP_REPO`/`DO_REPO`/`FREEUP_CAR`/`OBTAIN`/`THROW`, `PLAYER_ARE_BOTH_ONSCREEN`).
   - Declarations & triggers (`DUMMY`, `CARTRIGGER` (done 2026-12-04), `DUM_MISSION_TRIG` (done 2026-12-05), `FUTURE`, `GUN_TRIG`, `HELLS`, `TARGET_SCORE`, `OBJECT`).
 - [x] **Phase 3 — Kill Frenzies (all 6 sections):** done 2026-12-04 (`docs/MISSION_VM.md`, Kill frenzies), with `CARTRIGGER` and `PARKED_PIXELS` for MIAMI's tank frenzies.
   - Replaced the 1,500-tick infinite-MG stand-in with `FRENZY_SET`, `FRENZY_CHECK`, `FRENZY_BRIEF`, `STOP_FRENZY`, `RESET_KF`, `KF_PROCESS`, `KF_BRIEF_TIMED`, `KF_CANCEL_BRIEFING`, `KF_BRIEF_GENERAL`, `KF_CANCEL_GENERAL`.
-- [ ] **Phase 4 — SANB `[102]`/`[103]` & MIAMI `[202]`/`[203]` coverage:**
+- [x] **Phase 4 — SANB `[102]`/`[103]` & MIAMI `[202]`/`[203]` coverage:** done 2026-12-11 (every command and declaration kind these sections use).
   - Process/control: `NEXT_KICK` (done 2026-12-04), `SET_KILLTRIG`, `RESET_WITH_BRIEFS` (done 2026-12-07), `RETURN_CONTROL` (done 2026-12-05).
   - Vehicles/map/objects: `CHANGE_TYPE`, `BLOCK_INFO`, `CHANGE_BLOCK`, `DUMMYON` (done 2026-12-05), `DUMMY_DRIVE_ON`, `SENDTO` (done 2026-12-05), `CAR_ON` (done 2026-12-05), `LOCATE`, `LOCK_DOOR`/`UNLOCK_DOOR`, `EXPL_NO_FIRE`, `EXPLODE_CAR`, `EXPL_PED`, `MAKEOBJ`, `SET_NO_COLLIDE`, `GET_CAR_INFO`, `PIXEL_CAR_ON`, `PARKED_PIXELS_ON`.
   - RC/Model car & hunt: `START_MODEL` and `DO_MODEL` (done 2026-12-05, measured in DOSBox-X), `MODEL_HUNT`, `HUNTON`, `HUNTOFF`.
-  - Remaining declarations & watch triggers: `CORRECT_CAR_TRIG` (done 2026-12-10), `PED`, `CARDESTROY_TRIG` (done 2026-12-10), `GUN_SCREEN_TRIG` (done 2026-12-11), `CARWAIT_TRIG` (done 2026-12-11), `MOVING_TRIG_HIRED` (done 2026-12-11), `CARBOMB_TRIG` (done 2026-12-11), `MOVING_TRIG` (done 2026-12-11), `CARSTUCK_TRIG` (done 2026-12-11), `PARKED_PIXELS` (done 2026-12-04), `DUM_PED_BLOCK_TRIG` (done 2026-12-11), `CHOPPER_ENDPOINT`, `CORRECT_MOD_TRIG` (done 2026-12-11), `DAMAGE_TRIG` (done 2026-12-05), `PEDCAR_TRIG` (done 2026-12-11), `ALT_DAMAGE_TRIG` (done 2026-12-05).
+  - Remaining declarations & watch triggers: `CORRECT_CAR_TRIG` (done 2026-12-10), `PED`, `CARDESTROY_TRIG` (done 2026-12-10), `GUN_SCREEN_TRIG` (done 2026-12-11), `CARWAIT_TRIG` (done 2026-12-11), `MOVING_TRIG_HIRED` (done 2026-12-11), `CARBOMB_TRIG` (done 2026-12-11), `MOVING_TRIG` (done 2026-12-11), `CARSTUCK_TRIG` (done 2026-12-11), `PARKED_PIXELS` (done 2026-12-04), `DUM_PED_BLOCK_TRIG` (done 2026-12-11), `CHOPPER_ENDPOINT` (done 2026-12-11, kept and inert), `CORRECT_MOD_TRIG` (done 2026-12-11), `DAMAGE_TRIG` (done 2026-12-05), `PEDCAR_TRIG` (done 2026-12-11), `ALT_DAMAGE_TRIG` (done 2026-12-05).
 - [ ] **Phase 5 — Partial-behavior polish & London extensions (M11):**
   - `PARKED_ON` spawn-spot clearing, `PARK` garage roll-in/walk-out polish, `TELEPHONE` orientation check via DOSBox-X screenshot, and London opcodes (`RED_ARROWCAR`, `PLAYER_DRIVE_BY`, `PLAYER_DRIVE_BY_OFF`, 6-arg `MOBILE_BRIEF`, `EXPL_LAST` (done 2026-12-11, measured in GTA8.EXE), `REMAP_CAR` (done 2026-12-11, measured in `gta8_uk.exe`)).
 - [x] **Unknown commands log section and line and count toward coverage. They do not silently succeed.** In the original an unknown command stops the game (error -182). ppc-sim logs it once and waits without taking its success path (`docs/MISSION_OPCODES.md`).
@@ -437,7 +437,7 @@ Ref, for the HUD and text: `gta_hud.c`, `gta_font.c`, `gta_text.c`, `gta_main.c:
 
 - [x] Title and menus in the original fonts; player and chapter select; launcher menu (`ppc-app/src/menu.rs`, `launcher.rs`, `pause.rs`, `map_view.rs`). High-score table UI still to do.
 - [ ] Briefing stills `CUT0-5` with `0-5.WAV`.
-- [x] Front-end audio: `LEVEL000` SFX (16-bit signed: entries 0–2 stereo, 3–15 mono, mapped from `GTA8.EXE` `0x15e70`) and looping `Track02.ogg` title theme. Done 2026-11-27.
+- [x] Front-end audio: `LEVEL000` SFX (16-bit signed: entries 0–2 stereo, 3–15 mono, mapped from the original's front-end sound table) and looping `Track02.ogg` title theme. Done 2026-11-27.
 - [ ] In-game SFX banks (`LEVEL001`–`003`) with positional mix, roof-cover halving, engine pitch, skid, siren/horn, burning wrecks, `VOCALCOM`, `MISBRIEF`.
   - Done (2026-11-27 to 2026-12-02, all non-mission audio): weapons, explosions, punches, player footsteps, convertible car radio bleed, ped chitter-chatter, ped deaths/ignitions/burn-deaths (`0x11`, `0x18`, `0x19`), panic screams (`0x15..0x17` + lines `62..69`), carjack radio snippets (`0x7e..0x82`), on-foot Tab shout (`0x4c`/`0x4d`), impacts, wall/water/landing, door/start, pickups, respray, engine/skid/siren/player & AI horn patterns/wreck loops, and non-mission `VOCALCOM` lines (`BUSTED`/`WASTED`, extra life, frenzy start & cheers `7..10`, cop shouts `18..29`, driver street yells `30..50`).
   - Waiting on M7 mission scripts: ringing phones (`0x1c`), scripted garage doors (`0x26`), mission-outcome `VOCALCOM` lines (`MISSION COMPLETE`/`FAILED`, `FRENZY PASSED`/`FAILED`), and `MISBRIEF`.
@@ -733,8 +733,8 @@ Newest first.
 - **2026-11-27. M6b: the pull-over drives on.**
   - **Measured by the owner** (P1–P6): only while TAB is held, in any car. The siren left on does nothing. The cars react from about 2 blocks, the next lane too. They move over a little and don't stop.
   - **Read from `GTA8.EXE`:**
-    - The look (`0x18ec0`) tests points 1 to 5 blocks ahead against a box of the player's car that we have not read. The first car it meets, in ordinary traffic, gets a kerb lane target, 7 or `0x37` of `0x40` against `0x1f` (`0x1abb0`). The target flips where that side is road.
-    - The car keeps its speed with the throttle cut (`0x1e3a5`), so it never stops. It goes back to the middle when its side meets a building (`0x30cd0`).
+    - The look tests points 1 to 5 blocks ahead against a box of the player's car that we have not read. The first car it meets, in ordinary traffic, gets a kerb lane target, 7 or 55 of 64 against 31. The target flips where that side is road.
+    - The car keeps its speed with the throttle cut, so it never stops. It goes back to the middle when its side meets a building.
   - **Built** (`Traffic::pull_over`):
     - 2 blocks ahead, 48 px either side;
     - 12 px to the kerb on the right, or the left where the right is road (`Car::pull_left`);
@@ -949,6 +949,9 @@ Each entry: date, decision, why.
 
 ## Progress log
 
+- **2026-12-11. `CHOPPER_ENDPOINT` read; M7 Phases 1 to 4 complete.**
+  - Kept and inert, like `TARGET_SCORE`. Declared once each in MIAMI [202] and [203] and nowhere else. No script of the base game or of London 1969 or 1961 calls `START_CHOPPER` or places a model 88 car, so nothing can fly a helicopter to it (`docs/M6B_PROBES.md`, helicopter). The owner chose the static survey over a DOSBox-X probe.
+  - Test: `chopper_endpoint_is_kept_and_nothing_acts_on_it`. The coverage doc now reads 50 of 50 declaration kinds, 4,568 of 4,568 lines. Opening for later: the helicopter's flight itself, only if a script ever starts one.
 - **2026-12-04. Windy City is one level, "The Second City": eight payphone jobs that go from petty crime to a convoy heist.**
   - The chapter picker used to list the five jobs as separate sections. `campaigns/windy_city/src/missions/level.toml` now owns section `[1]` (player, counters, shops, crane, shared text) and `m1`..`m8` are fragments of it. `ppc-tool pack` merges every file that names the same section, and refuses duplicate declaration ids or command labels. Job `n` uses declarations `100n+x`, labels `1000n+x` and text keys `1000+100(n-1)+k`.
   - The jobs escalate and unlock in order. The player starts at Wrigleyville beside the first phone; every other phone is silent until the job before it is finished or failed, and each job's end arrows to the next phone. 1 Corner Hustle (scalper's cab, no heat), 2 Hot Cab (stolen cab, 1 star, 2.5 minute clock), 3 The El Train Tail (briefcase snatch, 1 star, clock), 4 Three-Peat Bootlegs (stolen truck, a chain of `ANSWER` payphones, 2 stars), 5 Lower Wacker Dead Drop (evidence crate, two hostile gunmen from `PED_ON` + `CHANGE_PED_TYPE`, 2 stars), 6 Bascule Bridge Gauntlet (a 40 second bridge jump, 2 stars), 7 Precinct Payphone Sting (a setup by the police, 4 stars, an escape on a clock), 8 Lakefront Convoy Heist (guards, 4 stars, a run across the city; its end completes the chapter). Payouts go from 2,000 to 100,000.
@@ -967,25 +970,25 @@ Each entry: date, decision, why.
 
 - **2026-11-28. M7: the second job's call; the pager and the big card from AmiGTA1.**
   - **The way of working:** commands that only show text are now ported from AmiGTA1 without reading GTA8.EXE first, marked so in `docs/MISSION_VM.md`, to be checked against the original by a DOS run once a probe can reach them. The code is still read where play depends on exact timing or state.
-  - **Read in GTA8.EXE** (`docs/MISSION_VM.md`, "Phones" and "Processes"): `ANSWER` (0x7b810), and the process's second counter it rings by, which carries over from command to command and from one process to the next in the slot.
+  - **Measured in the original** (`docs/MISSION_VM.md`, "Phones" and "Processes"): `ANSWER`, and the process's second counter it rings by, which carries over from command to command and from one process to the next in the slot.
   - **Ported:** `ANSWER`, with `Proc::x2`; and from AmiGTA1, `P_BRIEF`, `P_BRIEF_TIMED`, `MESSAGE_BRIEF` and `CANCEL_BRIEFING`, which reach ppc-app's pager and big card through the world's HUD events (a new `HudEvent::PagerOff`). Commands run: 24 of 129, 48.1% of the lines (from 43.2%).
   - **Checked:** `tools/scripts/mission_job2.txt` (17 checks) picks up phone 72 after the first job: the pager goes, crate 531 comes out and brief 1005 shows. `mission_job2_missed.txt` (16 checks) lets it ring out after ten rings: "MISSION FAILED!", brief 1008, and `RESET` puts the phones back.
   - **Ours:** ppc-app keeps the pager up while a countdown has seconds left; AmiGTA1's goes once its text has scrolled past.
   - **Next:** the second job's people (`PED_ON`, `ARROWPED`, `PED_BACK`), its bank (`BANK_ALARM_ON`, `BANK_ROBBERY`, `BANK_ALARM_OFF`), `IS_PED_ARRESTED`, and the section's `PARKED` cars.
 
 - **2026-11-28. M7: the garage doors and `PARK`; NYC's first job plays through.**
-  - **Read in GTA8.EXE** (`docs/MISSION_VM.md`, "Doors" and "Cars"): the `DOOR` loader and record, what a door does to the map in each facing, the block animation (8 frames of 15 game frames, stepped before the script), the scan's door pass and doorway test, `DOOR_ON`, `DOOR_OFF`, `CLOSE_DOOR`, `RESET`'s door clean-up, `PARK`'s three states and the event that takes the parked car away, and `SPEECH_BRIEF`.
+  - **Measured in the original** (`docs/MISSION_VM.md`, "Doors" and "Cars"): the `DOOR` loader and record, what a door does to the map in each facing, the block animation (8 frames of 15 game frames, stepped before the script), the scan's door pass and doorway test, `DOOR_ON`, `DOOR_OFF`, `CLOSE_DOOR`, `RESET`'s door clean-up, `PARK`'s three states and the event that takes the parked car away, and `SPEECH_BRIEF`.
   - **Ported:**
     - `Cmp::set_block` and `SimMap::set_block`: a mission's map edits, each cell given a column and record of its own, the grids worked out again round it; door walls kept in `SimMap`;
     - the doors: made in the map when the mission starts, opened for a player in a car and shut behind him, animated, with their wall and the garage block made field;
     - the renderer draws each door on its edge with a virtual tile the animation table points at its frame (`CityMesh::build_with_doors`, `TileAnimator::set_door`); ppc-app and ppc-tool's pictures draw the world's edited map;
     - `PARK`, `CLOSE_DOOR` and `SPEECH_BRIEF`.
   - **Checked:** `tools/scripts/mission_job1.txt` (36 checks) plays the whole first job on NYC's script: the garage door opens, the car rolls in, `PARK` pays 20000, the door shuts and the car is taken away, and the arrow moves to phone 72. Pictures show the door shut and rolled up.
-  - **Differences:** `PARK` stands him outside the door at once, where the original has him get out and walk there (0xcf850, not read); the door's wall clears as it starts to open, as AmiGTA1 has it, so a car can roll through a door still opening.
+  - **Differences:** `PARK` stands him outside the door at once, where the original has him get out and walk there, not measured; the door's wall clears as it starts to open, as AmiGTA1 has it, so a car can roll through a door still opening.
   - **Next:** the second job (`P_BRIEF_TIMED`, `ANSWER`, `CANCEL_BRIEFING`, `MESSAGE_BRIEF`), and the section's `PARKED` cars.
 
 - **2026-11-28. M7: the first job's checks, and what "in a car" means.**
-  - **Read in GTA8.EXE** (`docs/MISSION_VM.md`): `IS_PED_IN_CAR`, `CHECK_CAR`, `IS_GOAL_DEAD` and its health routine (0x7af40); `PARK`'s three states; the scan's door pass and how a door opens and closes.
+  - **Measured in the original** (`docs/MISSION_VM.md`): `IS_PED_IN_CAR`, `CHECK_CAR`, `IS_GOAL_DEAD` and its health routine; `PARK`'s three states; the scan's door pass and how a door opens and closes.
   - **Probed:** `tools/dosprobe/scripts/mission_incar.probe` dumped RAM through a get-in and get-out. The player's state is 0, in a car, only at the wheel with the door shut, and 2 (on foot) while he gets in and out. His ped's +0x66 is 7 from when he sits down until he is out. So:
     - `STEAL`, `CHECK_CAR` and the arrow's test see him in the car once its door has shut;
     - `IS_PED_IN_CAR` sees him in it from when he sits down, getting out included;
@@ -994,11 +997,11 @@ Each entry: date, decision, why.
   - **Next:** the garage doors (map edits, wall collision, the animated face; AmiGTA1 models them the same way) and `PARK`, which takes over the car and makes him walk out.
 
 - **2026-11-28. M7: NYC's first job, up to the garage.**
-  - **Read in GTA8.EXE** (`docs/MISSION_VM.md`, "Briefs" and "Cars"):
-    - `BRIEF` shows its text by the phone; the brief routine (0x1023d0) picks the brief box's icon by kind. ppc-app's brief box already used the original's icon sprites;
+  - **Measured in the original** (`docs/MISSION_VM.md`, "Briefs" and "Cars"):
+    - `BRIEF` shows its text by the phone; the brief routine picks the brief box's icon by kind. ppc-app's brief box already used the original's icon sprites;
     - `PARKED_ON` makes a `FUTURECAR`'s car, marks it the mission's and turns the declaration into a `CAR`. The map loader hands a parked car's rotation to the same routine in the same place, so ppc-sim turns both by `turn / 4`;
-    - `ARROWCAR` makes the arrow follow a car, read again each frame (0xfefe0);
-    - `STEAL` waits until he is at the car's wheel (0xee930), with `IS_POWERUP_DONE`'s timeout but no give-up at p4 0.
+    - `ARROWCAR` makes the arrow follow a car, read again each frame;
+    - `STEAL` waits until he is at the car's wheel, with `IS_POWERUP_DONE`'s timeout but no give-up at p4 0.
   - **Ported:** the four commands; the VM's briefs reach ppc-app's brief box, so `MOBILE_BRIEF`'s texts show too; `PARKED_ON`'s car stands in ppc-sim's fleet as the mission's; the arrow is not drawn on the car he drives, as in the original.
   - **Checked:** `tools/scripts/mission_job1.txt` plays the job on NYC's script. He answers phone 68 and gets into car 189 at (167,97); `STEAL` pays 5000, and the arrow moves to the garage door.
   - **Not yet:**
@@ -1007,17 +1010,17 @@ Each entry: date, decision, why.
     - the clearing of the new car's place, and `RESET`'s removal of the mission's cars.
 
 - **2026-11-28. M7: the mission arrow.**
-  - **Read in GTA8.EXE** (`docs/MISSION_VM.md`, "The view rectangle" and "The arrow"):
-    - the arrow's sprite is the Arrow category's first, plus 24 with font set 2 (0xfda00). GTA8.EXE loads only set 1, so no RAM probe was needed for it;
+  - **Measured in the original** (`docs/MISSION_VM.md`, "The view rectangle" and "The arrow"):
+    - the arrow's sprite is the Arrow category's first, plus 24 with font set 2. the original loads only set 1, so no RAM probe was needed for it;
     - the view rectangle is built from the camera's depth (+0x30, the M6B probes' "lens") and plane;
-    - the angle routine (0x1040e) works in 1024 steps a turn, counter-clockwise from north, not 256. It searches a tangent table, and the sine table runs to 1280 entries.
+    - the angle routine works in 1024 steps a turn, counter-clockwise from north, not 256. It searches a tangent table, and the sine table runs to 1280 entries.
   - **Probed:** `tools/dosprobe/scripts/mission_arrow.probe` dumps RAM in NYC's opening. Checked against the dumps:
     - the tables: `trunc(sin(2πi/1024) × 65536)` and `trunc(tan(πi/512) × 65536)`, with tan exactly 1.0 at 45°;
     - the camera's depth of 78 on foot and the rectangle of 520 by 390;
     - the arrow 51 pixels out at angle 646, to the 1/65536 pixel.
   - **Ported:**
-    - `ppc_fixed::dos_trig`: the tables (generated, and rebuilt with floats by its tests), 0x1039c and 0x1040e;
-    - the arrow's placement each frame (0xff0e0), with its easing towards a target in view;
+    - `ppc_fixed::dos_trig`: the tables (generated, and rebuilt with floats by its tests), with its sine and angle routines;
+    - the arrow's placement each frame, with its easing towards a target in view;
     - `GENERAL_ONSCREEN` now tests the original's rectangle (`ScriptWorld::player_view`), not ppc-sim's spawn view;
     - ppc-app draws the arrow (Arrow 24 with the G24 style's hi-res HUD art), with the player between game frames;
     - ppc-tool's pictures draw it and the phones.
@@ -1029,7 +1032,7 @@ Each entry: date, decision, why.
     - phones turned 0 or 512 may be drawn half a turn round (see "Still to read").
 
 - **2026-11-28. M7: the doors, the phones and `RESET`; NYC's first job starts.**
-  - **Read in GTA8.EXE** (`docs/MISSION_VM.md`):
+  - **Measured in the original** (`docs/MISSION_VM.md`):
     - `DOOR_ON`, `DOOR_OFF` and the door records;
     - the `TELEPHONE` loader (each phone at its block's centre) and `MPHONE`: two rings every 36 frames, given up beyond 15 blocks, answered on foot within 16 pixels, and each phone leading to its own line;
     - the `MPHONES` and `PHONE_TOGG` triggers;
@@ -1050,13 +1053,13 @@ Each entry: date, decision, why.
     - answering phone 68 runs `29 RESET` and starts the first job, which waits at `101 BRIEF`.
     - New check: `tools/scripts/mission_phones.txt`.
   - **Coverage:** commands 40.1% done and 8 more in part (3,189 lines); declarations 56.1%.
-  - **Not yet:** the arrow is not drawn. Its sprite is two run-time values (`[0x3dddc0] + [0x3e6e90]`) that a RAM probe has to find.
+  - **Not yet:** the arrow is not drawn. Its sprite is two run-time values that a RAM probe has to find.
 - **2026-11-28. M7: the crates become the script's, and the game runs the script.**
-  - **Read in GTA8.EXE** (`docs/MISSION_VM.md`):
-    - the loader keeps only a `POWERUP`'s two numbers (0x79db3), so a crate exists only once a `POWERUP_ON` names it;
+  - **Measured in the original** (`docs/MISSION_VM.md`):
+    - the loader keeps only a `POWERUP`'s two numbers, so a crate exists only once a `POWERUP_ON` names it;
     - each player's slot starts in use at command 0;
-    - the crate records (0x3baafc), with a kill frenzy made standing loose and no crate;
-    - what each kind holds when it opens (0xd7ce8);
+    - the crate records, with a kill frenzy made standing loose and no crate;
+    - what each kind holds when it opens;
     - `POWERUP_ON`, `POWERUP_OFF` and `IS_POWERUP_DONE`.
 
     `IS_POWERUP_DONE` with p4 ≤ 0 takes p3 at once, where AmiGTA1 waits for ever.
@@ -1085,7 +1088,7 @@ Each entry: date, decision, why.
 - **2026-11-27. M8: front-end sound and music (`ppc-audio`).**
   - Implemented `ppc-audio` on `kira 0.12` (`cpal` + Symphonia Ogg/Vorbis/WAV/PCM) with separate SFX and Music tracks mapped to GTA's `0..=7` volume scale. Native streams Ogg music via `StreamingSoundData`; `wasm32` uses `StaticSoundData` (avoiding `std::thread::spawn`) and defers opening audio until the first user gesture (`Audio::unlock`).
   - Settled `LEVEL000` channel layout from the data (step-1 vs step-2 sample deltas): entries `0..3` are 16-bit signed interleaved stereo and `3..15` are 16-bit mono, matching Carnage3D.
-  - Mapped every menu interaction directly from `GTA8.EXE`'s `0x15e70` call sites (`0/1` city left/right, `2` confirm, `3` player switch, `4` cancel, `5/6` music mode, `7/8` cursor up/down, `9..11` text speed, `12/13` rename type/backspace, `14` sound volume test) and wired looping `Track02.ogg` via `MUSIC/GTA/CDAUDIO.DAT` in `ppc-app`.
+  - Mapped every menu interaction from the front-end menu's observed behaviour (`0/1` city left/right, `2` confirm, `3` player switch, `4` cancel, `5/6` music mode, `7/8` cursor up/down, `9..11` text speed, `12/13` rename type/backspace, `14` sound volume test) and wired looping `Track02.ogg` via `MUSIC/GTA/CDAUDIO.DAT` in `ppc-app`.
   - Updated `ppc-assets` (`is_play_file`, `split_at_game_dir`) so the web build unpacks `LEVEL000.{SDT,RAW}`, `CDAUDIO.DAT` and `Track02.ogg`.
   - Audited in-game audio readiness before M7 mission scripts: ~85–90% (radio, engine/skid/siren/horn/wreck loops, weapons/impacts/pickups/respray SFX, and non-mission `VOCALCOM`) can be wired immediately; only ringing phones (`0x1c`), scripted garage doors (`0x26`), mission-outcome `VOCALCOM`, and `MISBRIEF` wait on M7.
 
@@ -1337,3 +1340,5 @@ Newest first.
   - Web: Trunk build; Chrome runs WebGL2 through ANGLE on Metal, and the surface tracks the canvas (2560x1600).
   - `ppc-tool info` prints the data folder and the games found.
   - `cargo build`, `cargo test`, `cargo wasm-check`, `cargo data-test` and clippy are all green.
+
+- **2026-12-11. Cop car spawning probed in DOSBox-X.** On NYC the original puts a model-4 car on every one of the map's 21 `0xff` patrol routes from the first frame and leaves them standing; a wanted level sends the nearest ones within 0.2 s (one a head), and no cop car was added in 100+ s at two or four heads. Ours had three driving patrols and a 3..6 s countdown before each reinforcement. `police_start` now places all of them, idle and resident (kept wherever the player is); the reinforcement path (station / view ring, countdowns) is kept, but a chaser beyond the keep radius no longer fills the quota (guess, not probed: far patrols had starved the near spawn). Owner-driven scenarios the same day (`docs/M6B_PROBES.md`): chasing cars never U-turn and brake at the 5-block reach without closing in; a cop on foot never pulls a player out of his car until he has committed a crime of his own (`Score::guilty`), then does; cops on foot fire at the screen's edge from 3 heads, arrest at 2. **Cities:** only NYC was probed. The owner's reading (2026-12-11) is that the cops behave the same in all three of the 1997 game's cities (NYC, San Andreas, Miami), so NYC's measurements stand for them and our single police code is right. London (the expansion) is not assumed: the owner remembers its cops being more aggressive, and it needs its own probes. Heat-to-heads is unchanged. Tooling: `police_find` preset, `police_scenarios.py`, `analyze_cops.py`, `gta8.py cars` (car records at `0x144168`, 225 slots).

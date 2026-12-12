@@ -1784,6 +1784,209 @@ fn build_camera_runway() -> Result<GeneratedOverlay> {
     })
 }
 
+/// Finds the car array and the heat in `GTA8.EXE`'s RAM (`docs/M6B_PROBES.md`,
+/// police spawning, P0). The arena's road cross holds seven cop cars (model 4)
+/// two blocks apart, so their records' addresses form a sequence, then a taxi
+/// 22, a van 46 and the player's own Bulldog 31. The player boards the Bulldog from its north
+/// flank and drives it east, so one record moves between dumps. A trigger under his feet then
+/// climbs the wanted ladder every 120 frames: three `INC_HEADS`, then
+/// `BANK_ROBBERY`, then `DROP_WANTED_LEVEL`. (`INC_HEADS` from three heads
+/// wipes the heat, so the last rung is the robbery.)
+fn build_police_find() -> Result<GeneratedOverlay> {
+    let name = "Probe Police Find";
+    let mut b = fill_arena(|x, y| {
+        let landmark = (132..134).contains(&x) && (124..126).contains(&y);
+        let on_road = (126..131).contains(&x) || (126..131).contains(&y);
+        if landmark {
+            Cell::Building
+        } else if on_road {
+            Cell::Road
+        } else {
+            Cell::Pavement
+        }
+    });
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, name)?;
+    let ini_bytes = build_mission_ini_with_cmds(
+        name,
+        &[
+            "1 1 (129,128,4) PARKED 31 256",
+            "3 1 (107,128,4) PARKED 4 256",
+            "6 1 (109,128,4) PARKED 4 256",
+            "7 1 (111,128,4) PARKED 4 256",
+            "8 1 (113,128,4) PARKED 4 256",
+            "10 1 (115,128,4) PARKED 4 256",
+            "11 1 (117,128,4) PARKED 4 256",
+            "12 1 (119,128,4) PARKED 4 256",
+            "4 1 (121,128,4) PARKED 22 512",
+            "5 1 (123,128,4) PARKED 46 768",
+            "2 1 (129,127,4) PLAYER 1 512",
+            "9 (129,127,4) TRIGGER 100 0",
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 101 0 0 0",
+            // 21 s of calm for boarding and driving.
+            "101 SURVIVE 0 102 0 500 0",
+            "102 INC_HEADS 1 103 0 0 0",
+            "103 SURVIVE 0 104 0 120 0",
+            "104 INC_HEADS 1 105 0 0 0",
+            "105 SURVIVE 0 106 0 120 0",
+            "106 INC_HEADS 1 107 0 0 0",
+            "107 SURVIVE 0 108 0 120 0",
+            "108 BANK_ROBBERY 0 109 0 0 0",
+            "109 SURVIVE 0 110 0 120 0",
+            "110 DROP_WANTED_LEVEL 0 111 0 0 0",
+            "111 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// A lattice city for the chase probes (`docs/M6B_PROBES.md`, police chase):
+/// three-wide roads every twelve blocks, buildings between, so every spot is
+/// reachable and a chaser's choices are only the grid's. Two `0xff` patrol
+/// routes put a cop car 24 blocks west and 24 blocks north of the junction
+/// at (121,133), where the player boards his Bulldog and sits; a trigger
+/// raises the wanted level after 500 frames.
+fn build_police_chase() -> Result<GeneratedOverlay> {
+    let name = "Probe Police Chase";
+    let mut b = fill_arena_width(60, 195, |x, y| {
+        if x % 12 < 3 || y % 12 < 3 {
+            Cell::Road
+        } else {
+            Cell::Building
+        }
+    });
+    // Two patrol loops round one lattice cell each, as long as NYC's (19..51 nodes).
+    for (x0, y0) in [(97, 133), (121, 109)] {
+        let mut nodes = Vec::new();
+        for i in 0..=12 {
+            nodes.push(BlockPos {
+                x: x0 + i,
+                y: y0,
+                z: 4,
+            });
+        }
+        for i in 1..=12 {
+            nodes.push(BlockPos {
+                x: x0 + 12,
+                y: y0 - i,
+                z: 4,
+            });
+        }
+        for i in 1..=12 {
+            nodes.push(BlockPos {
+                x: x0 + 12 - i,
+                y: y0 - 12,
+                z: 4,
+            });
+        }
+        for i in 1..12 {
+            nodes.push(BlockPos {
+                x: x0,
+                y: y0 - 12 + i,
+                z: 4,
+            });
+        }
+        b.route(ppc_formats::cmp::Route { kind: 0xff, nodes });
+    }
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, name)?;
+    let ini_bytes = build_mission_ini_with_cmds(
+        name,
+        &[
+            "1 1 (121,134,4) PARKED 31 256",
+            "2 1 (121,133,4) PLAYER 1 512",
+            "9 (121,133,4) TRIGGER 100 0",
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 101 0 0 0",
+            "101 SURVIVE 0 102 0 500 0",
+            "102 INC_HEADS 1 103 0 0 0",
+            "103 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// The ram probe's road (`docs/M6B_PROBES.md`, police chase): one five-wide
+/// road, 200 blocks of it, building either side. His Bulldog stands at
+/// (60,128) facing east; a police car (model 4) is declared parked 8 blocks
+/// behind it, exactly where the probe wants it. After 200 frames a trigger
+/// sets the parked police car hunting him (a parked one ignores a wanted level),
+/// so the probe sees what it does to a car driving off down the road.
+/// `arrows`: 0 none (plain road), 1 east on the north rows and west on the south, 2 all west.
+fn build_police_ram(model: u8, arrows: u8) -> Result<GeneratedOverlay> {
+    let name = "Probe Police Ram";
+    let mut b = fill_arena_width(20, 235, |_, y| {
+        if (126..131).contains(&y) {
+            Cell::Road
+        } else {
+            Cell::Building
+        }
+    });
+    // Lane arrows (as every stock road has): east on the three north rows, west on the two
+    // south (`wrong_way`: west on all five, against the hunter's way), so a car knows which ways it may drive. Without them the port's traffic finds no
+    // way on.
+    for x in 21u8..235 {
+        for y in 126u8..131 {
+            let arrow = match arrows {
+                0 => continue,
+                2 => 0x04,
+                _ if y <= 128 => 0x08,
+                _ => 0x04,
+            };
+            b.set(
+                x,
+                y,
+                2,
+                Block {
+                    type_map: ROAD | arrow,
+                    ..Block::default()
+                },
+            );
+        }
+    }
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, name)?;
+    let player_car = format!("1 1 (60,128,4) PARKED {model} 256");
+    let ini_bytes = build_mission_ini_with_cmds(
+        name,
+        &[
+            player_car.as_str(),
+            "3 (52,128,4) FUTURECAR 4 256",
+            "2 1 (60,127,4) PLAYER 1 512",
+            "9 (60,127,4) TRIGGER 100 0",
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 101 0 0 0",
+            "101 SURVIVE 0 102 0 90 0",
+            // A declared police car stands where it is, even at a wanted
+            // level (measured), so the mission makes it and sets it on him,
+            // as stock [202] does with its FUTURECAR hunters.
+            "102 PARKED_ON 3 103 0 0 0",
+            "103 DUMMYON 3 104 0 0 0",
+            "104 HUNTON 3 105 1 2 0",
+            // A marker: the heads rise only if the chain above ran.
+            "105 INC_HEADS 1 106 0 0 0",
+            "106 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
 pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
     let generated = match preset {
         "arena" => build_arena()?,
@@ -1808,6 +2011,12 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         "tank_drive" => build_tank_drive()?,
         "tank_turn" => build_tank_turn()?,
         "camera_runway" => build_camera_runway()?,
+        "police_find" => build_police_find()?,
+        "police_chase" => build_police_chase()?,
+        "police_ram" => build_police_ram(31, 1)?,
+        "police_ram_beast" => build_police_ram(0, 1)?,
+        "police_ram_wrongway" => build_police_ram(31, 2)?,
+        "police_ram_flat" => build_police_ram(31, 0)?,
         "ped_decls" => build_ped_decls()?,
         "ped_on_types" => build_ped_on_types()?,
         "ped_back" => build_ped_back()?,
@@ -1824,7 +2033,7 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         _ => match ped_score_preset(preset) {
             Some(built) => built?,
             None => bail!(
-                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, bench, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
+                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, bench, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
             ),
         },
     };

@@ -162,7 +162,6 @@ const RECOVER_RINGS: i32 = 6;
 pub const COP_MODEL: u8 = 4;
 const HELICOPTER: u8 = 88;
 
-pub const COP_PATROL_MAX: i32 = 3;
 pub const COP_REROUTE: i32 = 25;
 pub const COP_ROUTE_REACH: i32 = 20;
 pub const COP_ARROWS_NEAR: i32 = 14;
@@ -184,14 +183,9 @@ pub const PL_SLOW: i64 = 2 << 16;
 /// The reach of the stop beside him, in blocks on each axis (AmiGTA1
 /// `gta_traffic.h`, `GTA_COP_STOP_BLOCKS`).
 pub const COP_STOP_BLOCKS: i32 = 5;
-/// Ours, a guess: a cop in reach of a slow player drives up to this close
-/// (px between centres, on each axis) before it brakes, as AmiGTA1 records
-/// the original asking for both cars stopped, not a cop braking on sight.
-pub const COP_CLOSE_PX: i64 = 48;
-/// Ours: closing in without getting there, it stops where it is once this
-/// runs out: a tick it stood still counts four, a tick it moved one (a
-/// second stuck, four crawling).
-pub const COP_CLOSE_STUCK: i32 = 200;
+/// How far either side of his heading a police car ahead of him counts as in his path, px
+/// (owner, in the original: it stops across his way and he swerves).
+pub const COP_PATH_HALF_PX: i64 = 20;
 /// The original aims at a point ahead of him (AmiGTA1 `gta_traffic.c`, the
 /// cut-off). Ours:
 /// his motion over this many ticks, capped at `COP_LEAD_MAX` px an axis.
@@ -488,8 +482,6 @@ pub struct Car {
     /// Pulled over to its left, where the kerb on its right is road.
     pub pull_left: bool,
     pub cop_wait: i32,
-    /// Ticks spent closing in on a slow player (ours, [`COP_CLOSE_STUCK`]).
-    pub cop_close: i32,
     pub cop_re: i32,
     pub cop_dest_x: i32,
     pub cop_dest_y: i32,
@@ -2487,7 +2479,8 @@ impl Traffic {
             if c.done || c.cop == 0 {
                 continue;
             }
-            if c.wrecked || (c.abandoned && c.cop != 4) {
+            let idle_patrol = c.cop == 1 && c.resident;
+            if c.wrecked || (c.abandoned && c.cop != 4 && !idle_patrol) {
                 c.cop = 0;
                 continue;
             }
@@ -2796,13 +2789,15 @@ impl Traffic {
         Some(slot)
     }
 
-    /// Place initial patrol cars from the map's `0xff` police patrol routes.
+    /// Place the patrol cars: one at the first node of every `0xff` police
+    /// patrol route (NYC has 21). Measured in the original (DOSBox-X, NYC,
+    /// `docs/M6B_PROBES.md` police spawning): all 21 stand there from the
+    /// start, none moving for the 21 s watched, wherever the player is; a
+    /// wanted level sends the nearest ones within 0.2 s, one a head, and no
+    /// cop car was added in 100+ s at two or four heads.
     pub fn police_start(&mut self, map: &SimMap, cars: &[CarInfo]) -> usize {
         let mut placed = 0;
         for rt in &map.cmp().routes {
-            if placed >= COP_PATROL_MAX as usize {
-                break;
-            }
             if rt.kind != 0xff || rt.nodes.is_empty() {
                 continue;
             }
@@ -2816,7 +2811,14 @@ impl Traffic {
             } else {
                 self.road_heading(map, bx, by, z).unwrap_or(0)
             };
-            if self.cop_place(map, cars, bx, by, z, ang, 1).is_some() {
+            if let Some(i) = self.cop_place(map, cars, bx, by, z, ang, 1) {
+                // Idle at its route's start, kept wherever the player is,
+                // until a wanted level sends it (the probe above).
+                let c = &mut self.cars[i];
+                c.resident = true;
+                c.abandoned = true;
+                c.speed = 0;
+                c.want_route = false;
                 placed += 1;
             }
         }
@@ -2926,7 +2928,6 @@ impl Traffic {
                 let c = &mut self.cars[i];
                 c.cop = 1;
                 c.cop_wait = 0;
-                c.cop_close = 0;
                 c.top = top;
                 c.clear_path();
                 c.want_route = true;
@@ -2965,8 +2966,8 @@ impl Traffic {
             let top = Self::cop_top(cars, &self.cars[i], target);
             let c = &mut self.cars[i];
             c.cop = 2;
+            c.abandoned = false;
             c.cop_wait = 0;
-            c.cop_close = 0;
             c.cop_re = 0;
             c.top = top;
             c.clear_path();
@@ -2980,7 +2981,22 @@ impl Traffic {
         if self.cop_spawn_cool > 0 {
             self.cop_spawn_cool -= 1;
         }
-        if self.n_cop_chasing < target && self.cop_spawn_cool == 0 {
+        // Guess (not probed): a chaser still beyond the keep radius (it was
+        // sent from a far route start, up to ~100 blocks off) does not fill
+        // the quota, so the player still gets a cop near him after the
+        // countdown while the far ones drive in.
+        let (rx, ry) = (
+            self.view_blocks + DESPAWN_MARGIN + 24,
+            self.view_y() + DESPAWN_MARGIN + 24,
+        );
+        let near_chasing = self.cars[..self.n]
+            .iter()
+            .filter(|c| {
+                let (bx, by) = c.block();
+                !c.done && c.cop == 2 && (bx - pbx).abs() <= rx && (by - pby).abs() <= ry
+            })
+            .count() as i32;
+        if near_chasing < target && self.cop_spawn_cool == 0 {
             if self.cop_countdown <= 0 {
                 self.cop_countdown = if self.wanted_in_car {
                     COP_COUNTDOWN
@@ -3000,7 +3016,7 @@ impl Traffic {
                     COP_COUNTDOWN_FOOT
                 };
             }
-        } else if self.n_cop_chasing >= target {
+        } else if near_chasing >= target {
             self.cop_countdown = 0;
         }
     }
@@ -3170,7 +3186,6 @@ impl Traffic {
                 if self.in_view(bx, by) {
                     self.cars[i].cop = 1;
                     self.cars[i].cop_wait = 0;
-                    self.cars[i].cop_close = 0;
                     self.cars[i].clear_path();
                     self.cars[i].want_route = true;
                 } else {
