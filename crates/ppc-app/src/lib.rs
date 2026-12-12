@@ -10,6 +10,7 @@ mod checkpoint;
 mod controls;
 mod game;
 mod gamepad;
+mod haptics;
 mod hud;
 mod impact;
 mod launcher;
@@ -213,6 +214,9 @@ struct App {
     hud: Option<hud::HudState>,
     controls: Controls,
     gamepad: gamepad::GamepadInput,
+    /// The Vibration option: gamepad rumble and phone buzz for game events.
+    vibration: bool,
+    phone_haptics: haptics::PhoneHaptics,
     /// Shown in the overlay: why there is no city, for instance.
     status: String,
     started: Instant,
@@ -297,6 +301,8 @@ impl App {
             hud: None,
             controls: Controls::new(Vec3::new(centre, centre, 128.0)),
             gamepad: gamepad::GamepadInput::new(),
+            vibration: true,
+            phone_haptics: haptics::PhoneHaptics::new(),
             status: String::new(),
             started: Instant::now(),
             last_frame: Instant::now(),
@@ -640,6 +646,7 @@ impl App {
     fn apply_options(&mut self, options: &career::Options) {
         self.controls.bindings.clone_from(&options.keybindings);
         self.controls.classic_controls = options.classic_controls;
+        self.vibration = options.vibration;
         #[cfg(target_arch = "wasm32")]
         web::set_classic_controls(options.classic_controls);
         self.music_mode = options.music_mode;
@@ -1046,6 +1053,10 @@ impl App {
             self.audio.unlock();
         }
         self.controls.set_gamepad(self.gamepad.state);
+        // The Vibration option shows only where something can vibrate.
+        if let Some(menu) = &mut self.menu {
+            menu.vibration_supported = self.gamepad.state.rumble || self.phone_haptics.supported;
+        }
         // Gamepad Start toggles pause during gameplay.
         if gp_nav.pause && self.menu.is_none() && !self.pause.open && self.game.is_some() {
             self.pause_game();
@@ -1153,8 +1164,12 @@ impl App {
             );
             (g.frame(), g.floor_z(), ticks)
         });
-        if !effective_paused {
+        let route = haptics::route(self.vibration, effective_paused, self.controls.last_device);
+        if route.pad {
             self.gamepad.rumble(frame_rumble);
+        }
+        if route.phone {
+            self.phone_haptics.buzz(frame_rumble);
         }
         if let Some(job) = completed_job {
             self.capture(Some(job));

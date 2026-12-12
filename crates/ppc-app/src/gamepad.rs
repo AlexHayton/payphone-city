@@ -1,6 +1,8 @@
 //! Cross-platform twin-stick gamepad input, menu navigation, and rumble.
 //!
-//! - Native (`not(target_arch = "wasm32")`): backed by `gilrs`.
+//! - Native (`not(target_arch = "wasm32")`): backed by `gilrs`. gilrs has no
+//!   force feedback on macOS, so there rumble goes through Apple's
+//!   GameController framework (the `gamecontroller` crate) instead.
 //! - Web (`target_arch = "wasm32"`): backed by `navigator.getGamepads()` and
 //!   `vibrationActuator.playEffect("dual-rumble", ...)`.
 //!
@@ -42,6 +44,8 @@ impl GamepadNav {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GamepadState {
     pub connected: bool,
+    /// The pad can rumble (force feedback, or a web vibration actuator).
+    pub rumble: bool,
     /// Left stick in `-1.0..=1.0` (`+x` right, `+y` down).
     pub left_stick: [f32; 2],
     /// Right stick in `-1.0..=1.0` (`+x` right, `+y` down).
@@ -151,8 +155,7 @@ pub struct GamepadInput {
     prev: GamepadState,
     repeat_x: RepeatAxis,
     repeat_y: RepeatAxis,
-    rumble_until: Option<Instant>,
-    rumble_strength: f32,
+    rumble_gate: crate::haptics::RumbleGate,
 }
 
 impl GamepadInput {
@@ -163,8 +166,7 @@ impl GamepadInput {
             prev: GamepadState::default(),
             repeat_x: RepeatAxis::default(),
             repeat_y: RepeatAxis::default(),
-            rumble_until: None,
-            rumble_strength: 0.0,
+            rumble_gate: crate::haptics::RumbleGate::default(),
         }
     }
 
@@ -190,17 +192,9 @@ impl GamepadInput {
 
     /// Trigger subtle dual-motor rumble if a gamepad is connected.
     pub fn rumble(&mut self, r: Rumble) {
-        if !self.state.connected || !r.is_nonzero() {
-            return;
+        if self.state.connected && self.rumble_gate.admit(r, Instant::now()) {
+            self.backend.rumble(r);
         }
-        let now = Instant::now();
-        let strength = r.strong.max(r.weak);
-        if self.rumble_until.is_some_and(|until| now < until) && strength < self.rumble_strength {
-            return;
-        }
-        self.rumble_until = Some(now + Duration::from_millis(u64::from(r.duration_ms)));
-        self.rumble_strength = strength;
-        self.backend.rumble(r);
     }
 }
 
@@ -209,6 +203,8 @@ struct Backend {
     gilrs: Option<gilrs::Gilrs>,
     active_id: Option<gilrs::GamepadId>,
     active_effect: Option<gilrs::ff::Effect>,
+    #[cfg(target_os = "macos")]
+    mac: MacRumble,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -225,6 +221,8 @@ impl Backend {
             gilrs,
             active_id: None,
             active_effect: None,
+            #[cfg(target_os = "macos")]
+            mac: MacRumble::default(),
         }
     }
 
@@ -286,8 +284,16 @@ impl Backend {
             } else {
                 0.0
             });
+        #[cfg(target_os = "macos")]
+        let rumble = gp.is_ff_supported()
+            || self.mac.check.supported(gp.id(), Instant::now(), || {
+                matches!(gamecontroller::first_controller_haptics(), Ok(Some(_)))
+            });
+        #[cfg(not(target_os = "macos"))]
+        let rumble = gp.is_ff_supported();
         GamepadState {
             connected: true,
+            rumble,
             left_stick: apply_deadzone(lx, ly),
             right_stick: apply_deadzone(rx, ry),
             left_trigger: lt,
@@ -313,6 +319,8 @@ impl Backend {
             return;
         };
         if !gilrs.gamepad(id).is_ff_supported() {
+            #[cfg(target_os = "macos")]
+            self.mac.play(r);
             return;
         }
         use gilrs::ff::{BaseEffect, BaseEffectType, EffectBuilder, Repeat, Replay, Ticks};
@@ -345,6 +353,28 @@ impl Backend {
         {
             let _ = effect.play();
             self.active_effect = Some(effect);
+        }
+    }
+}
+
+/// Rumble through Apple's GameController framework, for macOS, where gilrs
+/// has none. It plays on the first GameController pad, which is the one gilrs
+/// reads unless several are plugged in.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct MacRumble {
+    check: crate::haptics::PadHapticsCheck<gilrs::GamepadId>,
+    engine: crate::haptics::EngineRumble,
+}
+
+#[cfg(target_os = "macos")]
+impl MacRumble {
+    fn play(&mut self, r: Rumble) {
+        if !self.check.haptics() {
+            return;
+        }
+        if let Some(p) = self.engine.plan(r, Instant::now()) {
+            let _ = gamecontroller::rumble_first_controller(p.strength, p.sharpness, p.seconds);
         }
     }
 }
@@ -406,6 +436,7 @@ impl Backend {
         //          10=L3, 12=Up, 13=Down, 14=Left, 15=Right.
         GamepadState {
             connected: true,
+            rumble: dual_rumble(&gp).is_some(),
             left_stick: apply_deadzone(axis(0), axis(1)),
             right_stick: apply_deadzone(axis(2), axis(3)),
             left_trigger: btn_val(6),
@@ -441,18 +472,7 @@ impl Backend {
             if gp.index() != idx || !gp.connected() {
                 continue;
             }
-            let Ok(actuator) = js_sys::Reflect::get(&gp, &JsValue::from_str("vibrationActuator"))
-            else {
-                return;
-            };
-            if actuator.is_null() || actuator.is_undefined() {
-                return;
-            }
-            let Ok(play_fn) = js_sys::Reflect::get(&actuator, &JsValue::from_str("playEffect"))
-            else {
-                return;
-            };
-            let Ok(play_fn) = play_fn.dyn_into::<js_sys::Function>() else {
+            let Some((actuator, play_fn)) = dual_rumble(&gp) else {
                 return;
             };
             let params = js_sys::Object::new();
@@ -480,6 +500,19 @@ impl Backend {
             return;
         }
     }
+}
+
+/// The pad's vibration actuator and its `playEffect`, where the browser has them.
+#[cfg(target_arch = "wasm32")]
+fn dual_rumble(gp: &web_sys::Gamepad) -> Option<(wasm_bindgen::JsValue, js_sys::Function)> {
+    use wasm_bindgen::{JsCast, JsValue};
+    let actuator = js_sys::Reflect::get(gp, &JsValue::from_str("vibrationActuator")).ok()?;
+    if actuator.is_null() || actuator.is_undefined() {
+        return None;
+    }
+    let play_fn = js_sys::Reflect::get(&actuator, &JsValue::from_str("playEffect")).ok()?;
+    let play_fn = play_fn.dyn_into::<js_sys::Function>().ok()?;
+    Some((actuator, play_fn))
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("save/004_classic_controls.sql"),
     include_str!("save/005_water_reflections.sql"),
     include_str!("save/006_effects_quality.sql"),
+    include_str!("save/007_vibration.sql"),
 ];
 const APP_ID: i32 = 0x47464143; // Stable SQLite application ID for existing saves.
 type Result<T, E = String> = std::result::Result<T, E>;
@@ -176,12 +177,12 @@ fn write_rows(db: &Connection, career: &Career, revision: i64) -> Result<()> {
     let filter = toml::Value::try_from(o.hud_filter).map_err(message)?;
     db.execute(
         "INSERT OR REPLACE INTO career
-         (id, revision, current_slot, sound_volume, music_volume, text_speed, music_mode, keybindings, hud_filter, classic_controls, effects_quality)
-         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         (id, revision, current_slot, sound_volume, music_volume, text_speed, music_mode, keybindings, hud_filter, classic_controls, effects_quality, vibration)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             revision, career.current_slot as i64, o.sound_volume, o.music_volume,
             o.text_speed, o.music_mode, bindings, filter.as_str().ok_or("invalid HUD filter")?,
-            i64::from(o.classic_controls), o.effects.index(),
+            i64::from(o.classic_controls), o.effects.index(), i64::from(o.vibration),
         ],
     ).map_err(message)?;
     db.execute("DELETE FROM chapters", []).map_err(message)?;
@@ -243,6 +244,7 @@ fn read_rows(db: &Connection) -> Result<Career> {
     let filter: String = row.get("hud_filter").map_err(message)?;
     o.hud_filter = toml::Value::String(filter).try_into().map_err(message)?;
     o.classic_controls = row.get::<_, i64>("classic_controls").map_err(message)? != 0;
+    o.vibration = row.get::<_, i64>("vibration").map_err(message)? != 0;
     o.effects = ppc_render::atmosphere::EffectsQuality::from_index(
         row.get("effects_quality").map_err(message)?,
     )
@@ -534,6 +536,8 @@ mod tests {
         assert_eq!(c.options.music_volume, 3);
         assert!(c.options.keybindings.is_empty());
         assert_eq!(c.options.effects, EffectsQuality::High);
+        assert!(c.options.vibration);
+        c.options.vibration = false;
         c.options.keybindings.insert(Action::Fire, KeyCode::KeyG);
         c.options.hud_filter = ppc_render::hud::HudFilter::Epx;
         c.options.effects = EffectsQuality::Low;
@@ -546,6 +550,7 @@ mod tests {
         assert_eq!(reloaded.options.keybindings[&Action::Fire], KeyCode::KeyG);
         assert_eq!(reloaded.options.hud_filter, ppc_render::hud::HudFilter::Epx);
         assert_eq!(reloaded.options.effects, EffectsQuality::Low);
+        assert!(!reloaded.options.vibration);
         assert_eq!(reloaded.players[4].best[&102], 12000);
         assert_eq!(reloaded.high_scores[2][2].name, "Player 4");
     }
