@@ -832,6 +832,36 @@ input, 150,000 cycles. Read the score and remaps with `gta8.py peds`.
   Opcode 83 on that car left the score at 3 through 28 s. An unmade
   FUTURECAR with distinct paid success and failure markers reached neither.
 
+### Park benches (GTA8.EXE)
+
+Style object 8 (`32×16×8`, 13 frames, weight 2, status 0): 40 in San
+Andreas, 72 in Miami, none in New York. The `bench` overlay has three in
+the way of a Bulldog (`bench_drive.probe`: crossways, lengthways,
+crossways, three blocks apart) and one in the way of the player
+(`bench_walk.probe`). Captures 86 ms apart. A control drive had the three
+benches moved off the road; the car's speed is read off the pavement grid.
+
+- **A car is slowed, not stopped.** At full throttle both drives are the
+  same up to the first bench (0.38 blocks a capture at the tenth). The
+  control goes on to 0.61 by the twentieth; through the benches the car
+  stays between about 0.25 and 0.35.
+- **The bench** rolls over (legs in view in the first capture after the
+  hit), goes under the car turning anticlockwise at a steady rate, about
+  340° in eight captures, and comes out behind it. The first two came to
+  rest 0.65 and 1 block further on.
+- **It does not break.** Every bench ended upright (frame 0). Backing over
+  one at rest knocked it the same way again. Frames 7–12 (in pieces) were
+  not seen; what plays them is not known.
+- **A walker** goes straight through, at his usual pace, and the bench does
+  not move.
+
+`ppc_sim::benches` follows this, except that its benches turn half as far
+(about 170° in the same time): the owner's call. A knock costs a third of the car's speed
+and a bench under it a 32nd a tick: fitted, and within half a block
+of the original over the whole drive. Not measured: other vehicles (the
+same loss is used for all), hits off centre (the bench turns the way it was
+struck), shots and blasts (they do nothing to it).
+
 ## Police spawning (cop cars)
 
 - [x] **Where cop cars come from, and when**
