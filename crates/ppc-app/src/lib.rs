@@ -1450,6 +1450,7 @@ impl App {
             }
             pause::PauseAction::ReturnToTitle => {
                 self.title();
+                window.request_redraw();
                 return;
             }
             #[cfg(not(target_arch = "wasm32"))]
