@@ -12,6 +12,7 @@
 //!   Core Haptics, used by `gamepad.rs` there.
 use crate::controls::InputDevice;
 use crate::gamepad::Rumble;
+use ppc_audio::MenuSfx;
 use web_time::{Duration, Instant};
 
 /// Where a frame's rumble goes.
@@ -29,6 +30,42 @@ pub fn route(vibration: bool, paused: bool, device: InputDevice) -> Route {
     Route {
         pad: on,
         phone: on && device == InputDevice::Touch,
+    }
+}
+
+/// Where a menu's buzz goes: only to the device being used to move about
+/// the menu, so a mouse never rumbles a pad left connected, and nowhere with
+/// the Vibration option off.
+pub fn menu_route(vibration: bool, device: InputDevice) -> Route {
+    Route {
+        pad: vibration && device == InputDevice::Gamepad,
+        phone: vibration && device == InputDevice::Touch,
+    }
+}
+
+/// The buzz for a menu sound: a light tick for moving between choices (and
+/// typing), a firm one for choosing, a softer one for backing out.
+pub fn menu_rumble(sfx: MenuSfx) -> Rumble {
+    let (strong, weak, duration_ms) = match sfx {
+        MenuSfx::Confirm | MenuSfx::PlayerSwitch => (0.5, 0.4, 50),
+        MenuSfx::Cancel => (0.35, 0.25, 40),
+        MenuSfx::NavUp
+        | MenuSfx::NavDown
+        | MenuSfx::CityLeft
+        | MenuSfx::CityRight
+        | MenuSfx::MusicConstant
+        | MenuSfx::MusicRadio
+        | MenuSfx::TextSlow
+        | MenuSfx::TextNormal
+        | MenuSfx::TextFast
+        | MenuSfx::TypeChar
+        | MenuSfx::Backspace
+        | MenuSfx::SoundTest => (0.0, 0.3, 20),
+    };
+    Rumble {
+        strong,
+        weak,
+        duration_ms,
     }
 }
 
@@ -270,6 +307,46 @@ mod tests {
         for device in [Touch, Gamepad, KeyboardMouse] {
             assert_eq!(route(false, false, device), none, "option off");
             assert_eq!(route(true, true, device), none, "paused");
+        }
+    }
+
+    #[test]
+    fn menu_buzzes_only_the_device_in_hand() {
+        use InputDevice::*;
+        let pad = menu_route(true, Gamepad);
+        assert!(pad.pad && !pad.phone);
+        let phone = menu_route(true, Touch);
+        assert!(phone.phone && !phone.pad);
+        let mouse = menu_route(true, KeyboardMouse);
+        assert!(!mouse.pad && !mouse.phone);
+        for device in [Touch, Gamepad, KeyboardMouse] {
+            let off = menu_route(false, device);
+            assert!(!off.pad && !off.phone, "option off");
+        }
+    }
+
+    #[test]
+    fn choosing_buzzes_firmer_than_backing_out_or_moving() {
+        let strength = |s| {
+            let r = menu_rumble(s);
+            r.strong.max(r.weak)
+        };
+        assert!(strength(MenuSfx::Confirm) > strength(MenuSfx::Cancel));
+        assert!(strength(MenuSfx::Cancel) > strength(MenuSfx::NavDown));
+        // Every menu sound is felt on a phone, the lightest tick included.
+        let now = Instant::now();
+        for (i, s) in [
+            MenuSfx::NavUp,
+            MenuSfx::TypeChar,
+            MenuSfx::Cancel,
+            MenuSfx::Confirm,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut h = PhoneHaptics::default();
+            let at = now + Duration::from_secs(i as u64);
+            assert!(h.plan(menu_rumble(s), at).is_some(), "{s:?}");
         }
     }
 

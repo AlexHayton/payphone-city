@@ -643,6 +643,22 @@ impl App {
         }
     }
 
+    /// Play a menu's sounds, each with its buzz on the pad or phone in hand
+    /// when `vibration` is on.
+    fn menu_feedback(&mut self, sounds: Vec<ppc_audio::MenuSfx>, vibration: bool) {
+        let route = haptics::menu_route(vibration, self.controls.last_device);
+        for sfx in sounds {
+            self.audio.play_menu(sfx);
+            let r = haptics::menu_rumble(sfx);
+            if route.pad {
+                self.gamepad.rumble(r);
+            }
+            if route.phone {
+                self.phone_haptics.buzz(r);
+            }
+        }
+    }
+
     fn apply_options(&mut self, options: &career::Options) {
         self.controls.bindings.clone_from(&options.keybindings);
         self.controls.classic_controls = options.classic_controls;
@@ -1330,9 +1346,8 @@ impl App {
                 );
             }
         });
-        for sfx in self.pause.drain_sounds() {
-            self.audio.play_menu(sfx);
-        }
+        let sounds = self.pause.drain_sounds();
+        self.menu_feedback(sounds, self.vibration);
         if self.pause.take_bindings_changed()
             && let Some(save) = &mut self.playing_career
         {
@@ -1445,9 +1460,8 @@ impl App {
                 return;
             }
         }
-        for sfx in self.launcher.drain_sounds() {
-            self.audio.play_menu(sfx);
-        }
+        let sounds = self.launcher.drain_sounds();
+        self.menu_feedback(sounds, self.vibration);
         if !matches!(actions.launcher, launcher::LauncherAction::None) {
             self.handle_launcher_action(actions.launcher, event_loop);
             if self.gfx.is_none() {
@@ -1470,9 +1484,9 @@ impl App {
         if let Some(menu) = self.menu.as_mut() {
             self.audio.set_sound_volume(menu.sound_volume());
             self.audio.set_music_volume(menu.music_volume());
-            for sfx in menu.drain_sounds() {
-                self.audio.play_menu(sfx);
-            }
+            let vibration = menu.vibration();
+            let sounds = menu.drain_sounds();
+            self.menu_feedback(sounds, vibration);
         }
         if self.menu.as_ref().is_some_and(|m| m.options_done)
             && let Some(m) = self.menu.take()
@@ -1812,6 +1826,7 @@ impl ApplicationHandler<UserEvent> for App {
         if matches!(event, WindowEvent::CursorLeft { .. }) {
             self.controls.cursor = None;
         }
+        self.controls.note_device(&event);
         let in_launcher = self.in_launcher;
         #[cfg(not(target_arch = "wasm32"))]
         if in_launcher && let WindowEvent::DroppedFile(path) = &event {

@@ -238,6 +238,16 @@ impl Menu {
         }
     }
 
+    /// Whether the menu buzzes: the Vibration option, as being set on the
+    /// Options page, so turning it on is felt at once.
+    pub fn vibration(&self) -> bool {
+        if self.page == Page::Options {
+            self.draft_vibration
+        } else {
+            self.save.career.options.vibration
+        }
+    }
+
     pub fn drain_sounds(&mut self) -> Vec<MenuSfx> {
         std::mem::take(&mut self.sounds)
     }
@@ -1025,8 +1035,11 @@ mod tests {
         press(&mut menu, Key::ArrowUp);
         assert_eq!(menu.option_row, 7);
         assert!(menu.draft_vibration);
+        assert!(menu.vibration());
         press(&mut menu, Key::ArrowRight);
         assert!(!menu.draft_vibration);
+        // The menu stops buzzing as soon as the option is turned off.
+        assert!(!menu.vibration());
         // Row 6 (Effects): cycle with the arrows, save both with Enter.
         press(&mut menu, Key::ArrowUp);
         assert_eq!(menu.option_row, 6);
