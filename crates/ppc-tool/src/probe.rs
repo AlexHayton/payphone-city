@@ -1058,6 +1058,161 @@ fn build_remap_car() -> Result<GeneratedOverlay> {
     })
 }
 
+/// What London's `RED_ARROWCAR car 0 0 0 0` does (docs/M6B_PROBES.md,
+/// RED_ARROWCAR). `MISSUK.INI` uses it once, `5805`, right after
+/// `CAR_ON 1043`. The `getin` layout with two model-18 `FUTURECAR`s made by
+/// `PARKED_ON`: car 1 east of the player, car 2 two blocks further. Every
+/// 5 s: `RED_ARROWCAR 1`; `ARROWCAR 2` (the plain arrow, to see whether both
+/// show); `RED_ARROW_OFF` (does it clear the car's red arrow?);
+/// `RED_ARROWCAR 2`; `ARROW_OFF`. The probe's frames, a few a second, show
+/// which arrows are up.
+fn build_red_arrowcar() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|x, y| {
+        if (124..=130).contains(&x) && (124..=132).contains(&y) {
+            Cell::Road
+        } else {
+            Cell::Pavement
+        }
+    });
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe RED_ARROWCAR")?;
+    let ini_bytes = build_mission_ini_with_cmds(
+        "Probe RED_ARROWCAR",
+        &[
+            "1 (128,128,4) FUTURECAR 18 0",
+            "2 (130,128,4) FUTURECAR 18 0",
+            "5 1 (127,128,4) PLAYER 1 256",
+            "9 1 (127,128,4) TRIGGER 100 1",
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            "101 PARKED_ON 1 0 0 0 0",
+            "102 PARKED_ON 2 0 0 0 0",
+            "103 SURVIVE 0 0 0 20 0",
+            "104 RED_ARROWCAR 1 0 0 0 0",
+            "105 SURVIVE 0 0 0 117 0",
+            "106 ARROWCAR 2 0 0 0 0",
+            "107 SURVIVE 0 0 0 117 0",
+            "108 RED_ARROW_OFF 0 0 0 0 0",
+            "109 SURVIVE 0 0 0 117 0",
+            "110 RED_ARROWCAR 2 0 0 0 0",
+            "111 SURVIVE 0 0 0 117 0",
+            "112 ARROW_OFF 0 0 0 0 0",
+            "113 SURVIVE 0 0 0 117 0",
+            "114 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// Which of the map's startup objects `PARKED_ON` clears from the car's
+/// place (docs/MISSION_VM.md, Cars). Six cars, each on its own block in a
+/// grid of three columns (two blocks apart) and two rows (the player's block
+/// between them), every one turned north (512), so its
+/// length runs up and down the screen. Beside each stands one object, `off`
+/// pixels east of the block's centre: a cone, a barrel, a bin, a crate
+/// stack, a barricade, and the phone box as a control, which nothing
+/// should move. The player stands between the rows. The script waits some
+/// 26 s (long enough for the shots of the level standing), then runs the
+/// six `PARKED_ON`s. A shot after shows which objects are gone, and another once the cars are
+/// taken away (`KILL_CAR`, 6.5 s later) shows what stood under them.
+fn build_object_clear(off: i16) -> Result<GeneratedOverlay> {
+    // Kinds, in reading order: cone, barrel, bin, crate stack, barricade, phone.
+    const KINDS: [u8; 6] = [4, 69, 3, 0x59, 6, 40];
+    let mut b = fill_arena(|_, _| Cell::Pavement);
+    let mut decls = Vec::new();
+    let mut cmds = vec![
+        "0 DONOWT 0 0 0 0 0".to_string(),
+        "100 DISABLE 9 0 0 0 0".to_string(),
+        "101 SURVIVE 0 0 0 600 0".to_string(),
+    ];
+    for (i, kind) in (0i16..).zip(KINDS) {
+        let (col, row) = (i % 3, i / 3);
+        let (bx, by) = (124 + col * 2, 125 + row * 2);
+        b.object(StartupObject {
+            x: bx * 64 + 32 + off,
+            y: by * 64 + 32,
+            z: 255,
+            kind,
+            remap: 0,
+            rotation: 0,
+            pitch: 0,
+            roll: 0,
+        });
+        // Labels 5 and 9 are the player's and the trigger's.
+        decls.push(format!("{} ({bx},{by},4) FUTURECAR 18 512", 21 + i));
+        cmds.push(format!("{} PARKED_ON {} 0 0 0 0", 102 + i, 21 + i));
+    }
+    // The cars hide what is under them: a while later they go, and the
+    // objects that were not cleared show.
+    cmds.push("108 SURVIVE 0 0 0 150 0".to_string());
+    for i in 0..6 {
+        cmds.push(format!("{} KILL_CAR {} 0 0 0 0", 109 + i, 21 + i));
+    }
+    cmds.push("115 DONOWT 0 0 0 0 0".to_string());
+    // PLAYER 50 names no car: PLAYER 1 would have put him in the first.
+    decls.push("5 1 (126,126,4) PLAYER 50 256".to_string());
+    decls.push("9 1 (126,126,4) TRIGGER 100 1".to_string());
+    let title = format!("Probe object clearing {off}");
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, &title)?;
+    let decls: Vec<&str> = decls.iter().map(String::as_str).collect();
+    let cmds: Vec<&str> = cmds.iter().map(String::as_str).collect();
+    let ini_bytes = build_mission_ini_with_cmds(&title, &decls, &cmds)?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// What London 1961's `MOBILE_BRIEF 0 -1 -1 0 0 1440` does with a sixth
+/// number (`missuke.ini` line 2604; docs/M6B_PROBES.md, MOBILE_BRIEF's sixth
+/// number). Text keys, from London's `ENGUK.FXT`: 1002 "You've heard of the
+/// Crisp Twins", 1596 "Romeo told us everything", 1910 "These bootleg
+/// Trojan demos". The control is the usual five numbers with key 1002. Five
+/// seconds later `MOBILE_BRIEF 0 0 0 0 1596 1910` shows which text it takes
+/// (p5's, the sixth's, or none), and two `ARROW_OFF`s pay 100 and 1,000 so
+/// the score says which of the following lines ran.
+fn build_mobile_brief6() -> Result<GeneratedOverlay> {
+    let mut b = fill_arena(|x, y| {
+        if (124..=130).contains(&x) && (124..=132).contains(&y) {
+            Cell::Road
+        } else {
+            Cell::Pavement
+        }
+    });
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe MOBILE_BRIEF 6")?;
+    let ini_bytes = build_mission_ini_with_cmds(
+        "Probe MOBILE_BRIEF 6",
+        &[
+            "5 1 (127,128,4) PLAYER 1 256",
+            "9 1 (127,128,4) TRIGGER 100 1",
+        ],
+        &[
+            "0 DONOWT 0 0 0 0 0",
+            "100 DISABLE 9 0 0 0 0",
+            "101 MOBILE_BRIEF 0 0 0 0 1002",
+            "102 SURVIVE 0 0 0 117 0",
+            "103 MOBILE_BRIEF 0 0 0 0 1596 1910",
+            "104 SURVIVE 0 0 0 20 0",
+            "105 ARROW_OFF 0 0 0 0 100",
+            "106 SURVIVE 0 0 0 117 0",
+            "107 ARROW_OFF 0 0 0 0 1000",
+            "108 SURVIVE 0 0 0 117 0",
+            "109 DONOWT 0 0 0 0 0",
+        ],
+    )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
 /// `REMAP_CAR`'s edge cases (docs/M6B_PROBES.md, REMAP_CAR), for London's
 /// `gta8_uk.exe` through `uk_overlay.py`. Model-18 cars made by `PARKED_ON`:
 /// car 1 east of the player (he boards it), and a column at x 125 of car 2
@@ -1248,6 +1403,66 @@ fn build_change_block() -> Result<GeneratedOverlay> {
             "107 DONOWT 0 0 0 0 0",
         ],
     )?;
+    Ok(GeneratedOverlay {
+        cmp_bytes,
+        ini_bytes,
+        cmp,
+    })
+}
+
+/// Which way a turn runs, for each way a level places an object. Every row
+/// is the same art, the phone box (object 40), five to a row a block apart,
+/// turned 0, 128, 256, 512 and 768 from west to east. From north to south:
+/// the map's own startup objects, `TELEPHONE`s, `OBJECT`s, `DROP_ON`'s
+/// drop-offs and `MAKEOBJ`'s objects. The player stands between the second
+/// and third rows, and the trigger on his block runs the two commands. A
+/// screenshot of the level at rest shows what GTA8.EXE does; nobody touches
+/// a key once it is up.
+fn build_telephone_turn() -> Result<GeneratedOverlay> {
+    const PHONE: u8 = 40;
+    const TURNS: [i16; 5] = [0, 128, 256, 512, 768];
+    let mut b = fill_arena(|_, _| Cell::Pavement);
+    let mut decls = Vec::new();
+    let mut cmds = vec![
+        "0 DONOWT 0 0 0 0 0".to_string(),
+        "100 DISABLE 9 0 0 0 0".to_string(),
+    ];
+    for (i, turn) in (0i16..).zip(TURNS) {
+        let block = 124 + i;
+        let x = block * 64 + 32;
+        b.object(StartupObject {
+            x,
+            y: 8184,
+            z: 255,
+            kind: PHONE,
+            remap: 0,
+            rotation: turn,
+            pitch: 0,
+            roll: 0,
+        });
+        decls.push(format!("{} 1 ({block},128,4) TELEPHONE 0 {turn}", 20 + i));
+        decls.push(format!("{} 1 ({x},8320,256) OBJECT {PHONE} {turn}", 30 + i));
+        // A drop-off stands half a block south-east of its FUTURE.
+        decls.push(format!(
+            "{} 1 ({},{},256) FUTURE {PHONE} {turn}",
+            40 + i,
+            x - 32,
+            8360 - 32
+        ));
+        // MAKEOBJ turns its object by p4, not by the FUTURE's turn.
+        decls.push(format!("{} 1 ({x},8400,256) FUTURE {PHONE} 0", 50 + i));
+        cmds.push(format!("{} DROP_ON {} 0 0 0 0", 101 + i, 40 + i));
+    }
+    for (i, turn) in (0i16..).zip(TURNS) {
+        cmds.push(format!("{} MAKEOBJ {} 0 0 {turn} 0", 106 + i, 50 + i));
+    }
+    cmds.push("111 DONOWT 0 0 0 0 0".to_string());
+    decls.push("5 1 (126,129,4) PLAYER 1 512".to_string());
+    decls.push("9 1 (126,129,4) TRIGGER 100 1".to_string());
+    let (cmp_bytes, cmp) = finish_cmp(&mut b, "Probe TELEPHONE turn")?;
+    let decls: Vec<&str> = decls.iter().map(String::as_str).collect();
+    let cmds: Vec<&str> = cmds.iter().map(String::as_str).collect();
+    let ini_bytes = build_mission_ini_with_cmds("Probe TELEPHONE turn", &decls, &cmds)?;
     Ok(GeneratedOverlay {
         cmp_bytes,
         ini_bytes,
@@ -1985,12 +2200,21 @@ pub fn probe_overlay(preset: &str, out: &Path) -> Result<()> {
         "expl_last_parked" => build_expl_last(Boarded::Never)?,
         "remap_car" => build_remap_car()?,
         "remap_car_edges" => build_remap_car_edges()?,
+        "red_arrowcar" => build_red_arrowcar()?,
+        "mobile_brief6" => build_mobile_brief6()?,
         "change_block" => build_change_block()?,
+        "telephone_turn" => build_telephone_turn()?,
         "ped_weapon" => build_ped_weapon()?,
+        _ if preset.starts_with("object_clear_") => {
+            let off = preset["object_clear_".len()..]
+                .parse::<i16>()
+                .context("object_clear_<pixels east of the car's centre>")?;
+            build_object_clear(off)?
+        }
         _ => match ped_score_preset(preset) {
             Some(built) => built?,
             None => bail!(
-                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, change_block, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
+                "unknown probe overlay preset {preset:?} (available: arena, corners, shooting, getin, vault, blocked_exit, combat_water, combat_score, combat_score_nonplayer, combat_score_script, combat_score_npc, combat_score_npc_parked, combat_punch, combat_tanker, combat_tanker_drive, combat_tanker_npc, combat_tanker_bomb, combat_tank, tank_drive, tank_turn, camera_runway, police_find, police_chase, police_ram, police_ram_beast, police_ram_wrongway, police_ram_flat, ped_decls, ped_on_types, ped_back, explode_car, explode_car_parked, explode_car_left, expl_last, expl_last_left, expl_last_parked, remap_car, remap_car_edges, red_arrowcar, mobile_brief6, object_clear_<pixels>, change_block, telephone_turn, ped_weapon, ped_score_<type>[_<delay>], ped_score_none[_<delay>])"
             ),
         },
     };

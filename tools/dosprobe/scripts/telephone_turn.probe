@@ -1,0 +1,20 @@
+# Which way a turn runs for each way a level places an object (the
+# `telephone_turn` overlay; docs/M6B_PROBES.md, TELEPHONE turn). Rows of the
+# phone box, turned 0, 128, 256, 512, 768 from west to east. North to south:
+# startup objects, TELEPHONE, OBJECT, DROP_ON, MAKEOBJ. Nobody touches a key
+# once the level is up; the shots are the result.
+#
+#     cargo run -p ppc-tool -- probe-overlay telephone_turn --out tools/dosprobe/build/overlays/telephone_turn
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/telephone_turn \
+#         --script tools/dosprobe/scripts/telephone_turn.probe --out tools/dosprobe/out/telephone_turn \
+#         --cycles 150000 --fast --png
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+17000 shot start
+17130 tap enter 70
+19000 shot phones
+21000 shot phones_later
+21500 quit

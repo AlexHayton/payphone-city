@@ -454,6 +454,40 @@ pub const IMPLEMENTED_OPS: &[Op] = &[
     Op::PedOn,
 ];
 
+/// Commands London's executables add to the original's 150, found only in
+/// its scripts (`RED_ARROWCAR` in London 1969's `MISSUK.INI`; the two
+/// drive-by commands in London 1961's `missuke.ini`). They are not in
+/// [`Op`]'s table, whose order keeps the original's numbers, so the base
+/// game's unknown-command rule is unchanged: [`Op::from_name`] still does not
+/// know them. The VM looks a name up here when [`Op`] does not have it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LondonOp {
+    RedArrowcar,
+    PlayerDriveBy,
+    PlayerDriveByOff,
+}
+
+impl LondonOp {
+    pub const ALL: &[LondonOp] = &[
+        LondonOp::RedArrowcar,
+        LondonOp::PlayerDriveBy,
+        LondonOp::PlayerDriveByOff,
+    ];
+
+    /// As the script writes it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            LondonOp::RedArrowcar => "RED_ARROWCAR",
+            LondonOp::PlayerDriveBy => "PLAYER_DRIVE_BY",
+            LondonOp::PlayerDriveByOff => "PLAYER_DRIVE_BY_OFF",
+        }
+    }
+
+    pub fn from_name(word: &str) -> Option<LondonOp> {
+        Self::ALL.iter().copied().find(|t| t.name() == word)
+    }
+}
+
 /// Commands the VM carries out for only some of their uses.
 pub const PARTIAL_OPS: &[Op] = &[];
 
@@ -586,6 +620,11 @@ mod tests {
         assert_eq!(Op::from_name("DONOWT "), None);
         assert_eq!(Op::from_name("donowt"), None);
         assert_eq!(Op::from_name("RED_ARROWCAR"), None, "London's, not GTA's");
+        assert_eq!(
+            LondonOp::from_name("RED_ARROWCAR"),
+            Some(LondonOp::RedArrowcar)
+        );
+        assert_eq!(LondonOp::from_name("DONOWT"), None);
         assert_eq!(DeclKind::from_name("CAR"), Some(DeclKind::Car));
     }
 }

@@ -1,0 +1,48 @@
+# MOBILE_BRIEF's sixth number in London 1969's gta8_uk.exe (the `mobile_brief6` overlay
+# restaged by uk_overlay.py; docs/M6B_PROBES.md, MOBILE_BRIEF 6). London's
+# front-end timings (remap_car_uk.probe): the level is up by 22.5 s and the
+# script starts at once. Script times: control brief 1002 at 0 s; the
+# six-number brief (1596, then 1910) at +5.0 s; ARROW_OFF paying 100 at
+# +6.0 s; ARROW_OFF paying 1,000 at +11.0 s. A frame every 1.5 s.
+#
+#     cargo run -p ppc-tool -- probe-overlay mobile_brief6 --out tools/dosprobe/build/overlays/mobile_brief6
+#     python3 tools/dosprobe/uk_overlay.py tools/dosprobe/build/overlays/mobile_brief6 tools/dosprobe/build/overlays/mobile_brief6_uk
+#     python3 tools/dosprobe/run.py --exe gta8_uk.exe --overlay tools/dosprobe/build/overlays/mobile_brief6_uk \
+#         --script tools/dosprobe/scripts/mobile_brief6_uk.probe --out tools/dosprobe/out/mobile_brief6_uk \
+#         --cycles 150000 --fast --png
+3500 tap esc 80
++7000 tap enter 80
++2000 tap enter 80
++1000 tap enter 80
+
+23000 shot f00
+23500 shot f01
+24000 shot f02
+24500 shot f03
+25000 shot f04
+25500 shot f05
+26000 shot f06
+26500 shot f07
+27000 shot f08
+27500 shot f09
+28000 shot f10
+28500 shot f11
+29000 shot f12
+29500 shot f13
+30000 shot f14
+30500 shot f15
+31000 shot f16
+31500 shot f17
+32000 shot f18
+32500 shot f19
+33000 shot f20
+33500 shot f21
+34000 shot f22
+34500 shot f23
+35000 shot f24
+35500 shot f25
+36000 shot f26
+36500 shot f27
+37000 shot f28
+37500 shot f29
+48000 quit

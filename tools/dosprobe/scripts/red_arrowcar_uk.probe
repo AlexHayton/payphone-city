@@ -1,0 +1,33 @@
+# RED_ARROWCAR in London 1969's gta8_uk.exe (the `red_arrowcar` overlay
+# restaged by uk_overlay.py; docs/M6B_PROBES.md, RED_ARROWCAR). London's
+# front-end timings (remap_car_uk.probe): the level is up by 22.5 s, and the
+# script starts at once. Script times from 23.4 s: RED_ARROWCAR car 1; at
+# +5.0 s ARROWCAR car 2; at +10.0 s RED_ARROW_OFF; at +15.0 s RED_ARROWCAR
+# car 2; at +20.0 s ARROW_OFF. A frame every 2.5 s.
+#
+#     cargo run -p ppc-tool -- probe-overlay red_arrowcar --out tools/dosprobe/build/overlays/red_arrowcar
+#     python3 tools/dosprobe/uk_overlay.py tools/dosprobe/build/overlays/red_arrowcar tools/dosprobe/build/overlays/red_arrowcar_uk
+#     python3 tools/dosprobe/run.py --exe gta8_uk.exe --overlay tools/dosprobe/build/overlays/red_arrowcar_uk \
+#         --script tools/dosprobe/scripts/red_arrowcar_uk.probe --out tools/dosprobe/out/red_arrowcar_uk \
+#         --cycles 150000 --fast --png
+3500 tap esc 80
++7000 tap enter 80
++2000 tap enter 80
++1000 tap enter 80
+
+20000 shot pre
+23000 shot f00
+25500 shot f01
+28000 shot f02
+30500 shot f03
+33000 shot f04
+35500 shot f05
+38000 shot f06
+40500 shot f07
+43000 shot f08
+45500 shot f09
+48000 shot f10
+50500 shot f11
+53000 shot f12
+55500 shot f13
+57000 quit

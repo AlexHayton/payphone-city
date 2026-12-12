@@ -339,14 +339,14 @@ impl Scene {
         // The phones the mission script made (object 0x28), each in the
         // frame its MPHONE set: still, or rocking while it rings.
         if let Some(vm) = &world.mission {
-            use ppc_render::sprites::{draw_angle, startup_heading};
+            use ppc_render::sprites::{draw_angle, script_heading};
             for p in &vm.phones {
                 let [bx, by, bz] = p.block;
                 use ppc_sim::ppc_fixed::fx::block_centre;
                 let (x, y) = (block_centre(bx), block_centre(by));
                 let layer = world.map.stand_layer(bx, by).unwrap_or(bz);
                 let pos = ground(i64::from(x), i64::from(y), layer, 0);
-                let turn = draw_angle(startup_heading(p.turn as i16));
+                let turn = draw_angle(script_heading(p.turn));
                 out.extend(object_sprite(
                     style,
                     &self.atlas,
@@ -362,7 +362,7 @@ impl Scene {
                 let [x, y, z] = o.at;
                 let layer = world.map.stand_layer(x >> 6, y >> 6).unwrap_or(z >> 6);
                 let pos = ground(i64::from(x) << 15, i64::from(y) << 15, layer, 0);
-                let turn = draw_angle(startup_heading(o.turn as i16));
+                let turn = draw_angle(script_heading(o.turn));
                 out.extend(object_sprite(
                     style,
                     &self.atlas,
@@ -418,6 +418,29 @@ impl Scene {
                 )
                 .map(unlit),
             );
+        }
+        // The guide painted on the road up to an open garage, while he drives
+        // towards it: amber chevrons pointing at the door, half a block apart,
+        // one of them dark in turn so the row runs in. Ours, not the original's.
+        if world.doing == ppc_sim::world::Doing::Driving
+            && let (Some(d), Some(vm)) = (world.driven.as_ref(), world.mission.as_ref())
+            && let Some(g) = vm.garage_guide(d.veh.ox, d.veh.oy, d.layer)
+        {
+            use ppc_sim::mission::vm::{GARAGE_GUIDE_COUNT as N, GARAGE_GUIDE_GAP as GAP};
+            let dark = N - 1 - i64::from(world.tick / 10) % N;
+            for k in (0..N).filter(|&k| k != dark) {
+                let step = (GAP * (k + 1)) << 16;
+                let (x, y) = (
+                    g.at.0 + i64::from(g.out.0) * step,
+                    g.at.1 + i64::from(g.out.1) * step,
+                );
+                let pos = ground(x, y, d.layer, 0);
+                out.push(unlit(ppc_render::sprites::guide_sprite(
+                    &self.atlas,
+                    [pos[0], pos[1], pos[2] + 1.0],
+                    g.turn,
+                )));
+            }
         }
         for s in &world.pickups.smashes {
             if let Some(frame) = s.frame() {

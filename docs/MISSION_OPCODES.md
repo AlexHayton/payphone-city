@@ -80,15 +80,21 @@ checks both.
 ## London (M11)
 
 Each London executable carries its own command table. Nothing of their
-numbering has been read yet.
-
+numbering has been read yet. ppc-sim keeps London's extra commands apart from
+the original's 150, in `LondonOp`, so the base game's unknown-command rule is
+unchanged: `Op::from_name` does not know them, and the VM looks a name up in
+`LondonOp` when `Op` does not have it.
 - `gta8_uk.exe`, `gta24_uk.exe`, `gta8_61.exe` and `Gta24_61.exe` add
-  `RED_ARROWCAR`. `MISSUK.INI` uses it once.
+  `RED_ARROWCAR`. `MISSUK.INI` uses it once. ppc-sim runs it
+  (`LondonOp::RedArrowcar`): the red arrow, following a car.
 - Only `Gta24_61.exe` has `PLAYER_DRIVE_BY` and `PLAYER_DRIVE_BY_OFF`.
   `MISSUKE.INI` uses them 8 and 13 times, but `gta8_61.exe` lacks both.
 - One `MOBILE_BRIEF` in `MISSUKE.INI` carries a sixth number (line 2604).
-  the original's reader would take it as the next command's label. That would
-  insert an unknown command, and the next line would be read with label 0.
+  The original's reader reads five numbers, so the sixth is the next token
+  for it. Running that line ended the game in `gta8_uk.exe` (DOSBox-X), as an
+  unknown command does, and `7211 CHECK_CAR 2553 0 7260 -1 0` reaches it. ppc-sim
+  loads any line with more than five numbers as an unreadable command: the
+  process waits there for good and logs it.
 
 The test `london_uses_commands_gta8_lacks` holds all three facts.
 
@@ -395,7 +401,7 @@ in GTA's multiplayer sections and 12 in `MISSUK.INI`'s.
     and stands from the start in the same way. This is a guess: [2]'s
     `STEAL 273` has him take one, and AmiGTA1 makes none. It keeps each
     `FUTURECAR`'s model and turn for its `PARKED_ON`, and each `FUTURE`'s
-    object and turn for its `DROP_ON`.
+    object for its `DROP_ON`, which ignores the turn.
   - `TARGET_SCORE` (one per city) needs nothing: the original keeps its
     value, but nothing in a single-player game acts on it. A level ends by
     its script's own `SCORE_CHECK` (DOSBox-X; `MISSION_VM.md`, "The points

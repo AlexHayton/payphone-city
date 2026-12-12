@@ -3066,6 +3066,20 @@ impl Peds {
         }
     }
 
+    /// A mission car is put down at `(x, y)` (16.16 world px): everyone on
+    /// foot within `r` world px goes, the dead too, as the original does.
+    /// The script's own people stay.
+    pub fn clear_spot(&mut self, x: i64, y: i64, layer: i32, r: i64) {
+        for p in &mut self.p {
+            if p.alive && !p.mission && p.layer == layer {
+                let (dx, dy) = ((p.x - x) >> 16, (p.y - y) >> 16);
+                if dx * dx + dy * dy <= r * r {
+                    p.alive = false;
+                }
+            }
+        }
+    }
+
     /// Number of living policemen on foot.
     pub fn cops_out(&self) -> usize {
         self.p

@@ -1,0 +1,25 @@
+# Which startup objects PARKED_ON clears from its car's place (the
+# `object_clear_<px>` overlays; docs/M6B_PROBES.md, PARKED_ON and objects).
+# Six cars (grid: cone, barrel, bin / crate stack, barricade, phone box as the
+# control) with one object each, <px> pixels east of the car's centre. The
+# script waits ~26 s after the level is up, then makes the cars. Shots before
+# (17 s, 25 s) and after (45 s, 52 s); the cars are killed about 6.5 s after they appear, shots 64 s and 68 s. Nobody touches a key once it is up.
+#
+#     for o in 0 24 48; do
+#       cargo run -p ppc-tool -- probe-overlay object_clear_$o --out tools/dosprobe/build/overlays/object_clear_$o
+#       python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/object_clear_$o \
+#           --script tools/dosprobe/scripts/object_clear.probe --out tools/dosprobe/out/object_clear_$o \
+#           --cycles 150000 --fast --png
+#     done
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+17000 shot before1
+25000 shot before2
+45000 shot after1
+52000 shot after2
+60000 shot gone1
+68000 shot gone2
+69000 quit

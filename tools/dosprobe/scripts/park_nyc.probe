@@ -1,0 +1,27 @@
+# PARK in NYC's first job, as GTA8.EXE runs it (docs/M6B_PROBES.md, PARK
+# roll-in and walk-out). The level is NYC [1] with three edits
+# (level_overlay.py): a trigger on his block starts line 100 (the job starts
+# at once), car 189 stands at (120,104) facing west, and he starts below it
+# facing north. He gets in (STEAL pays 5000) and drives west onto the garage
+# trigger at (115,104); the door opens, PARK takes the car over. Shots of
+# the roll-in, the walk-out and the door.
+#
+#     python3 tools/dosprobe/level_overlay.py --section 1 --player 117,105,4 \
+#         --add-decl '9000 1 (117,105,4) TRIGGER 100 1' --decl '189=189 (117,104,4) FUTURECAR 18 768' \
+#         --decl '294=294 1 (117,105,4) PLAYER 293 512' --out tools/dosprobe/build/overlays/park_nyc
+#     python3 tools/dosprobe/run.py --overlay tools/dosprobe/build/overlays/park_nyc \
+#         --script tools/dosprobe/scripts/park_nyc.probe --out tools/dosprobe/out/park_nyc \
+#         --cycles 150000 --fast --png --timeout 500
+3500 tap esc 80
++2000 tap enter 80
++3000 tap enter 80
++1500 tap enter 80
+
+17000 shot start
+22000 shot car
+22100 tap enter 70
++2500 shot seated
++100 down up
++0 burst r 70 120
++2000 up up
++7000 quit

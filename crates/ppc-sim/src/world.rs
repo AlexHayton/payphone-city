@@ -1082,7 +1082,7 @@ impl World {
             {
                 let pos = (d.veh.ox, d.veh.oy);
                 if let Some(target) = vm.garage_camera_target(pos.0, pos.1, d.layer) {
-                    self.camera.lock_centre(pos, target);
+                    self.camera.ease_centre(pos, target);
                 }
             }
             self.model_car_camera();

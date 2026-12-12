@@ -240,10 +240,9 @@ pub trait ScriptWorld {
     /// lying on the ground alive ([`crate::peds::Peds::stunned`])?
     fn ped_stunned(&self, serial: u64) -> bool;
 
-    /// `PARKED_ON`'s car (GTA8.EXE's 0xedfd0, then 0xefd10): the original's
-    /// model `model` standing at block `[bx, by, bz]`'s centre, turned
+    /// `PARKED_ON`'s car: model `model` standing at block `[bx, by, bz]`'s centre, turned
     /// `turn` (1024 steps a turn). The map loader hands a parked car's
-    /// rotation to the same routine (0x19ab0) in the same place, so the turn
+    /// rotation to the same routine in the same place, so the turn
     /// reads as the map's own cars' does. The car is the mission's: the
     /// fleet keeps it however far away he goes. Its handle, or `None` when
     /// none could be made (the style has no such model, or the fleet is
@@ -784,9 +783,8 @@ impl ScriptWorld for World {
     }
 
     /// The car stands on the block's lowest ground, as a crate does. The
-    /// original's 0xefd10 first clears the place of the people, objects
-    /// and other cars in the way (0xefbf0, 0xefb60, 0xef8b0), which is not
-    /// ported.
+    /// original first clears the place of the people and other cars in the
+    /// way, and no object (measured), as here.
     fn car_on(&mut self, model: i32, block: [i32; 3], turn: i32) -> Option<u64> {
         let [bx, by, _] = block;
         let centre = |b| i64::from(ppc_fixed::fx::block_centre(b));
@@ -1359,6 +1357,10 @@ impl World {
         } else {
             -1
         };
+        // The original clears the place of people and cars first.
+        let hl = i64::from(crate::traffic::half_len(&self.cars[rec]));
+        self.peds.clear_spot(x, y, layer, hl);
+        self.traffic.clear_spot(&self.cars, rec, x, y, face, layer);
         let Some(car) = self
             .traffic
             .abandon(&self.cars, rec, x, y, face, layer, remap, 0)

@@ -3007,19 +3007,24 @@ fn garage_camera_stays_at_the_entrance_while_the_car_moves() {
     w.load_section(&sections[0]);
     assert!(w.start_mission());
     w.put_in_car(0, 16, 15, 128);
-    run(&mut w, Buttons::NONE, 8);
+    // The view eases in on the door's mouth, to within a pixel.
+    let near = |w: &World, target: (i64, i64)| {
+        let c = w.view_centre();
+        (c.0 - target.0).abs().max((c.1 - target.1).abs()) < 1 << 16
+    };
+    run(&mut w, Buttons::NONE, 120);
     let target = ((15_i64 * 32 + 37) << 16, (15_i64 * 32 + 16) << 16);
-    assert_eq!(w.view_centre(), target);
+    assert!(near(&w, target), "{:?}", w.view_centre());
     let car = &mut w.driven.as_mut().unwrap().veh;
     car.y += 10 << 16;
     car.oy += 10 << 16;
-    run(&mut w, Buttons::NONE, 2);
-    assert_eq!(w.view_centre(), target);
+    run(&mut w, Buttons::NONE, 120);
+    assert!(near(&w, target), "{:?}", w.view_centre());
     let car = &mut w.driven.as_mut().unwrap().veh;
     car.x += (4_i64 * 32) << 16;
     car.ox += (4_i64 * 32) << 16;
     run(&mut w, Buttons::NONE, 2);
-    assert_ne!(w.view_centre(), target);
+    assert!(!near(&w, target));
 }
 
 #[test]

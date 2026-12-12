@@ -151,9 +151,11 @@ fn picture(scene: &mut render::Scene, world: &World, path: &Path) -> Result<()> 
 /// The camera straight down over the player, six blocks above his layer.
 pub fn player_view(world: &World) -> render::View {
     let p = &world.player;
-    let block = |v: i32| v as f32 / 65536.0 / 32.0;
+    let block = |v: i64| v as f32 / 65536.0 / 32.0;
+    // Where the game's camera looks, which leads him in a car.
+    let (cx, cy) = world.view_centre();
     render::View {
-        at: (block(p.x), block(p.y)),
+        at: (block(cx), block(cy)),
         height: 6.0 + p.layer as f32,
         pitch: 0.0,
         yaw: 0.0,
@@ -261,6 +263,23 @@ pub fn world_sprites(
     if player_under && let Some(frame) = world.player_frame() {
         let p = &world.player;
         out.extend(scene.ped_sprite(frame, 0, world.player_pos(), p.draw_angle()));
+    }
+    // The guide on the road up to an open garage, as the app draws it.
+    if world.doing == ppc_sim::world::Doing::Driving
+        && let (Some(d), Some(vm)) = (world.driven.as_ref(), world.mission.as_ref())
+        && let Some(g) = vm.garage_guide(d.veh.ox, d.veh.oy, d.layer)
+    {
+        use ppc_sim::mission::vm::{GARAGE_GUIDE_COUNT as N, GARAGE_GUIDE_GAP as GAP};
+        let dark = N - 1 - i64::from(world.tick / 10) % N;
+        for k in (0..N).filter(|&k| k != dark) {
+            let step = (GAP * (k + 1)) << 16;
+            let (x, y) = (
+                g.at.0 + i64::from(g.out.0) * step,
+                g.at.1 + i64::from(g.out.1) * step,
+            );
+            let z = world.map.ground_z(x as i32, y as i32, d.layer) + (1 << 16);
+            out.extend(scene.guide_sprite([x as i32, y as i32, z], g.turn));
+        }
     }
     for crane in world.mission.iter().flat_map(|vm| &vm.cranes) {
         let pos = crane.position();

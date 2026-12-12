@@ -1170,7 +1170,7 @@ create triggers.
   car stands from the start. Not measured; AmiGTA1 makes none. [2]'s
   `9330 STEAL 273` has him take one, which needs it to stand there.
 - `FUTURE` keeps its two numbers, an object of the style's object list and
-  its turn, for `DROP_ON` (see _Drop-offs_).
+  its turn, for `DROP_ON` (which ignores the turn; see _Drop-offs_).
 - `MISSION_COUNTER`, `SECRET_MISSION_COUNTER` and `MISSION_TOTAL` store their
   first number in both fields and in the level's mission counters.
 - `CHOPPER_ENDPOINT` (MIAMI [202] and [203] only) is kept and nothing acts on
@@ -1582,7 +1582,9 @@ Before that, no bomb shop opens.
 
 **`TELEPHONE` declaration:**
 - Places the phone at its block's centre (`block × 64 + 32`, `height × 64`),
-  spawning object `0x28` rotated by its second number (1024 steps per turn).
+  spawning object `0x28` turned by its second number (1024 steps per turn,
+  a script turn: 0 south, 256 east, 512 north, 768 west; measured,
+  docs/M6B_PROBES.md, TELEPHONE turn).
 - Every `TELEPHONE` in GTA's scripts has flag 1 so `RESET` preserves it.
 - Frames: 1 (still), 2/3 (alternating on each ring).
 
@@ -1737,7 +1739,8 @@ countdown has seconds remaining, looping its text until time runs out or
    the declaration's heading (1024 steps per turn, matching map objects;
    ppc-sim converts by `turn / 4` to its 256-step headings as AmiGTA1 does).
 2. Clears pedestrians and overlapping cars at the spawn spot (except emergency
-   models 4, 5, 15, 16, 32, 42).
+   models 4, 5, 15, 16, 32, 42). Objects stay: measured with objects at the
+   car's exact centre (`docs/M6B_PROBES.md`).
 3. Marks the car as a mission vehicle, changes the declaration kind to `CAR`,
    and adds unflagged cars to the mission cleanup list.
 4. `CAR_ON` alone seats a driver in it. The car stays parked.
@@ -1836,7 +1839,8 @@ bag job at 4190):
   the `FUTURE`'s pixels plus 32 on x and y: half a block east and south. The
   stock ones are written at block corners and so stand at block centres. A
   `FUTURE` moved half a block put the object half a block off, and
-  `GOTO_DROPOFF` then timed out with him on the old centre.
+  `GOTO_DROPOFF` then timed out with him on the old centre. The `FUTURE`'s
+  turn is ignored: the object lies as at turn 0.
 - `GOTO_DROPOFF future _ fail time` looks for him every 8 frames, on foot or
   in a car, within 16 pixels of the object on both axes (AmiGTA1; out at
   half a block in the probe). `time` counts in 8-frame steps: 56 ran out
@@ -1858,7 +1862,8 @@ overlay probes on `GTA8.EXE`):
 - An `OBJECT` declaration (`label [flag] (x,y,z) OBJECT kind turn`) places
   style object `kind` immediately on section load at its exact original-pixel
   `(x, y, z)` coordinates (no `+32` half-block shift, unlike `DROP_ON`),
-  rotated by `turn` (1024 steps per turn).
+  rotated by `turn` (1024 steps per turn: 0 south, 256 east, 512 north,
+  768 west; `docs/M6B_PROBES.md`, TELEPHONE turn).
 - `z` counts down from the top of the 6-layer map in exact multiples of 64
   (`256` stands at ground level `128.0`, `192` one block higher at `192.0`,
   `128` at `256.0`, and `320` at `64.0`).
@@ -1963,7 +1968,7 @@ level's `POWERUP`s are cleared and the script's `POWERUP_ON`s spawn them
     and inverted `z` (surviving `RESET`, removed by `KILL_OBJ` / `KILL_DROP`);
   - briefs (brief box, pager, and big card via AmiGTA1's layout);
   - `PARKED` and `PARKED_ON` cars (cleanup releases unflagged cars to traffic
-    as in AmiGTA1; clearing the spawn spot is still pending);
+    as in AmiGTA1; the spawn spot's people and overlapping cars are cleared; the original clears no object there, measured);
   - `PARK` (except the scripted walk-out animation);
   - `PED` declarations, made at the start with their types;
   - the commands marked done or partial in `MISSION_OPCODES.md`.

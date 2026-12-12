@@ -526,6 +526,41 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - **An unmade car** changes nothing.
   - **ppc-sim:** follows London, its only user. `Op::RemapCar` and `ScriptWorld::car_remap`. Unit test `remap_car_repaints_the_made_car_pays_and_takes_p2`; synthetic tests `remap_car_repaints_the_parked_car_and_it_keeps_the_paint_across_a_checkpoint` and `remap_car_paint_0_restores_its_colours_and_13_or_minus_1_change_nothing`.
 
+- [x] **PARK's roll-in and walk-out** (decided 2026-12-12)
+  - What the player sees from the car reaching the garage's trigger to `PARK`'s payout (`PARK` stands him outside; ppc-sim does that at once and leaves the car where it stopped).
+  - **Overlay:** NYC `[1]` staged with `tools/dosprobe/level_overlay.py` (recipe in `tools/dosprobe/scripts/park_nyc.probe`): a trigger on his block starts line 100, car 189 stands at (117,104) facing west on the garage's street, he starts below it facing north, and he gets in and holds the throttle for 2 s. Real traffic is on the street.
+  - **Measured so far (GTA8.EXE; a frame every 120 ms from the throttle, `tools/dosprobe/out/park_nyc/r_*.png`, contact sheet `sheet_0_19.png`):**
+    - The first job runs from line 100 as the stock script does: `STEAL` pays 5000, the arrow goes to the garage, the door opens and `PARK` pays 20000 (score 25000 in the frames).
+    - The camera follows the car west to the door, then shows the garage's roof for about 1.2 s (10 frames, 5 to 14) with the car out of sight under it.
+    - The pay shows from frame 15 (the score reads 15000 for a frame, then 25000 at frame 17), and the camera is back on the street with him standing east of the door by frame 18, some 2.2 s after the throttle.
+  - **Hidden by the roof and the 120 ms frames:** whether he walks out or is put outside, and the door's shut time.
+  - **Decision (owner):** no more probing. ppc-sim puts him directly outside the door at once, as it does, and the car stays where it stopped.
+  - **Beyond the original (ours, for parking by hand):** while he drives towards an open garage the view eases in on the door's mouth (halfway from the car for two blocks before the door's radius, on the mouth inside it; `garage_camera_target`), and a row of four amber chevrons (our own art, painted into the sprite atlas, `guide_sprite`) is laid on the road outside the door, a half block apart and two blocks long, pointing in, one dark in turn so the row runs in (`garage_guide`, drawn in `scene.rs`, shown up to two blocks past the radius).
+
+- [x] **PARKED_ON and the objects at its spot**
+  - Whether `PARKED_ON` clears startup objects (crates, barrels, bins, cones, barricades, phone boxes) from where it puts the car, as it clears people and cars.
+  - **Overlay:** `cargo run -p ppc-tool -- probe-overlay object_clear_<px> --out tools/dosprobe/build/overlays/object_clear_<px>`, script `tools/dosprobe/scripts/object_clear.probe`. Six model-18 cars turned north on a 3 by 2 grid, one object each (cone, barrel, bin, crate stack, barricade, phone box) `<px>` pixels east of the car's centre. About 26 s after the level is up, `PARKED_ON` makes the cars; 6.5 s later `KILL_CAR` takes them all away, since cars are drawn over objects and hid what stood under them.
+  - **Measured (GTA8.EXE, 0, 6, 12, 18, 24 and 48 px):** every object is still standing after the cars have gone, the centred ones (0 px) included. **`PARKED_ON` clears no object.** (`KILL_CAR` does take a `PARKED_ON` car away, as ppc-sim has it.)
+  - **Mistake worth knowing:** a first run's `KILL_CAR`s were missing from the generated script, so the cars stayed and looked like a `KILL_CAR` problem. It was not.
+  - **Decision:** ppc-sim's rule stands: people and cars are cleared, objects are not.
+
+- [x] **RED_ARROWCAR**
+  - What London's `RED_ARROWCAR car 0 0 0 0` does. `MISSUK.INI` uses it once (`5805`, after `CAR_ON 1043`). Nothing documents it.
+  - **Overlay:** `cargo run -p ppc-tool -- probe-overlay red_arrowcar --out tools/dosprobe/build/overlays/red_arrowcar`, restaged for `gta8_uk.exe` with `uk_overlay.py` (as `red_arrowcar_uk`): two model-18 `FUTURECAR`s made by `PARKED_ON`, east of the player. Every 5 s: `RED_ARROWCAR 1`, `ARROWCAR 2`, `RED_ARROW_OFF`, `RED_ARROWCAR 2`, `ARROW_OFF`.
+  - **Probe:** `tools/dosprobe/scripts/red_arrowcar_uk.probe` (a frame every 2.5 s; London's front-end timings).
+  - **Measured (2026-12-11, `gta8_uk.exe`):**
+    - **A red arrow over the car**, the plain arrow's shape and placement in red.
+    - **It is the red arrow's slot:** it shows beside the plain `ARROWCAR` arrow on another car; `RED_ARROW_OFF` took it away and left the plain one; `RED_ARROWCAR 2` put it back on car 2 beside the plain arrow; `ARROW_OFF` took the plain arrow and left the red one.
+    - **Not measured:** that it follows a moving car (taken from `ARROWCAR`), what it pays (`p5`) and takes (`p2`).
+  - **ppc-sim:** `LondonOp::RedArrowcar`. Unit tests `red_arrowcar_is_a_red_arrow_that_follows_the_car_beside_the_plain_one` and `red_arrowcar_of_an_unmade_car_changes_nothing_and_moves_on`.
+
+- [x] **MOBILE_BRIEF's sixth number**
+  - `missuke.ini` line 2604, `7260 MOBILE_BRIEF 0 -1 -1 0 0 1440`, carries a sixth number; the original reads five. `7211 CHECK_CAR 2553 0 7260 -1 0` jumps to it when the check fails.
+  - **Overlay:** `probe-overlay mobile_brief6`, restaged with `uk_overlay.py` (`mobile_brief6_uk`): a control `MOBILE_BRIEF 0 0 0 0 1002`, then `MOBILE_BRIEF 0 0 0 0 1596 1910`, then two `ARROW_OFF`s paying 100 and 1,000. `tools/dosprobe/scripts/mobile_brief6_uk.probe`, a frame every 0.5 s.
+  - **Measured (2026-12-11, `gta8_uk.exe`):** the control showed text 1002 and the run went on to the end. With the sixth number the text showed 1002 only, and DOSBox-X ended with the game 5 s in (when the line ran), a clean exit with no later frame. Run with the sixth number removed (`mobile_brief6_ctl_uk`, `--cycles 150000`), the same script ran all 30 frames. So running such a line stops the game, as an unknown command does (error -182).
+  - **Not measured:** the 1961 executables, which are not the one run here.
+  - **ppc-sim:** a line with more than five numbers loads as an unreadable command and its process waits there. Unit test `a_line_with_a_sixth_number_loads_as_an_unreadable_command_and_stops_there`.
+
 - [x] **CHANGE_BLOCK**
   - What `CHANGE_BLOCK` and `CHANGE_TYPE` write into the map, above all whether `CHANGE_BLOCK` keeps a block's extra byte (`type_map_ext`: the traffic-light hint, remap, flips and railway). AmiGTA1 clears it; every stock edit's block has it at 0, so the stock game cannot tell.
   - **Overlay:** `cargo run -p ppc-tool -- probe-overlay change_block --out tools/dosprobe/build/overlays/change_block`: the `explode_car` layout without the car. Three cells by the player's start, (130–132,132) on layer 1 (the file's z 4), each get a block record of their own, marked by an extra byte of 0x58 and odd face tiles. Three seconds apart, the script runs `CHANGE_BLOCK 48` on the first, `CHANGE_BLOCK 131120` (0x20030) on the second, and `CHANGE_TYPE` face 2 := 9 on the third.
@@ -536,6 +571,18 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - **`CHANGE_TYPE` face 2 := 9:** faces 31 33 37 39 7 became 31 33 9 39 7; the type and extra byte kept. The face order is W, E, N, S, lid.
     - **The original copies the block before editing it:** the file's records (at 0x64109a in these dumps) stay as they were, and each edit adds a copy right after the map's blocks, so no other cell sharing a record changes.
   - **ppc-sim:** `Op::ChangeBlock`, `Op::ChangeType`, `ScriptWorld::map_type` and `ScriptWorld::map_face`. Synthetic test `change_block_puts_a_building_in_his_way_across_a_checkpoint`.
+
+- [x] **TELEPHONE turn** (and `OBJECT`, `MAKEOBJ`, `DROP_ON`, startup objects)
+  - Which way a turn runs for each way a level places an object. The port drew them all 0 north, clockwise; the owner did not know the original's.
+  - **Overlay:** `cargo run -p ppc-tool -- probe-overlay telephone_turn --out tools/dosprobe/build/overlays/telephone_turn`: plain pavement, the player at (126,129), and rows of the phone box (object `0x28`), turned 0, 128, 256, 512 and 768 from west to east. From north to south: the map's startup objects, `TELEPHONE`s, `OBJECT`s, `DROP_ON`'s drop-offs (the turn on the `FUTURE`) and `MAKEOBJ`'s objects (the turn in p4). The first run (2026-12-11) had the `TELEPHONE` row only.
+  - **Probe:** `tools/dosprobe/scripts/telephone_turn.probe`: screenshots once the level is up.
+  - **Measured (2026-12-11 and 2026-12-12):**
+    - **`TELEPHONE`, `OBJECT`, `MAKEOBJ` and startup objects all turn alike.** The phone's grey base points west at 0, south-west at 128, south at 256, east at 512 and north at 768: 0 south, 256 east, 512 north, 768 west, anticlockwise on screen, as the tanks (above). The port had 0 and 512 swapped and 128 mirrored; 256 and 768 were already right.
+    - **`DROP_ON` ignores the `FUTURE`'s turn:** all five drop-offs lie as at turn 0.
+    - **`PARKED` cars turn the same way.** In a scratch copy of the level, `PARKED 31` at 0, 256, 512 and 768 faced south, east, north and west. ppc-sim faces 0 north and 512 south.
+  - **Not measured:** whether `DROP_ON`'s p4 turns its object (it is 0 in every stock use); startup cars.
+  - **Open in ppc-sim:** startup objects (`startup_heading`), the props the simulation owns, and startup and mission cars (`turn / 4`) still take 0 as north.
+  - **ppc-sim:** `ppc_render::sprites::script_heading` draws phones, drop-offs, `OBJECT`s and `MAKEOBJ`'s objects; `DropOff::turn` is always 0. Tests `a_script_turn_runs_anticlockwise_from_south`, `drop_on_ignores_the_futures_turn`.
 
 - [x] **PED_WEAPON**
   - What `PED_WEAPON`'s number means, where the ped record keeps it, and what a gunman does with the flamethrower (4; the stock scripts give 2 on 157 lines, 3 on 7, 4 once, in [102] at line 1919). Earlier: the owner saw a type-21 gunman given 3 fire rockets (`combat_tanker_npc`, Explosion score attribution above).

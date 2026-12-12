@@ -167,6 +167,15 @@ impl SimCamera {
         self.lead_rate = (0, 0);
     }
 
+    /// Ease the view towards `target` while following a moving car: an
+    /// eighth of the way each DOS frame.
+    pub fn ease_centre(&mut self, car: (i64, i64), target: (i64, i64)) {
+        let want = (target.0 - car.0, target.1 - car.1);
+        self.lead.0 += (want.0 - self.lead.0) >> 3;
+        self.lead.1 += (want.1 - self.lead.1) >> 3;
+        self.lead_rate = (0, 0);
+    }
+
     /// One DOS frame (7/15 of the 50 Hz ticks). The car supplies its speed
     /// in 16.16 px per physics step and heading in 16.16 of 256 steps.
     pub fn follow(&mut self, view: SimView, car: Option<(i64, i32)>) {

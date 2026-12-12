@@ -3392,6 +3392,44 @@ impl Traffic {
         self.in_view(bx, by)
     }
 
+    /// A mission car of model record `rec` is put down at `(x, y)`, facing
+    /// `face`: the cars its body overlaps go, but the emergency models (4,
+    /// 5, 15, 16, 32, 42) stay, as in the original.
+    pub fn clear_spot(
+        &mut self,
+        cars: &[CarInfo],
+        rec: usize,
+        x: i64,
+        y: i64,
+        face: i32,
+        layer: i32,
+    ) {
+        let (hl, hw) = (half_len(&cars[rec]), half_wid(&cars[rec]));
+        for c in &mut self.cars[..self.n] {
+            if c.done
+                || c.layer != layer
+                || matches!(cars[c.model].model, 4 | 5 | 15 | 16 | 32 | 42)
+            {
+                continue;
+            }
+            let ci = &cars[c.model];
+            if box_hit(
+                x,
+                y,
+                face,
+                hl,
+                hw,
+                c.x,
+                c.y,
+                c.face,
+                half_len(ci),
+                half_wid(ci),
+            ) {
+                c.done = true;
+            }
+        }
+    }
+
     pub fn remove_car(&mut self, serial: u64) -> bool {
         let Some(c) = self.car_mut(serial) else {
             return false;

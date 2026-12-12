@@ -40,6 +40,78 @@ pub struct SpriteAtlas {
     pub rects: Vec<AtlasRect>,
     /// Per sprite index, per delta.
     pub deltas: Vec<Vec<AtlasRect>>,
+    /// The garage guide's chevron (ours, painted below), and the palette it
+    /// is drawn in.
+    pub guide: AtlasRect,
+    pub guide_palette: u16,
+}
+
+/// The garage guide's chevron: its size in pixels, and how it is painted.
+pub const GUIDE_W: usize = 26;
+pub const GUIDE_H: usize = 16;
+const GUIDE_FILL: [u8; 3] = [255, 210, 40];
+const GUIDE_EDGE: [u8; 3] = [60, 40, 0];
+
+/// The palette (in [`crate::style_tables::StyleTables`] numbering) the
+/// guide is drawn in, and its colours as RGB: the arrow sprite's own, since
+/// every style has one.
+fn guide_colours(style: &Style) -> (u16, Vec<[u8; 3]>) {
+    let arrow = style.sprite_index(SpriteCategory::Arrow, 0).unwrap_or(0);
+    let palette = sprite_palette(style, arrow, SpriteColours::Own);
+    let rgb = match &style.colour {
+        Colour::G24(c) => c
+            .cluts
+            .get(palette as usize)
+            .map(|p| p.iter().map(|c| [c[0], c[1], c[2]]).collect())
+            .unwrap_or_default(),
+        Colour::Gry(c) => (0..=255).map(|i| c.rgb8(i)).collect(),
+    };
+    (palette, rgb)
+}
+
+/// The palette index (never 0, which is clear) whose colour is nearest `want`.
+fn nearest(rgb: &[[u8; 3]], want: [u8; 3]) -> u8 {
+    let dist = |c: &[u8; 3]| {
+        (0..3)
+            .map(|k| (i32::from(c[k]) - i32::from(want[k])).pow(2))
+            .sum::<i32>()
+    };
+    (1..rgb.len().min(256))
+        .min_by_key(|&i| dist(&rgb[i]))
+        .unwrap_or(1) as u8
+}
+
+/// The guide's art, pointing north: a bold amber chevron with a dark edge,
+/// like paint on a road. Clear (0) where nothing is drawn.
+fn guide_image(rgb: &[[u8; 3]]) -> Vec<u8> {
+    let (fill, edge) = (nearest(rgb, GUIDE_FILL), nearest(rgb, GUIDE_EDGE));
+    // Is (x, y) inside the chevron: two arms rising from the middle
+    // outward, `thick` rows deep.
+    let inside = |x: i32, y: i32| {
+        let half = GUIDE_W as i32 / 2;
+        let dx = (x - half).abs().min(half - 1);
+        // The centre line runs down as it goes out: the tip is at the top.
+        let line = 2 + dx * 9 / half;
+        (y - line).abs() <= 2 && x >= 0 && x < GUIDE_W as i32
+    };
+    let mut img = vec![0u8; GUIDE_W * GUIDE_H];
+    for y in 0..GUIDE_H as i32 {
+        for x in 0..GUIDE_W as i32 {
+            let here = inside(x, y);
+            let edged = !here
+                && [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                    .iter()
+                    .any(|&(a, b)| inside(x + a, y + b));
+            img[y as usize * GUIDE_W + x as usize] = if here {
+                fill
+            } else if edged {
+                edge
+            } else {
+                0
+            };
+        }
+    }
+    img
 }
 
 impl SpriteAtlas {
@@ -75,8 +147,17 @@ impl SpriteAtlas {
             x += w + GAP;
             shelf = shelf.max(h);
         }
-        let height = (y + shelf).max(1);
+        let packed = (y + shelf).max(1);
+        // The guide's chevron under the sprites.
+        let guide = [0, (packed + GAP) as u16, GUIDE_W as u16, GUIDE_H as u16];
+        let height = packed + GAP + GUIDE_H;
+        let (guide_palette, guide_rgb) = guide_colours(style);
         let mut pixels = vec![0u8; ATLAS_WIDTH * height];
+        let chevron = guide_image(&guide_rgb);
+        for row in 0..GUIDE_H {
+            let at = (guide[1] as usize + row) * ATLAS_WIDTH;
+            pixels[at..at + GUIDE_W].copy_from_slice(&chevron[row * GUIDE_W..(row + 1) * GUIDE_W]);
+        }
         let mut rects = vec![[0u16; 4]; style.sprites.len()];
         let mut deltas: Vec<Vec<AtlasRect>> = style
             .sprites
@@ -110,6 +191,8 @@ impl SpriteAtlas {
             height,
             rects,
             deltas,
+            guide,
+            guide_palette,
         }
     }
 }
@@ -251,6 +334,16 @@ pub fn startup_object_height(kind: u8, z: i16) -> f32 {
 /// clockwise from north (256 is east, as Carnage3D reads it). Radians.
 pub fn startup_heading(rotation: i16) -> f32 {
     f32::from(rotation) * std::f32::consts::TAU / 1024.0
+}
+
+/// A mission declaration's turn as a startup heading. A script's angle
+/// runs the other way round from a startup object's: 0 south, 256 east,
+/// 512 north, 768 west (anticlockwise on screen). GTA8.EXE turns
+/// `TELEPHONE`s, `OBJECT`s and `MAKEOBJ`'s objects so (docs/M6B_PROBES.md,
+/// TELEPHONE turn). It turns the map's startup objects the same way too,
+/// which [`startup_heading`] does not yet follow.
+pub fn script_heading(turn: i32) -> f32 {
+    startup_heading((512 - turn).rem_euclid(1024) as i16)
 }
 
 /// The angle to draw a sprite at for a heading: the art faces south.
@@ -501,7 +594,7 @@ pub fn mission_object_sprite(
         kind,
         0,
         [at[0] as f32, at[1] as f32, z],
-        draw_angle(startup_heading(turn as i16)),
+        draw_angle(script_heading(turn)),
     )
 }
 
@@ -542,6 +635,17 @@ pub fn arrow_sprite_in(
             0,
         ],
     })
+}
+
+/// One chevron of the garage guide at `pos`, turned `angle` (the original's
+/// 1024 a turn, counter-clockwise from north); its art points north.
+pub fn guide_sprite(atlas: &SpriteAtlas, pos: [f32; 3], angle: i32) -> SpriteInstance {
+    let turn = -(angle as f32) * std::f32::consts::TAU / 1024.0;
+    SpriteInstance {
+        pos: [pos[0], pos[1], pos[2], turn],
+        rect: atlas.guide,
+        palette_flags: [atlas.guide_palette, 0],
+    }
 }
 
 /// Burnt-out wreck sprite index for a vehicle class (`vtype`), from the
@@ -983,6 +1087,18 @@ mod tests {
     }
 
     #[test]
+    fn a_script_turn_runs_anticlockwise_from_south() {
+        // GTA8.EXE's phones: 0 south, 256 east, 512 north, 768 west.
+        for (turn, startup) in [(0, 512), (128, 384), (256, 256), (512, 0), (768, 768)] {
+            assert_eq!(
+                script_heading(turn),
+                startup_heading(startup),
+                "turn {turn}"
+            );
+        }
+    }
+
+    #[test]
     fn startup_objects_stand_on_the_ground_and_face_their_heading() {
         // z counts down from the map's top: 255 is the ground at 128 px.
         assert_eq!(startup_height(255), 128.0);
@@ -1103,13 +1219,13 @@ mod tests {
         let style = builder.build_style().unwrap();
         let atlas = SpriteAtlas::new(&style);
 
-        let ground = mission_object_sprite(&style, &atlas, 47, [4576, 12448, 256], 256).unwrap();
+        let ground = mission_object_sprite(&style, &atlas, 47, [4576, 12448, 256], 0).unwrap();
         assert_eq!(ground.pos[0], 4576.0);
         assert_eq!(ground.pos[1], 12448.0);
         assert_eq!(ground.pos[2], 128.0);
         assert!(
-            (ground.pos[3] - draw_angle(startup_heading(256))).abs() < 1e-6,
-            "heading 256 matches startup rotation"
+            (ground.pos[3] - draw_angle(std::f32::consts::PI)).abs() < 1e-6,
+            "turn 0 faces south"
         );
         assert_eq!(
             mission_object_sprite(&style, &atlas, 47, [100, 200, 192], 0)

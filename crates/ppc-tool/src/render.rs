@@ -350,6 +350,15 @@ impl Scene {
         )
     }
 
+    /// One chevron of the garage guide at a simulation position, turned
+    /// `angle` (1024 a turn, counter-clockwise from north).
+    pub fn guide_sprite(&self, pos16: [i32; 3], angle: i32) -> Option<SpriteInstance> {
+        let at = ppc_render::sprites::from_sim(pos16);
+        Some(ppc_render::sprites::unlit(
+            ppc_render::sprites::guide_sprite(&self.atlas, at, angle),
+        ))
+    }
+
     /// [`Self::arrow_sprite`] in player 2's colours: the mission's red arrow.
     pub fn red_arrow_sprite(&self, pos16: [i32; 3], angle: i32) -> Option<SpriteInstance> {
         ppc_render::sprites::arrow_sprite_in(
@@ -364,14 +373,14 @@ impl Scene {
     /// A drop-off the mission script put down: object `object`, turned
     /// `turn` (1024 a turn) as a phone is.
     pub fn drop_sprite(&self, object: usize, pos16: [i32; 3], turn: i32) -> Option<SpriteInstance> {
-        use ppc_render::sprites::{draw_angle, startup_heading};
+        use ppc_render::sprites::{draw_angle, script_heading};
         ppc_render::sprites::object_sprite(
             &self.style,
             &self.atlas,
             object,
             0,
             ppc_render::sprites::from_sim(pos16),
-            draw_angle(startup_heading(turn as i16)),
+            draw_angle(script_heading(turn)),
         )
     }
 
@@ -390,14 +399,14 @@ impl Scene {
     /// on block `block` (x, y and the layer it stands on), turned `turn`
     /// as the app draws it.
     pub fn phone_sprite(&self, frame: usize, pos16: [i32; 3], turn: i32) -> Option<SpriteInstance> {
-        use ppc_render::sprites::{draw_angle, startup_heading};
+        use ppc_render::sprites::{draw_angle, script_heading};
         ppc_render::sprites::object_sprite(
             &self.style,
             &self.atlas,
             0x28,
             frame,
             ppc_render::sprites::from_sim(pos16),
-            draw_angle(startup_heading(turn as i16)),
+            draw_angle(script_heading(turn)),
         )
     }
 

@@ -46,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ppc_formats::mission::Section;
 
-use super::{DeclKind, Op};
+use super::{DeclKind, LondonOp, Op};
 use crate::hash::StateHasher;
 use crate::hud::BriefKind;
 use crate::peds::Killer;
@@ -264,6 +264,22 @@ const DOOR_FRAME_DELAY: u8 = 15;
 /// A `DOOR` opens for a player within this many blocks of its own on both
 /// axes.
 const DOOR_RADIUS: i32 = 2;
+/// Blocks past a garage door's radius where the view starts to ease in on it.
+pub const GARAGE_CAMERA_REACH: i32 = 2;
+/// Blocks past a garage door's radius where its road guide shows.
+pub const GARAGE_GUIDE_REACH: i32 = 2;
+/// The guide's chevrons: how many, and the gap between them and from the
+/// door's mouth to the first, in simulation pixels (32 to a block).
+pub const GARAGE_GUIDE_COUNT: i64 = 4;
+pub const GARAGE_GUIDE_GAP: i64 = 16;
+
+/// The guide up to a garage: see [`Vm::garage_guide`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GarageGuide {
+    pub at: (i64, i64),
+    pub out: (i32, i32),
+    pub turn: i32,
+}
 
 /// How near a `PED_BACK` walker comes to his car's centre before he gets in,
 /// in the original's pixels: the DOS original's took his mode 6 (in) 22 pixels from
@@ -480,7 +496,8 @@ pub struct DropOff {
     pub at: [i32; 3],
     /// Its object in the style's object list (the `FUTURE`'s first number).
     pub object: i32,
-    /// Its turn, 1024 steps a turn (the `FUTURE`'s second number).
+    /// Its turn, 1024 steps a turn: always 0. GTA8.EXE ignores the
+    /// `FUTURE`'s second number (docs/M6B_PROBES.md, TELEPHONE turn).
     pub turn: i32,
     /// Taken away by `KILL_DROP` or `KILL_OBJ`. The record stays, so a
     /// later `KILL_DROP` still finds it and `DROP_ON` puts it back.
@@ -690,7 +707,18 @@ impl Vm {
             for (k, v) in p.iter_mut().enumerate() {
                 *v = c.p(k + 1);
             }
-            let op = Op::from_name(&c.name);
+            // The original reads a label, a name and five numbers. A sixth
+            // number (London 1961's `7260 MOBILE_BRIEF 0 -1 -1 0 0 1440`,
+            // reached from `7211 CHECK_CAR`'s failure) is the next token for
+            // its reader, which loses its place: running the line ended the
+            // game in London 1969's executable (DOSBox-X, docs/M6B_PROBES.md,
+            // MOBILE_BRIEF's sixth number), as an unknown command does. It
+            // loads as one: the process waits there for good.
+            let op = if c.nums.len() > 5 {
+                None
+            } else {
+                Op::from_name(&c.name)
+            };
             if op == Some(Op::Kickstart) {
                 // Its input p4 is unused. Only a KICKSTART that has run owns a record.
                 p[3] = -1;
@@ -1132,32 +1160,70 @@ impl Vm {
         }
     }
 
-    /// The nearest active garage entrance within its car-opening radius.
-    /// Coordinates are in simulation pixels, with the target just outside
-    /// the door, matching where PARK leaves the player.
-    pub fn garage_camera_target(&self, x: i64, y: i64, layer: i32) -> Option<(i64, i64)> {
+    /// Whether the mission's arrow points at `block` (its target is in the
+    /// original's pixels, 16.16, 64 to a block).
+    fn arrow_at(&self, block: [i32; 3]) -> bool {
+        self.arrow
+            .is_some_and(|a| a.target[0] >> 22 == block[0] && a.target[1] >> 22 == block[1])
+    }
+
+    /// The nearest active garage entrance (on, or pointed at by the arrow) within `extra` blocks past its
+    /// car-opening radius: the point just outside the door (simulation
+    /// pixels, 16.16), the way outward from the door as a block step, and
+    /// whether he is inside the radius itself.
+    fn garage_near(&self, x: i64, y: i64, layer: i32, extra: i32) -> Option<(GarageGuide, bool)> {
         let (bx, by) = ((x >> 21) as i32, (y >> 21) as i32);
         self.doors
             .iter()
             .filter(|d| {
-                d.on && d.place.block[2] == layer
-                    && near(d.place.block, self.decls[d.decl].door_radius(), bx, by)
+                let r = self.decls[d.decl].door_radius();
+                (d.on || self.arrow_at(d.place.block))
+                    && d.place.block[2] == layer
+                    && near(d.place.block, r + extra, bx, by)
             })
             .map(|d| {
                 let [x, y, _] = d.place.block;
                 let (x, y) = (i64::from(x) * 32, i64::from(y) * 32);
-                let (x, y) = match d.place.facing {
-                    0 => (x - 5, y + 16),
-                    1 => (x + 37, y + 16),
-                    2 => (x + 16, y - 5),
-                    _ => (x + 16, y + 37),
+                // The mouth, the way out of it, and the turn that points back.
+                let ((x, y), out, turn) = match d.place.facing {
+                    0 => ((x - 5, y + 16), (-1, 0), 768),
+                    1 => ((x + 37, y + 16), (1, 0), 256),
+                    2 => ((x + 16, y - 5), (0, -1), 512),
+                    _ => ((x + 16, y + 37), (0, 1), 0),
                 };
-                (x << 16, y << 16)
+                let inside = near(d.place.block, self.decls[d.decl].door_radius(), bx, by);
+                let at = (x << 16, y << 16);
+                (GarageGuide { at, out, turn }, inside)
             })
-            .min_by_key(|&(tx, ty)| {
+            .min_by_key(|&(GarageGuide { at: (tx, ty), .. }, _)| {
                 let (dx, dy) = ((tx - x) >> 16, (ty - y) >> 16);
                 dx * dx + dy * dy
             })
+    }
+
+    /// Where the view should sit while he drives up to an active garage, in
+    /// simulation pixels (16.16). Within the door's radius it is the point
+    /// just outside the door, where `PARK` leaves him. For
+    /// [`GARAGE_CAMERA_REACH`] blocks before that it is halfway between the
+    /// car and that point, so the view eases in and still holds the car.
+    pub fn garage_camera_target(&self, x: i64, y: i64, layer: i32) -> Option<(i64, i64)> {
+        let (GarageGuide { at: (tx, ty), .. }, inside) =
+            self.garage_near(x, y, layer, GARAGE_CAMERA_REACH)?;
+        Some(if inside {
+            (tx, ty)
+        } else {
+            ((x + tx) / 2, (y + ty) / 2)
+        })
+    }
+
+    /// The guide painted on the road up to an active garage, for the
+    /// renderer: the point just outside the door (simulation pixels, 16.16),
+    /// the step outward from the door in blocks, and the sprite turn that
+    /// points back at it (the original's: counter-clockwise from north).
+    /// Shown while he is within [`GARAGE_GUIDE_REACH`] blocks past the
+    /// door's radius.
+    pub fn garage_guide(&self, x: i64, y: i64, layer: i32) -> Option<GarageGuide> {
+        Some(self.garage_near(x, y, layer, GARAGE_GUIDE_REACH)?.0)
     }
 
     /// Door `k` opens. Its block becomes field for good (block type
@@ -1661,7 +1727,20 @@ impl Vm {
     fn place_arrow(&mut self, w: &dyn ScriptWorld) {
         // The red arrow points at a fixed point, placed as the first is.
         if let Some(red) = &mut self.red_arrow {
-            ease_arrow(red, w);
+            if let Follows::Car(i) = red.follows {
+                let car = self.cars[i];
+                if w.player_car() == Some(car) {
+                    red.at = None;
+                } else {
+                    if let Some((x, y)) = w.car_pos(car) {
+                        red.target[0] = x;
+                        red.target[1] = y;
+                    }
+                    ease_arrow(red, w);
+                }
+            } else {
+                ease_arrow(red, w);
+            }
         }
         // A passenger's car needs no driver to be followed.
         let carries = |car: u64| self.passengers.values().any(|&c| c == car);
@@ -2683,15 +2762,56 @@ impl Vm {
         let (op, p) = (c.op, c.p);
         self.cur_x2 = self.procs[slot].x2;
         let outcome = match op {
-            None => {
-                Step::Wait("a command name the original does not know: it stops here (error -182)")
-            }
+            None => match LondonOp::from_name(&c.name) {
+                Some(op) => self.run_london(op, p, slot, w),
+                None => Step::Wait(
+                    "a command the original cannot read (an unknown name, or a sixth number): it stops here (error -182)",
+                ),
+            },
             Some(op) => self.run(op, p, slot, ci, w),
         };
         // The counter goes back to the slot after every command.
         self.procs[slot].x2 = self.cur_x2;
         if let Step::Wait(why) = outcome {
             self.wait_on(ci, why);
+        }
+    }
+
+    /// London's own commands (`LondonOp`).
+    fn run_london(
+        &mut self,
+        op: LondonOp,
+        p: [i32; 5],
+        slot: usize,
+        w: &mut dyn ScriptWorld,
+    ) -> Step {
+        let p1 = p[0];
+        match op {
+            // RED_ARROWCAR car: the red arrow (the one `RED_ARROW` makes and
+            // `RED_ARROW_OFF` takes away; `ARROW_OFF` leaves it) follows the
+            // car, beside the plain arrow, as `ARROWCAR` makes it. Moving it
+            // to another car moves it (DOSBox-X, `gta8_uk.exe`,
+            // docs/M6B_PROBES.md, RED_ARROWCAR). Pays p5, takes p2.
+            LondonOp::RedArrowcar => {
+                let index = self.decl_index(p1);
+                if let Some(car) = self.bound_car(index) {
+                    let (target, at, from) = self
+                        .red_arrow
+                        .map_or(([0; 3], None, (0, 0)), |a| (a.target, a.at, a.from));
+                    self.red_arrow = Some(Arrow {
+                        follows: Follows::Car(car),
+                        target,
+                        ease: 0,
+                        at,
+                        from,
+                    });
+                    self.log.push(format!("mission: red arrow at car {p1}"));
+                }
+                self.paid(slot, w)
+            }
+            LondonOp::PlayerDriveBy | LondonOp::PlayerDriveByOff => {
+                Step::Wait("a London command not measured yet")
+            }
         }
     }
 
@@ -4418,15 +4538,14 @@ impl Vm {
                 let Some(at) = self.drop_point(p1) else {
                     return Step::Wait("DROP_ON of a declaration that is not a FUTURE");
                 };
-                let d = &self.decls[self.decl_index(p1)];
-                let (object, turn) = (d.handle, d.second);
+                let object = self.decls[self.decl_index(p1)].handle;
                 match self.drops.iter_mut().find(|o| o.label == p1) {
                     Some(o) => o.gone = false,
                     None => self.drops.push(DropOff {
                         label: p1,
                         at,
                         object,
-                        turn,
+                        turn: 0,
                         gone: false,
                     }),
                 }
@@ -4753,8 +4872,9 @@ impl Vm {
     ///    does more when the car is in its trigger's area; not yet specified.)
     /// 2. Once the car is inside the door's block by half its length,
     ///    coming in from p4's side, the game takes it over and he gets out
-    ///    and walks to a point just outside the door (ppc-sim stands him
-    ///    there at once, facing away: [`ScriptWorld::park_walk_out`]).
+    ///    and walks to a point just outside the door (the walk was hidden
+    ///    from the probe; by the owner's call ppc-sim stands him there at
+    ///    once, facing away: [`ScriptWorld::park_walk_out`]).
     /// 3. Once he is out of it, the door shuts, the car is no
     ///    longer the mission's and goes 10 frames later, and the command
     ///    pays p5 and takes p2. (The original pushes a car that rolled back
@@ -9244,6 +9364,70 @@ mod tests {
     }
 
     #[test]
+    fn a_line_with_a_sixth_number_loads_as_an_unreadable_command_and_stops_there() {
+        // London 1961's `7260 MOBILE_BRIEF 0 -1 -1 0 0 1440`.
+        let mut v = vm("-1\n0 MOBILE_BRIEF 0 1 1 0 0 1440\n1 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 5);
+        assert!(v.briefs.is_empty(), "no brief");
+        assert_eq!(on(&v), (0, "MOBILE_BRIEF"), "it stays there");
+        assert!(v.log.iter().any(|l| l.contains("sixth number")));
+    }
+
+    #[test]
+    fn red_arrowcar_is_a_red_arrow_that_follows_the_car_beside_the_plain_one() {
+        // London's `RED_ARROWCAR` (gta8_uk.exe, docs/M6B_PROBES.md): the red
+        // arrow's slot, so `ARROW_OFF` leaves it and `RED_ARROW_OFF` takes it.
+        let mut v = vm(
+            "189 (12,10,4) FUTURECAR 18 256\n190 (14,10,4) FUTURECAR 18 256\n-1\n\
+            0 PARKED_ON 189 0 0 0 0\n1 PARKED_ON 190 0 0 0 0\n\
+            2 RED_ARROWCAR 189 0 0 0 20\n3 ARROWCAR 190 0 0 0 0\n\
+            4 SURVIVE 0 0 0 3 0\n5 ARROW_OFF 0 0 0 0 0\n6 SURVIVE 0 0 0 3 0\n\
+            7 RED_ARROW_OFF 0 0 0 0 0\n8 DONOWT 0 0 0 0 0\n-1\n",
+        );
+        let mut w = Fake {
+            block: Some((10, 10)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 4);
+        assert_eq!(w.paid, vec![20], "it pays p5");
+        let red = v.red_arrow.unwrap();
+        assert_eq!(red.follows, Follows::Car(0));
+        assert_eq!([red.target[0] >> 16, red.target[1] >> 16], [800, 672]);
+        assert_eq!(red.at.unwrap().2, 768, "east");
+        assert_eq!(v.arrow.unwrap().follows, Follows::Car(1), "both show");
+        // It follows the car.
+        w.made[0].at = (672 << 16, 400 << 16);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.red_arrow.unwrap().at.unwrap().2, 0, "north");
+        // At its wheel it is not drawn.
+        w.driving = Some(7000);
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.red_arrow.unwrap().at, None);
+        w.driving = None;
+        let mut n = 0;
+        while v.arrow.is_some() && n < 30 {
+            frames(&mut v, &mut w, 1);
+            n += 1;
+        }
+        assert!(v.arrow.is_none(), "ARROW_OFF took the plain arrow");
+        assert!(v.red_arrow.is_some(), "and left the red one");
+        frames(&mut v, &mut w, 8);
+        assert!(v.red_arrow.is_none(), "RED_ARROW_OFF took it");
+    }
+
+    #[test]
+    fn red_arrowcar_of_an_unmade_car_changes_nothing_and_moves_on() {
+        let mut v = vm("189 (12,10,4) FUTURECAR 18 256\n-1\n\
+            0 RED_ARROWCAR 189 0 0 0 20\n1 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert!(v.red_arrow.is_none());
+        assert_eq!(w.paid, vec![20]);
+        assert_eq!(on(&v), (1, "DONOWT"));
+    }
+
+    #[test]
     fn steal_waits_for_him_at_the_wheel_then_pays() {
         let mut v = vm(&format!(
             "{CAR_189}0 PARKED_ON 189 0 0 0 0\n1 STEAL 189 0 -1 0 5000\n2 DONOWT 0 0 0 0 0\n-1\n"
@@ -10302,7 +10486,19 @@ mod tests {
             );
         }
         assert_eq!(v.garage_camera_target(pos.0, pos.1, 1), None);
-        assert_eq!(v.garage_camera_target((117_i64 * 32) << 16, pos.1, 2), None);
+        // Past the radius the view eases in: halfway to the door's mouth,
+        // and the road guide shows a little further out.
+        v.doors[0].place.facing = 1;
+        let far = (117_i64 * 32 + 8) << 16;
+        let mouth = ((114_i64 * 32 + 37) << 16, (104_i64 * 32 + 16) << 16);
+        assert_eq!(
+            v.garage_camera_target(far, pos.1, 2),
+            Some(((far + mouth.0) / 2, (pos.1 + mouth.1) / 2))
+        );
+        assert_eq!(v.garage_camera_target((120_i64 * 32) << 16, pos.1, 2), None);
+        let guide = v.garage_guide((118_i64 * 32) << 16, pos.1, 2).unwrap();
+        assert_eq!((guide.at, guide.out, guide.turn), (mouth, (1, 0), 256));
+        assert_eq!(v.garage_guide((119_i64 * 32) << 16, pos.1, 2), None);
     }
 
     #[test]
@@ -10863,6 +11059,14 @@ mod tests {
 
     /// [2]'s bag job: `241 (12992,5184,192) FUTURE 47 0`.
     const BAG_DECLS: &str = "241 (12992,5184,192) FUTURE 47 0\n240 (0,0,0) FUTURE 41 0\n-1\n";
+
+    #[test]
+    fn drop_on_ignores_the_futures_turn() {
+        let mut v = vm("41 (8000,8328,256) FUTURE 40 256\n-1\n\
+             0 DROP_ON 41 0 0 0 0\n1 DONOWT 0 0 0 0 0\n-1\n");
+        frames(&mut v, &mut Fake::default(), 1);
+        assert_eq!((v.drops[0].object, v.drops[0].turn), (40, 0));
+    }
 
     #[test]
     fn drop_on_puts_the_object_half_a_block_in_and_kill_drop_takes_it_away() {
