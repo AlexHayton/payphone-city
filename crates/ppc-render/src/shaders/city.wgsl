@@ -39,6 +39,11 @@ struct Atmosphere {
     occluder_info: vec4<f32>,
     // Peds, vehicles & street props in each headlight's beam, light by light.
     occluders: array<vec4<f32>, 192>,
+    // Which lights reach where: xy the grid's corner in map pixels, zw cells
+    // to a map pixel.
+    light_grid_at: vec4<f32>,
+    // Row by row, a bit for each light that may reach the cell.
+    light_grid: array<vec4<u32>, 256>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -59,6 +64,8 @@ struct Atmosphere {
 const TABLE_WIDTH: u32 = 256u;
 const TILES_PER_ROW: u32 = 32u;
 const PALETTES_PER_ROW: u32 = 8u;
+
+const LIGHT_GRID: u32 = 32u;
 
 const FLAT: u32 = 2u;
 const PUDDLE: u32 = 4u;
@@ -259,6 +266,17 @@ fn perturbed_normal(flags: u32, origin: vec2<u32>, t: vec2<u32>, pal: u32) -> ve
     return normalize(base_n - tangent * (gx * strength) - bitangent * (gy * strength));
 }
 
+// The lights that may reach a pixel, a bit for each (`LightGrid` in
+// atmosphere.rs).
+fn lights_at(world_xy: vec2<f32>) -> u32 {
+    let c = (world_xy - atmo.light_grid_at.xy) * atmo.light_grid_at.zw;
+    if (min(c.x, c.y) < 0.0 || max(c.x, c.y) >= f32(LIGHT_GRID)) {
+        return 0u;
+    }
+    let i = u32(c.y) * LIGHT_GRID + u32(c.x);
+    return atmo.light_grid[i / 4u][i % 4u];
+}
+
 fn light_visibility(origin: vec3<f32>, dst: vec3<f32>) -> f32 {
     let ray_z = max(origin.z, dst.z) + 12.0;
     var vis = 1.0;
@@ -407,11 +425,16 @@ fn apply_atmosphere_ex(
     }
 
     // Dynamic shader lights (true albedo * light illumination + wet-road specular).
-    let light_count = u32(atmo.weather.z + 0.5);
-    for (var i = 0u; i < 24u; i += 1u) {
-        if (i >= light_count) {
+    var reach = lights_at(world_pos.xy);
+    for (var tried = 0u; tried < 24u; tried += 1u) {
+        if (reach == 0u) {
             break;
         }
+        // The lowest bit set, and its number from the exponent of it as a
+        // float: WebGL2 has no firstTrailingBit.
+        let bit = reach & (~reach + 1u);
+        reach ^= bit;
+        let i = (bitcast<u32>(f32(bit)) >> 23u) - 127u;
         let lp = atmo.lights_pos[i];
         let to_l = lp.xyz - world_pos;
         let d2 = dot(to_l, to_l);

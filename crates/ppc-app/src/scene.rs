@@ -1806,6 +1806,99 @@ mod tests {
     use ppc_render::offscreen::{OFFSCREEN_FORMAT, Offscreen};
     use ppc_sim::input::TickInput;
 
+    /// Where the benchmarks look at Windy City, in blocks.
+    const PLACES: [(i32, i32); 6] = [
+        (100, 78),
+        (115, 120),
+        (100, 100),
+        (120, 200),
+        (90, 70),
+        (30, 180),
+    ];
+
+    /// Windy City on a stormy night.
+    fn windy_night(gpu: &Gpu, size: (u32, u32)) -> (crate::game::Game, Scene) {
+        let dir = ppc_assets::find_windy_city_dir().expect("campaigns/windy_city/dist");
+        let src = FsSource::new(dir);
+        let sections = ppc_assets::level::sections(&src, Dataset::WindyCity).unwrap();
+        let files = ppc_assets::level::find(&src, Dataset::WindyCity, sections[0].id).unwrap();
+        let level = Level::load(&src, files).unwrap();
+        let game = crate::game::Game::new(&level);
+        let mut scene = Scene::new(
+            gpu,
+            OFFSCREEN_FORMAT,
+            size,
+            level,
+            &game.world,
+            HudFonts::default(),
+            HudFilter::SmoothHd,
+        );
+        scene.atmosphere.time_of_day = TimeOfDay::Night;
+        scene.atmosphere.weather = Weather::Storm;
+        scene.atmosphere.weather_seed = 1;
+        (game, scene)
+    }
+
+    /// The median CPU time of each part of a frame in the same places, in
+    /// microseconds, and of a tick of the simulation. Nothing is sent to
+    /// the GPU to draw.
+    ///
+    /// `cargo test --release -p ppc-app cpu_times -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a benchmark"]
+    fn frame_cpu_times() {
+        const SIZE: (u32, u32) = (2560, 1600);
+        const FRAMES: usize = 300;
+        let gpu = pollster::block_on(Gpu::headless()).unwrap();
+        let target = Offscreen::new(&gpu.device, SIZE.0, SIZE.1);
+        let (mut game, mut scene) = windy_night(&gpu, SIZE);
+        for (bx, by) in PLACES {
+            game.world.put_in_car(0, bx, by, 0);
+            let mut took = [const { Vec::new() }; 4];
+            for _ in 0..400 {
+                let start = std::time::Instant::now();
+                game.advance(21_429, TickInput::default());
+                took[0].push(start.elapsed());
+            }
+            let camera = Camera::top_down(game.frame().follow.pos + Vec3::Z * 512.0);
+            for _ in 0..FRAMES {
+                let start = std::time::Instant::now();
+                let extra = scene.game_sprites(&game);
+                took[1].push(start.elapsed());
+                let start = std::time::Instant::now();
+                scene.sync_lights(&game, &camera, 1.5);
+                took[2].push(start.elapsed());
+                let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                let start = std::time::Instant::now();
+                scene.draw(
+                    &gpu,
+                    &mut encoder,
+                    target.view(),
+                    SIZE,
+                    &camera,
+                    1.5,
+                    &extra,
+                );
+                took[3].push(start.elapsed());
+                drop(encoder);
+                // Sends the buffer writes, so they do not pile up.
+                gpu.queue.submit([]);
+                gpu.device
+                    .poll(wgpu::PollType::wait_indefinitely())
+                    .unwrap();
+            }
+            let [tick, sprites, lights, draw] = took.map(|mut t| {
+                t.sort_unstable();
+                t[t.len() / 2].as_secs_f64() * 1e6
+            });
+            println!(
+                "{bx},{by}: tick {tick:.1}, sprites {sprites:.1}, lights {lights:.1}, \
+                 draw {draw:.1} us; {} sprites drawn",
+                scene.sprites.count()
+            );
+        }
+    }
+
     /// Times what the game draws of Windy City on a stormy night, with its
     /// traffic, street lamps, reflections and bloom, and again without the
     /// shader lights. `FRAMES_OUT=<folder>` also saves each place's frame
@@ -1821,34 +1914,10 @@ mod tests {
         const ROUNDS: usize = 12;
         const SECONDS: f64 = 1.5;
 
-        let dir = ppc_assets::find_windy_city_dir().expect("campaigns/windy_city/dist");
-        let src = FsSource::new(dir);
-        let sections = ppc_assets::level::sections(&src, Dataset::WindyCity).unwrap();
-        let files = ppc_assets::level::find(&src, Dataset::WindyCity, sections[0].id).unwrap();
-        let level = Level::load(&src, files).unwrap();
         let gpu = pollster::block_on(Gpu::headless()).unwrap();
         let target = Offscreen::new(&gpu.device, SIZE.0, SIZE.1);
-        let mut game = crate::game::Game::new(&level);
-        let mut scene = Scene::new(
-            &gpu,
-            OFFSCREEN_FORMAT,
-            SIZE,
-            level,
-            &game.world,
-            HudFonts::default(),
-            HudFilter::SmoothHd,
-        );
-        scene.atmosphere.time_of_day = TimeOfDay::Night;
-        scene.atmosphere.weather = Weather::Storm;
-        scene.atmosphere.weather_seed = 1;
-        for (bx, by) in [
-            (100, 78),
-            (115, 120),
-            (100, 100),
-            (120, 200),
-            (90, 70),
-            (30, 180),
-        ] {
+        let (mut game, mut scene) = windy_night(&gpu, SIZE);
+        for (bx, by) in PLACES {
             game.world.put_in_car(0, bx, by, 0);
             // Some nine seconds, for the traffic to gather.
             for _ in 0..400 {

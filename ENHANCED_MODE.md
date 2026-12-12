@@ -90,7 +90,7 @@ Implemented across `crates/ppc-render/src/lights.rs`, `crates/ppc-render/src/sha
 
 ### Two-Tier Architecture
 
-1. **Direct Shader Lights (`MAX_SHADER_LIGHTS = 24`)**: priority-scored by distance and importance (player headlights, sirens, fires, traffic headlights, streetlights), evaluated directly as `albedo * light` diffuse + wet specular in `city.wgsl` and `sprites.wgsl`. Supports both omnidirectional point lights and directional spotlights (`ShaderLight::spot`).
+1. **Direct Shader Lights (`MAX_SHADER_LIGHTS = 24`)**: priority-scored by distance and importance (player headlights, sirens, fires, traffic headlights, streetlights), evaluated directly as `albedo * light` diffuse + wet specular in `city.wgsl` and `sprites.wgsl`. Supports both omnidirectional point lights and directional spotlights (`ShaderLight::spot`). A 32×32 grid (`LightGrid` in `atmosphere.rs`), laid each frame over the ground in view that the lights reach, holds a bit for each light that may reach the cell; `city.wgsl` tries only those for a pixel (`lights_at`), as trying all 24 cost more than lighting it.
 2. **Additive Light Splats (`LightRenderer`)**: instanced world-space quads for crisp headlamp bulb glints, subtle mist scatter, streetlight ground pools, traffic-signal halos, fire flicker, and explosion flashes.
 
 ### Heightmap Building Occlusion

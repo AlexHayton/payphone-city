@@ -8,7 +8,7 @@
 //! one small uniform buffer and one `Depth32Float` shadow map (`<= 2048px`)
 //! with a comparison sampler.
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use ppc_formats::cmp::MAP_DIM;
 
 use crate::camera::{Camera, Frustum};
@@ -127,6 +127,10 @@ pub const MAX_OCCLUDERS: usize = 48;
 /// its beam ([`ShaderLight::beam_casters`]). Busy streets need about 20.
 pub const MAX_BEAM_CASTERS: usize = 192;
 
+/// Cells along each side of the light grid ([`LightGrid`]). `city.wgsl` has
+/// the same number.
+pub const LIGHT_GRID: usize = 32;
+
 /// One dynamic circular shadow caster (pedestrian or vehicle) for headlight beams.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LightOccluder {
@@ -179,6 +183,28 @@ impl ShaderLight {
         self.dir_cone[2] > -0.99
     }
 
+    /// Whether any of the ground from `min` to `max` may be in its light.
+    fn reaches(&self, min: Vec2, max: Vec2) -> bool {
+        // Pixels: more than the GPU's rounding can differ.
+        const SLACK: f32 = 1.0;
+        let at = Vec2::new(self.pos[0], self.pos[1]);
+        let reach = self.radius.max(1.0) + SLACK;
+        if at.distance_squared(at.clamp(min, max)) > reach * reach {
+            return false;
+        }
+        if !self.is_spot() {
+            return true;
+        }
+        // How far the middle is outside the line the light ends at, which
+        // as in the shader is `softness` (at least 0.08) past the cone.
+        let [fx, fy, cos_half, soft] = self.dir_cone;
+        let cos = (cos_half - soft.max(0.08)).clamp(-1.0, 1.0);
+        let sin = (1.0 - cos * cos).sqrt();
+        let to = (min + max) * 0.5 - at;
+        let (ahead, aside) = (to.x * fx + to.y * fy, (to.x * fy - to.y * fx).abs());
+        aside * cos - ahead * sin <= min.distance(max) * 0.5 + SLACK
+    }
+
     /// The occluders that can shade any part of this spotlight's beam, in
     /// order. `headlight_occluder_vis` in `city.wgsl` tests a pixel against
     /// these alone, so what is left out must be out of its reach: nearer
@@ -205,6 +231,82 @@ impl ShaderLight {
             off <= half + (wide / d).min(1.0).asin() + SLACK
         })
     }
+}
+
+/// Which lights may reach each part of the picture, so that `city.wgsl` tries
+/// those alone for a pixel: trying all 24 costs more than lighting it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LightGrid {
+    /// `xy`: its corner, in map pixels; `zw`: cells to a map pixel.
+    at: [f32; 4],
+    /// Row by row, a bit for each light. Nothing outside the grid is lit.
+    cells: [[u32; 4]; LIGHT_GRID * LIGHT_GRID / 4],
+}
+
+impl LightGrid {
+    const DARK: Self = LightGrid {
+        at: [0.0; 4],
+        cells: [[0; 4]; LIGHT_GRID * LIGHT_GRID / 4],
+    };
+
+    /// Over as much of `view` (the corners of the ground in the picture, if
+    /// it has any) as `lights` reach.
+    fn new(lights: &[ShaderLight], view: Option<(Vec2, Vec2)>) -> Self {
+        let around = |l: &ShaderLight| {
+            let (at, r) = (Vec2::new(l.pos[0], l.pos[1]), l.radius.max(1.0) + 1.0);
+            (at - r, at + r)
+        };
+        let Some((mut min, mut max)) = lights
+            .iter()
+            .map(around)
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+        else {
+            return Self::DARK;
+        };
+        if let Some(view) = view {
+            min = min.max(view.0);
+            max = max.min(view.1);
+        }
+        if min.cmpge(max).any() {
+            return Self::DARK;
+        }
+        let n = LIGHT_GRID as f32;
+        let cell = (max - min) / n;
+        let mut grid = Self::DARK;
+        grid.at = [min.x, min.y, 1.0 / cell.x, 1.0 / cell.y];
+        for (i, l) in lights.iter().enumerate() {
+            let (from, to) = around(l);
+            let first = ((from - min) / cell)
+                .floor()
+                .clamp(Vec2::ZERO, Vec2::splat(n));
+            let end = ((to - min) / cell).ceil().clamp(Vec2::ZERO, Vec2::splat(n));
+            for y in first.y as usize..end.y as usize {
+                for x in first.x as usize..end.x as usize {
+                    let corner = min + cell * Vec2::new(x as f32, y as f32);
+                    if l.reaches(corner, corner + cell) {
+                        let at = y * LIGHT_GRID + x;
+                        grid.cells[at / 4][at % 4] |= 1 << i;
+                    }
+                }
+            }
+        }
+        grid
+    }
+}
+
+/// The corners of the map that `camera` can see anything above, with a
+/// little to spare, unless it looks over the horizon.
+fn ground_in_view(camera: &Camera, aspect: f32) -> Option<(Vec2, Vec2)> {
+    const MARGIN: f32 = 2.0;
+    // What is above the ground is seen between the eye and the ground
+    // behind it.
+    let eye = camera.eye.truncate();
+    let mut seen = (eye, eye);
+    for ndc in [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]] {
+        let at = camera.ray_to_plane(aspect, ndc, 0.0)?.truncate();
+        seen = (seen.0.min(at), seen.1.max(at));
+    }
+    Some((seen.0 - MARGIN, seen.1 + MARGIN))
 }
 
 /// Weather conditions controlling visible drifting street mist, rain, wet
@@ -959,6 +1061,11 @@ pub struct AtmosphereUniform {
     pub occluder_info: [f32; 4],
     /// Nearby peds, vehicles & props in each headlight's beam, light by light: `xyz` pos, `w` radius.
     pub occluders: [[f32; 4]; MAX_BEAM_CASTERS],
+    /// Which lights reach where: the corner of the grid in map pixels, then
+    /// cells to a map pixel.
+    pub light_grid_at: [f32; 4],
+    /// Row by row, a bit for each light that may reach the cell.
+    pub light_grid: [[u32; 4]; LIGHT_GRID * LIGHT_GRID / 4],
 }
 
 impl Default for AtmosphereUniform {
@@ -976,6 +1083,8 @@ impl Default for AtmosphereUniform {
             lights_dir: [[0.0, -1.0, -2.0, 0.0]; MAX_SHADER_LIGHTS],
             occluder_info: [0.0; 4],
             occluders: [[0.0; 4]; MAX_BEAM_CASTERS],
+            light_grid_at: LightGrid::DARK.at,
+            light_grid: LightGrid::DARK.cells,
         }
     }
 }
@@ -1247,7 +1356,8 @@ impl AtmosphereResources {
             let mut lights_col = [[0.0; 4]; MAX_SHADER_LIGHTS];
             let mut lights_dir = [[0.0, -1.0, -2.0, 0.0]; MAX_SHADER_LIGHTS];
             let mut occluders = [[0.0; 4]; MAX_BEAM_CASTERS];
-            let (mut count, mut casters) = (0, 0);
+            let mut lit = Vec::with_capacity(MAX_SHADER_LIGHTS);
+            let mut casters = 0;
             let shader_lights = if settings.dynamic_lights {
                 &shader_lights[..shader_lights.len().min(MAX_SHADER_LIGHTS)]
             } else {
@@ -1276,8 +1386,8 @@ impl AtmosphereResources {
                         casters += 1;
                     }
                 }
-                let i = count;
-                count += 1;
+                let i = lit.len();
+                lit.push(*l);
                 lights_pos[i] = [l.pos[0], l.pos[1], l.pos[2], l.radius.max(1.0)];
                 lights_col[i] = [
                     l.color[0] * l.intensity,
@@ -1287,6 +1397,7 @@ impl AtmosphereResources {
                 ];
                 lights_dir[i] = l.dir_cone;
             }
+            let grid = LightGrid::new(&lit, ground_in_view(camera, aspect));
             AtmosphereUniform {
                 light_view_proj: light_vp.to_cols_array_2d(),
                 sun_dir: [
@@ -1322,7 +1433,7 @@ impl AtmosphereResources {
                 weather: [
                     frame.wetness,
                     if settings.micro_normals { 1.0 } else { 0.0 },
-                    count as f32,
+                    lit.len() as f32,
                     frame.lightning,
                 ],
                 lights_pos,
@@ -1330,6 +1441,8 @@ impl AtmosphereResources {
                 lights_dir,
                 occluder_info: [casters as f32, frame.rain_intensity, 0.0, 0.0],
                 occluders,
+                light_grid_at: grid.at,
+                light_grid: grid.cells,
             }
         } else {
             AtmosphereUniform::default()
@@ -1420,6 +1533,74 @@ mod tests {
             }
         }
         assert!((40..360).contains(&kept), "{kept} of 720 kept");
+    }
+
+    /// The lights whose bits are set where `lights_at` (`city.wgsl`) looks.
+    fn grid_at(grid: &LightGrid, at: Vec2) -> u32 {
+        let c = (at - Vec2::new(grid.at[0], grid.at[1])) * Vec2::new(grid.at[2], grid.at[3]);
+        if c.min_element() < 0.0 || c.max_element() >= LIGHT_GRID as f32 {
+            return 0;
+        }
+        let i = c.y as usize * LIGHT_GRID + c.x as usize;
+        grid.cells[i / 4][i % 4]
+    }
+
+    #[test]
+    fn the_light_grid_has_every_light_that_reaches_a_pixel() {
+        let mut rng = 11;
+        let mut off = |size: f32| (rand_f32(&mut rng) - 0.5) * size;
+        let lights: Vec<ShaderLight> = (0..MAX_SHADER_LIGHTS)
+            .map(|i| {
+                let pos = [1000.0 + off(1400.0), 2000.0 + off(900.0), 150.0];
+                let r = 150.0 + off(120.0);
+                if i % 2 == 0 {
+                    return ShaderLight::point(pos, r, [1.0; 3], 1.0);
+                }
+                let a = off(6.3);
+                ShaderLight::spot(pos, r, [1.0; 3], 1.0, [a.cos(), a.sin()], 0.72, 0.16)
+            })
+            .collect();
+        // Straight down, tilted, and over the horizon, where all of the
+        // ground the lights reach is kept.
+        for pitch in [0.0, 0.5, 1.4] {
+            let mut camera = Camera::top_down(Vec3::new(1000.0, 2000.0, 640.0));
+            camera.pitch = pitch;
+            let view = ground_in_view(&camera, 1.6);
+            assert_eq!(view.is_none(), pitch > 1.0);
+            let grid = LightGrid::new(&lights, view);
+            let vp = camera.view_proj(1.6);
+            let (mut seen, mut set, mut lit) = (0, 0, 0);
+            for gx in -150..=150 {
+                for gy in -100..=100 {
+                    let at = Vec2::new(1000.3 + gx as f32 * 8.0, 2000.3 + gy as f32 * 8.0);
+                    // Both on the ground and up a wall.
+                    if ![0.0, 128.0, 384.0].iter().any(|&z| {
+                        let c = vp * at.extend(z).extend(1.0);
+                        c.w > 0.0 && c.x.abs() <= c.w && c.y.abs() <= c.w
+                    }) {
+                        continue;
+                    }
+                    seen += 1;
+                    let bits = grid_at(&grid, at);
+                    set += bits.count_ones();
+                    for (i, l) in lights.iter().enumerate() {
+                        let to = at - Vec2::new(l.pos[0], l.pos[1]);
+                        let d = to.length();
+                        let [fx, fy, cos_half, soft] = l.dir_cone;
+                        let in_beam =
+                            !l.is_spot() || (to.x * fx + to.y * fy) / d > cos_half - soft.max(0.08);
+                        if d < l.radius && in_beam {
+                            lit += 1;
+                            assert!(bits & (1 << i) != 0, "light {i} misses {at}");
+                        }
+                    }
+                }
+            }
+            assert!(seen > 1000);
+            // And few that do not.
+            assert!(set < lit * 2, "{set} set, {lit} lit");
+        }
+        assert_eq!(LightGrid::new(&[], None), LightGrid::DARK);
     }
 
     #[test]
