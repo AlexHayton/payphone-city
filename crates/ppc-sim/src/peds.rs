@@ -25,10 +25,9 @@
 //! corner, and a T-junction is a coin toss per ped. We keep all four, so
 //! the oracle can check us (`docs/PARITY.md`).
 //!
-//! Ours, beyond AmiGTA1: passers-by walk round a car standing in their way
-//! ([`CarBody`]), where AmiGTA1's walk through it; a ped who ends up in the
-//! water drowns as the
-//! player does (AmiGTA1's peds stand on it); the pool is sized to the view
+//! Ours, beyond AmiGTA1: passers-by turn at a car standing in their way
+//! ([`CarBody`]), as measured in `GTA8.EXE`, where AmiGTA1's walk through
+//! it; a ped who ends up in the water drowns as the player does (AmiGTA1's peds stand on it); the pool is sized to the view
 //! ([`Peds::cap_for`]); and the sidestep's quarter-turn bend comes off
 //! again before his next tick and is given up once that side is walled,
 //! where AmiGTA1's piled up into a spin on the spot or flicked back and
@@ -220,12 +219,10 @@ const DODGE_TURN: i32 = 64;
 /// sees it.
 const CAR_MARGIN: i64 = cars::PED_CAR_MARGIN as i64;
 const CAR_LOOK: i64 = 4;
-/// On his way round a car he looks this far, so as not to turn in again at
-/// once, and for this many ticks after it he keeps to the same way round.
-const CAR_LOOK_ROUND: i64 = 8;
+/// For this many ticks after he turned at a car he turns the same way at it.
 const CAR_TICKS: i32 = 40;
-/// `dodge_side` on the way round a car, with the car on his left; negated,
-/// on his right. A sidestep's is 1 or -1.
+/// `dodge_side` of one who turned left at a car; negated, right. A
+/// sidestep's is 1 or -1.
 const ROUND_CAR: i32 = 2;
 
 /// Ticks a ped lasts under water: the player's 100 health at 3 every
@@ -410,7 +407,7 @@ impl Ped {
         self.dodge > 0 && !self.rounding()
     }
 
-    /// Is he on his way round a car?
+    /// Has he just turned at a car?
     fn rounding(&self) -> bool {
         self.dodge > 0 && self.dodge_side.abs() == ROUND_CAR
     }
@@ -688,7 +685,7 @@ pub struct TickCtx<'a> {
     pub cam: (i64, i64),
     /// Is the light green for traffic along x (or y)?
     pub green: &'a dyn Fn(bool) -> bool,
-    /// The cars standing still, which passers-by walk round.
+    /// The cars standing still, which passers-by turn at.
     pub standing: &'a [CarBody],
 }
 
@@ -753,12 +750,10 @@ impl CarBody {
 /// would be further inside of. So anybody caught in a car can walk out.
 fn car_ahead(cars: &[CarBody], layer: i32, (x, y): (i64, i64), to: (i64, i64)) -> Option<&CarBody> {
     cars.iter().find(|c| {
-        let d = if c.layer == layer {
-            c.depth(to.0, to.1)
-        } else {
-            0
-        };
-        d > 0 && d > c.depth(x, y)
+        c.layer == layer && {
+            let d = c.depth(to.0, to.1);
+            d > 0 && d > c.depth(x, y)
+        }
     })
 }
 
@@ -2595,7 +2590,7 @@ impl Peds {
 
         // The police and the script's people have car doors to get to.
         if !p.cop && !p.mission {
-            Self::round_car(&mut p, map, ctx.standing);
+            self.round_car(&mut p, map, ctx.standing);
         }
         if p.speed > 0 {
             self.step(&mut p, here, map, i, say);
@@ -2609,11 +2604,14 @@ impl Peds {
         p
     }
 
-    /// A standing car in his way: along its side to a corner he can get
-    /// round, the nearer one, then on as he was going. He keeps to the way
-    /// round he has chosen; when there is none he turns back. (Ours:
-    /// AmiGTA1's people walk through cars; the original's go round.)
-    fn round_car(p: &mut Ped, map: &SimMap, cars: &[CarBody]) {
+    /// A standing car in his way: he walks up to it and turns along its side,
+    /// as at a wall, and goes where his new heading takes him. Off the end of
+    /// the car the pavement's edge turns him on or back ([`Self::corner`]),
+    /// and a narrow pavement leads him over the road. Measured
+    /// (`docs/M6B_PROBES.md`, peds and parked cars): he turns towards
+    /// pavement sooner than road, and never to a wall. (AmiGTA1's people walk
+    /// through cars.)
+    fn round_car(&mut self, p: &mut Ped, map: &SimMap, cars: &[CarBody]) {
         let (x, y, layer) = (p.x, p.y, p.layer);
         // A car has stopped on top of him, or he got up beside one.
         if let Some(c) = cars
@@ -2626,59 +2624,75 @@ impl Peds {
         if p.speed == 0 {
             return;
         }
-        let rounding = p.rounding();
-        let look = if rounding { CAR_LOOK_ROUND } else { CAR_LOOK };
-        let Some(car) = car_ahead(cars, layer, (x, y), ahead(x, y, p.angle, look)) else {
+        let Some(car) = car_ahead(cars, layer, (x, y), ahead(x, y, p.angle, CAR_LOOK)) else {
             return;
-        };
-        // Nobody strolling leaves the pavement for it.
-        let strolling = p.mode == mode::IDLE && pavement_at(map, x, y, layer);
-        let open = |x: i64, y: i64| {
-            if strolling {
-                pavement_at(map, x, y, layer)
-            } else {
-                walkable(map, x, y, layer)
-            }
         };
         let side = car.side(x, y);
         let heading = |way: i32| (side + way.signum() * 64) & 255;
-        let passable = |&way: &i32| {
-            // All the way to the corner, and a step past the car.
+        // How far that way the road is, 0 when it is pavement as far as he
+        // looks for a corner; none when he can't go.
+        let strolling = p.mode == mode::IDLE && pavement_at(map, x, y, layer);
+        let leads = |way: i32| {
             let w = heading(way);
-            let far = car.corner_distance(x, y, w).max(1);
-            let (cx, cy) = ahead(x, y, w, far);
-            let past = ahead(cx, cy, (side + 128) & 255, CAR_LOOK_ROUND);
-            let clear = |from: (i64, i64), to: (i64, i64)| {
-                open(to.0, to.1) && car_ahead(cars, layer, from, to).is_none()
-            };
-            (1..=far / CAR_LOOK).all(|k| clear((x, y), ahead(x, y, w, k * CAR_LOOK)))
-                && clear((x, y), (cx, cy))
-                && clear((cx, cy), past)
+            let at = |px: i64| ahead(x, y, w, px);
+            let (sx, sy) = at(CAR_LOOK);
+            if !walkable(map, sx, sy, layer) || car_ahead(cars, layer, (x, y), (sx, sy)).is_some() {
+                return None;
+            }
+            let kerb = (1..=6).map(|k| k * 4).find(|&px| {
+                let (kx, ky) = at(px);
+                !pavement_at(map, kx, ky, layer)
+            });
+            match kerb {
+                _ if !strolling => Some(0),
+                None => Some(0),
+                // The step's rule: pavement a block and a half on.
+                Some(px) => {
+                    let ((kx, ky), (fx, fy)) = (at(px), at(px + 44));
+                    (ground_at(map, kx, ky, layer) == ground::ROAD
+                        && pavement_at(map, fx, fy, layer))
+                    .then_some(px)
+                }
+            }
         };
-        // Somewhere to be that the car is standing on.
-        let covered = (p.tx != 0 || p.ty != 0)
-            && cars
-                .iter()
-                .any(|c| c.layer == layer && c.depth(p.tx, p.ty) > 0);
-        let way = if covered || p.blk_ticks > 2 * LEAVE_TICKS {
+        let way = if p.blk_ticks > 2 * LEAVE_TICKS {
             None
-        } else if rounding {
-            Some(p.dodge_side).filter(passable)
+        } else if p.rounding() {
+            Some(p.dodge_side).filter(|&way| leads(way).is_some())
         } else {
             [-ROUND_CAR, ROUND_CAR]
                 .into_iter()
-                .filter(passable)
-                .min_by_key(|&way| {
+                .filter_map(|way| leads(way).map(|l| (l, way)))
+                .min_by_key(|&(l, way)| {
                     let w = heading(way);
-                    car.corner_distance(x, y, w) + i64::from(turn(p.angle, w).abs()) / 4
+                    let turned = i64::from(turn(p.angle, w).abs());
+                    (l, car.corner_distance(x, y, w) + turned / 4)
                 })
+                .map(|(_, way)| way)
         };
+        p.bent = 0;
         if let Some(way) = way {
-            let w = heading(way);
-            p.bent = turn(0, p.bent + turn(p.angle, w));
-            p.angle = w;
+            p.angle = heading(way);
             p.dodge = CAR_TICKS;
             p.dodge_side = way;
+            let covered =
+                |x: i64, y: i64| cars.iter().any(|c| c.layer == layer && c.depth(x, y) > 0);
+            if let Some(kerb @ 1..) = leads(way) {
+                // The kerb is a corner too: half of them turn back there, and
+                // the rest, whom it sends at the car, step off it.
+                let back = self.corner(map, p) && {
+                    let (ox, oy) = ahead(0, 0, side, 1);
+                    ((p.tx - x) >> 16) * (ox >> 8) + ((p.ty - y) >> 16) * (oy >> 8) > 0
+                };
+                if !back {
+                    p.angle = heading(way);
+                    (p.tx, p.ty) = ahead(x, y, p.angle, kerb + 16);
+                }
+            } else if p.mode == mode::IDLE && covered(p.tx, p.ty) {
+                // Somewhere to be that the car is standing on.
+                p.tx = 0;
+                p.ty = 0;
+            }
             return;
         }
         // Back the way he came, straight out from the car.
@@ -2688,7 +2702,6 @@ impl Peds {
             p.timer = 3 * 3 / 2;
         }
         p.angle = if strolling { snap_cardinal(side) } else { side };
-        p.bent = 0;
         p.dodge = 0;
         p.tx = 0;
         p.ty = 0;

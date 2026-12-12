@@ -456,6 +456,19 @@ Because `tools/dosprobe/run.py` mounts the owner's game folder under DOSBox-X wi
     - **Height:** a ped on the pavement reads z = 254 px at record +0x8b (`/0x400000`, as x and y): 2 px above the floor of layer 2 counted from the bottom, the layer ppc-sim's player walks in. The stock `256` means that floor.
   - **ppc-sim:** `Vm::place_peds` makes them at the mission's start, after the `PARKED` cars, then gives each his type (a follower his leader). `PED_ON`'s height was off by one layer (`256` gave layer 1, under the street), so script peds could not walk; it now gives layer 2, and `ped_pos` reads 254 there. A script ped put in the water goes under, and the script counts him dead from then. Synthetic test `ped_declarations_stand_from_the_start_as_the_originals_do` replays this level.
 
+- [x] **Peds and parked cars**
+  - What a passer-by does about a car standing on the pavement. AmiGTA1's walk through it.
+  - **Overlay:** `cargo run -p ppc-tool -- probe-overlay ped_parked_cars --out tools/dosprobe/build/overlays/ped_parked_cars`. A street with a pavement 1 block wide north of a 1-block road and one 2 wide south of it, with a car on each every 4 blocks, along the pavement and across it in turn.
+  - **Probe:** the player walks east for 0.8 s in every 10, for 7.5 minutes, with the page of the first 15 ped records (physical `0x65c000`) dumped every 43 ms. He has to move: `GTA8.EXE` makes passers-by just off the screen and lets go of them within 16 frames unless they come onto it.
+  - **Measured** (8 passers-by who met a car; a small sample):
+    - **Nobody walks through a car or over it.** He walks right up to it, then turns a quarter turn at once, along its side. He does not steer round it from further off.
+    - **Which way:** towards pavement rather than road, and never towards a wall, even when that end of the car is nearer.
+    - **After that the pavement's own rules take him.** At its far edge he takes a corner to either side. On the 2-block pavement 3 of 4 were last seen heading back and 1 was still at the car.
+    - **On the 1-block pavement** 3 of 4 stepped into the road beside the car and ran on across it, and 1 turned back. Nobody squeezed between a car and the kerb or the wall.
+  - **Owner (2026-12-12):** a car the player has parked gets the same.
+  - **ppc-sim:** `Peds::round_car`. Guesses: with pavement both ways he takes the nearer end of the car; half turn back at the kerb, the corner's coin toss; he only takes to a road he could cross anyway, with pavement a block and a half on. Synthetic tests `a_passer_by_turns_along_a_parked_car`, `a_car_that_fills_the_pavement_sends_a_passer_by_over_the_road_or_back` and `a_car_across_the_whole_pavement_turns_a_passer_by_back`.
+  - **Manual test plan:** `docs/M6B_PARKED_CARS_TEST_PLAN.md`.
+
 - [x] **PED_ON types**
   - What `PED_ON` does with a `FUTUREPED`'s first number and its own `p5`. In the stock scripts, 102 of the 392 `PED_ON`s make a `FUTUREPED` whose first number is not 0 (9, 12, 21, 23, 24, 46…), and 44 of those men never get a `CHANGE_PED_TYPE` ([103]'s 770–775, type 46 with machine guns; [203]'s 11100, type 21). 81 name the `PLAYER` in `p5`, as `CHANGE_PED_TYPE` names its goal.
   - **Overlay:** `cargo run -p ppc-tool -- probe-overlay ped_on_types --out tools/dosprobe/build/overlays/ped_on_types`. An all-pavement arena with the player at block `(127,129)`. Six `FUTUREPED`s 6–9 blocks from him, all made by `PED_ON` at once, each in its own remap: 40 type 0 (goal the player, `p5` 2), 41 type 7 (the player), 42 type 7 (`p5` 0), 43 type 23 (the player), 44 type 46 (the player), 45 type 9 (`p5` 0).
