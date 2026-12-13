@@ -619,13 +619,7 @@ impl Menu {
                             vec![]
                         }
                     };
-                    self.option_row = 0;
-                    // Only saves the game can actually load count; stale ones go to the chapter list.
-                    self.page = if self.checkpoints.iter().all(|s| s.incompatibility.is_some()) {
-                        Page::Chapter
-                    } else {
-                        Page::Continue
-                    };
+                    self.page = Page::Chapter;
                 }
                 if c.action("MTEXT", "Esc: Cancel", 0., 450., Min).clicked() || esc {
                     self.sounds.push(MenuSfx::Cancel);
@@ -635,23 +629,20 @@ impl Menu {
             Page::Continue | Page::Loads => {
                 use crate::checkpoint::Kind;
                 let chooser = self.page == Page::Loads;
-                let newest = self
-                    .checkpoints
-                    .iter()
-                    .find(|s| s.incompatibility.is_none());
+                let section = self.chapters[self.chapter].0;
+                let slots = || self.checkpoints.iter().filter(|s| s.section == section);
+                let newest = slots().find(|s| s.incompatibility.is_none());
                 self.option_row = cycle(self.option_row, dy, 3);
                 let rows = if chooser {
                     ["Quicksave", "Mission autosave", "Back"]
                 } else {
-                    ["Continue", "Load checkpoint", "Choose chapter"]
+                    ["Continue", "Load checkpoint", "Start chapter"]
                 };
                 c.text("MHEAD", &name, 320., 125., Center);
                 for (i, label) in rows.iter().enumerate() {
                     let y = 200. + 65. * i as f32;
                     let meta = if chooser && i < 2 {
-                        self.checkpoints
-                            .iter()
-                            .find(|s| s.kind == [Kind::Quick, Kind::Auto][i])
+                        slots().find(|s| s.kind == [Kind::Quick, Kind::Auto][i])
                     } else if !chooser && i == 0 {
                         newest
                     } else {
@@ -663,17 +654,8 @@ impl Menu {
                     }
                     let click = resp.clicked();
                     if (chooser && i < 2) || (!chooser && i == 0) {
-                        // With only stale saves, say why Continue is unavailable.
-                        let stale = (!chooser && meta.is_none())
-                            .then(|| self.checkpoints.iter().find_map(|s| s.incompatibility))
-                            .flatten();
                         let detail = meta.map_or_else(
-                            || {
-                                stale.map_or_else(
-                                    || "Empty".to_string(),
-                                    |r| format!("Saved game unusable: {r}"),
-                                )
-                            },
+                            || "No save for this chapter".to_string(),
                             |m| {
                                 if let Some(reason) = m.incompatibility {
                                     reason.into()
@@ -694,7 +676,7 @@ impl Menu {
                             self.page = Page::Loads;
                             self.option_row = 0;
                         } else if !chooser && i == 2 {
-                            self.page = Page::Chapter;
+                            return Some(section);
                         } else if chooser && i == 2 {
                             self.page = Page::Continue;
                             self.option_row = 0;
@@ -702,11 +684,11 @@ impl Menu {
                         break;
                     }
                 }
-                if esc {
+                if c.action("MTEXT", "Esc: Cancel", 0., 450., Min).clicked() || esc {
                     self.page = if chooser {
                         Page::Continue
                     } else {
-                        Page::Player
+                        Page::Chapter
                     };
                     self.option_row = 0;
                 }
@@ -851,7 +833,17 @@ impl Menu {
                     self.page = Page::Player;
                 } else if c.action("MTEXT", "Enter: Play", 640., 450., Max).clicked() || enter {
                     self.sounds.push(MenuSfx::Confirm);
-                    return Some(self.chapters[self.chapter].0);
+                    let section = self.chapters[self.chapter].0;
+                    if self
+                        .checkpoints
+                        .iter()
+                        .any(|s| s.section == section && s.incompatibility.is_none())
+                    {
+                        self.option_row = 0;
+                        self.page = Page::Continue;
+                    } else {
+                        return Some(section);
+                    }
                 }
             }
         }
@@ -888,8 +880,7 @@ fn push_nav(sounds: &mut Vec<MenuSfx>, dy: i32) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn player_and_chapter_can_be_selected_before_launch() {
+    fn two_chapter_menu() -> Menu {
         let mut source = ppc_assets::MemSource::new();
         source.insert(
             "GTADATA/MISSION.INI",
@@ -901,11 +892,12 @@ mod tests {
             text: b"Second City".to_vec(),
         }]);
         source.insert("GTADATA/ENGLISH.FXT", fxt.encode());
-        let mut menu = Menu::with_store(Box::new(source), SaveStore::memory());
-        assert_eq!(menu.city_names, ["NYC", "Second City", "MIAMI"]);
-        assert_eq!(menu.chapters.len(), 2);
+        Menu::with_store(Box::new(source), SaveStore::memory())
+    }
+
+    fn keyboard() -> impl Fn(&mut Menu, Key) -> Option<u32> {
         let ctx = egui::Context::default();
-        let mut press = |key| {
+        move |menu, key| {
             let mut launch = None;
             for pressed in [true, false] {
                 let mut input = egui::RawInput::default();
@@ -922,7 +914,60 @@ mod tests {
                 output.textures_delta.clear();
             }
             launch
+        }
+    }
+
+    #[test]
+    fn checkpoint_choices_follow_the_selected_chapter() {
+        use crate::checkpoint::{Kind, Summary, VERSION};
+        let mut menu = two_chapter_menu();
+        let press = keyboard();
+        press(&mut menu, Key::Enter);
+        press(&mut menu, Key::Enter);
+        assert!(menu.page == Page::Chapter);
+
+        // Inject validated summaries in newest-first order.
+        let save = |kind, section, saved_at| Summary {
+            kind,
+            section,
+            chapter: section.to_string(),
+            job: None,
+            tick: 0,
+            score: 0,
+            saved_at,
+            version: VERSION,
+            fingerprint: vec![],
+            incompatibility: None,
         };
+        menu.checkpoints = vec![save(Kind::Quick, 102, 2), save(Kind::Auto, 1, 1)];
+        assert_eq!(press(&mut menu, Key::Enter), None);
+        assert!(menu.page == Page::Continue);
+        press(&mut menu, Key::Enter);
+        assert_eq!(menu.requested_load.take(), Some(Kind::Auto));
+        press(&mut menu, Key::ArrowDown);
+        press(&mut menu, Key::Enter);
+        assert!(menu.page == Page::Loads);
+        press(&mut menu, Key::Enter);
+        assert_eq!(menu.requested_load, None);
+        press(&mut menu, Key::Escape);
+        press(&mut menu, Key::Escape);
+        assert!(menu.page == Page::Chapter);
+        press(&mut menu, Key::ArrowRight);
+        press(&mut menu, Key::Enter);
+        press(&mut menu, Key::ArrowUp);
+        assert_eq!(press(&mut menu, Key::Enter), Some(102));
+        menu.checkpoints[0].incompatibility = Some("Incompatible version");
+        press(&mut menu, Key::Escape);
+        assert_eq!(press(&mut menu, Key::Enter), Some(102));
+    }
+
+    #[test]
+    fn player_and_chapter_can_be_selected_before_launch() {
+        let mut menu = two_chapter_menu();
+        assert_eq!(menu.city_names, ["NYC", "Second City", "MIAMI"]);
+        assert_eq!(menu.chapters.len(), 2);
+        let keyboard = keyboard();
+        let mut press = |key| keyboard(&mut menu, key);
         for key in [
             Key::Enter,
             Key::ArrowRight,
