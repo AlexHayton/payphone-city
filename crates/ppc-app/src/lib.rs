@@ -146,6 +146,8 @@ impl Default for AppConfig {
 
 /// Messages to the event loop from async work.
 enum UserEvent {
+    #[cfg(not(target_arch = "wasm32"))]
+    FoldersScanned(Vec<LauncherEntry>),
     /// The GPU finished initialising (async on the web).
     GpuReady(Box<Result<(Gpu, WindowSurface), ppc_render::GpuError>>),
     /// The web build's archive or folder picker delivered the game files.
@@ -1713,6 +1715,29 @@ impl ApplicationHandler<UserEvent> for App {
                     event_loop.exit();
                 }
             },
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::FoldersScanned(entries) => {
+                self.launcher.scanning_folders = false;
+                let focus = if self.launcher.selected == 0 {
+                    self.config.initial_selected_id.clone()
+                } else {
+                    self.launcher
+                        .cards
+                        .get(self.launcher.selected)
+                        .map(|c| c.id.clone())
+                };
+                for entry in entries {
+                    if !self.native_entries.iter().any(|e| {
+                        e.pack.dataset == entry.pack.dataset && e.pack.hash == entry.pack.hash
+                    }) {
+                        self.native_entries.push(entry);
+                    }
+                }
+                self.rebuild_native_launcher(focus.as_deref());
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
             UserEvent::DataReady(src) => {
                 self.in_launcher = false;
                 #[cfg(target_arch = "wasm32")]
@@ -2082,6 +2107,20 @@ impl NativeLoop {
         EventLoop::<UserEvent>::with_user_event()
             .build()
             .map(NativeLoop)
+    }
+
+    pub fn run_with_folder_scan(
+        self,
+        config: AppConfig,
+        scan: impl FnOnce() -> Vec<LauncherEntry> + Send + 'static,
+    ) -> Result<(), winit::error::EventLoopError> {
+        let proxy = self.0.create_proxy();
+        let mut app = App::new(config, proxy.clone());
+        app.launcher.scanning_folders = true;
+        std::thread::spawn(move || {
+            let _ = proxy.send_event(UserEvent::FoldersScanned(scan()));
+        });
+        self.0.run_app(&mut app)
     }
 
     /// Run the game in a native window until it closes.

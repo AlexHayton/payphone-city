@@ -260,7 +260,7 @@ fn main() -> ExitCode {
         args.data.is_some() || args.game.is_some() || args.level.is_some() || unattended;
     let has_windy_bundle = windy_bundle().is_some();
 
-    let (launcher_entries, initial_selected_id, data, default_game) = if explicit_launch {
+    let (folder_scan, initial_selected_id, data, default_game) = if explicit_launch {
         let mut default_game = Dataset::Gta;
         let saved = user_saved_data(configured);
         let data = if args.game == Some(Dataset::WindyCity) && args.data.is_none() {
@@ -277,11 +277,12 @@ fn main() -> ExitCode {
                 }
             })
         };
-        (Vec::new(), None, data, default_game)
+        (None, None, data, default_game)
     } else {
         let cfg = packs::load_config();
-        let entries = discover_launcher_entries(configured, &cfg);
-        (entries, cfg.last_selected, None, Dataset::WindyCity)
+        let focus = cfg.last_selected.clone();
+        let scan = move || discover_launcher_entries(configured, &cfg);
+        (Some(scan), focus, None, Dataset::WindyCity)
     };
 
     if data.is_none() && unattended {
@@ -297,7 +298,7 @@ fn main() -> ExitCode {
         setup: Some(setup),
         show_menu: args.game.is_none() && args.level.is_none() && !unattended,
         has_windy_bundle,
-        launcher_entries,
+        launcher_entries: Vec::new(),
         initial_selected_id,
         game: args.game.unwrap_or(default_game),
         level: args.level.unwrap_or(1),
@@ -305,7 +306,11 @@ fn main() -> ExitCode {
         screenshot: args.screenshot,
         size: args.size,
     };
-    match event_loop.run(config) {
+    let result = match folder_scan {
+        Some(scan) => event_loop.run_with_folder_scan(config, scan),
+        None => event_loop.run(config),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("{e}");

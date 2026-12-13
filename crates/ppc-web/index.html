@@ -885,8 +885,10 @@
       window.ppcSetHudRowTop = (top) => {
         document.documentElement.style.setProperty("--hud-row-top", top);
       };
+      const refreshPackMessage =
+        "Game data requirements changed. Select your game folder or archive again. Your career saves are kept.";
       window.ppcOpenImportModal = () => {
-        status.textContent = "";
+        status.textContent = continueStale.hidden ? "" : refreshPackMessage;
         if (!importDialog.open) importDialog.showModal();
       };
 
@@ -950,13 +952,15 @@
         if (!entries.some(({ path }) => /^GTADATA\/(UK\/)?MISS(ION|UKE?)\.INI$/i.test(path))) {
           throw new Error("No valid GTADATA mission file found in the selected files.");
         }
-        continueStale.hidden = true;
+        await startupPackScan;
         status.textContent = "Caching locally in this browser…";
         const saved = await cache.replace(entries);
         if (saved) cache.setVersion((await wasmReady).ppc_cache_version());
         forget.hidden = false;
         status.textContent = "";
         await registerPackInRust("external", label || "Local Pack", entries, null);
+        continueStale.hidden = true;
+        (await wasmReady).ppc_pack_scan_done(false);
         if (importDialog.open) importDialog.close();
         $("ppc-canvas").focus();
       }
@@ -1037,12 +1041,14 @@
       });
 
       forget.addEventListener("click", async () => {
+        await startupPackScan;
         await cache.clear();
         forget.hidden = true;
         continueStale.hidden = true;
         status.textContent = "Cached external pack forgotten.";
         const w = await wasmReady;
         w.ppc_remove_pack("external");
+        w.ppc_pack_scan_done(false);
       });
 
       // Full screen
@@ -1268,8 +1274,8 @@
         $("downloads-button").hidden = false;
       })();
 
-      // On startup, restore any cached Windy City / external packs into the All-Stars carousel
-      (async () => {
+      // Restore cached packs before a manual import can replace them.
+      const startupPackScan = (async () => {
         const w = await wasmReady;
         const cachedWindy = await windyCache.all();
         if (cachedWindy.length && windyCache.version() === w.ppc_cache_version()) {
@@ -1280,20 +1286,23 @@
         if (!saved.length) return;
         forget.hidden = false;
         if (cache.version() !== w.ppc_cache_version()) {
-          status.textContent =
-            "This update needs additional files from your data pack. " +
-            "Select your archive or folder again to refresh the cache — your career saves are kept.";
+          status.textContent = refreshPackMessage;
           continueStale.hidden = false;
           continueStale.onclick = async () => {
             continueStale.hidden = true;
             await registerPackInRust("external", "Cached External Pack", saved, null);
+            w.ppc_pack_scan_done(false);
             status.textContent = "";
             if (importDialog.open) importDialog.close();
           };
           return;
         }
         await registerPackInRust("external", "Cached External Pack", saved, null);
-      })();
+      })().catch((error) => {
+        console.warn("Could not restore cached game files", error);
+      }).finally(async () => {
+        (await wasmReady).ppc_pack_scan_done(!continueStale.hidden);
+      });
 
       window.ppcLoadEntries = loadEntries;
       window.ppcCache = cache;

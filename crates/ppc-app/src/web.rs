@@ -248,6 +248,19 @@ pub fn ppc_touch_stick(right: bool, x: f32, y: f32) {
     });
 }
 
+thread_local! {
+    static PACK_SCAN_STATE: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((true, false)) };
+}
+
+pub(super) fn pack_scan_state() -> (bool, bool) {
+    PACK_SCAN_STATE.with(|state| state.get())
+}
+
+#[wasm_bindgen]
+pub fn ppc_pack_scan_done(needs_files: bool) {
+    PACK_SCAN_STATE.with(|state| state.set((false, needs_files)));
+}
+
 /// Version of the cached file set expected by [`is_play_file`].
 #[wasm_bindgen]
 pub fn ppc_cache_version() -> u32 {
