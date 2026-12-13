@@ -701,14 +701,7 @@ mod tests {
         let mesh = crate::city_mesh::CityMesh::build(&map, banks);
         let animator = crate::style_tables::TileAnimator::new(&style);
 
-        let mut city = crate::city::CityRenderer::new(
-            &gpu.device,
-            &gpu.queue,
-            format,
-            &tables,
-            animator,
-            &mesh,
-        );
+        let mut city = crate::city::CityRenderer::new(&gpu, format, &tables, animator, &mesh);
         let atlas = crate::sprites::SpriteAtlas::new(&style);
         let mut sprites = crate::sprites::SpriteRenderer::new(
             &gpu.device,

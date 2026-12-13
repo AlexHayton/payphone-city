@@ -1,6 +1,7 @@
 //! A loaded level on the GPU: the city, the sprites, and what the inspector
 //! needs to describe a block.
 
+use crate::shadows::{Caster, History};
 use ppc_assets::level::Level;
 use ppc_formats::cmp::{Face, MAP_DIM, MAP_LAYERS};
 use ppc_formats::style::SpriteCategory;
@@ -28,6 +29,7 @@ pub struct Scene {
     pub city: CityRenderer,
     pub atmosphere: AtmosphereSettings,
     last_atmo: AtmosphereFrame,
+    shadow_history: History,
     sprites: SpriteRenderer,
     lights: LightRenderer,
     weather_fx: WeatherRenderer,
@@ -120,7 +122,7 @@ impl Scene {
             mesh.stats.blocks,
             level.style.animations.len()
         );
-        let city = CityRenderer::new(&gpu.device, &gpu.queue, format, &tables, animator, &mesh);
+        let city = CityRenderer::new(gpu, format, &tables, animator, &mesh);
         let atlas = SpriteAtlas::new(&level.style);
         let sprites = SpriteRenderer::new(
             &gpu.device,
@@ -230,6 +232,7 @@ impl Scene {
             city,
             atmosphere,
             last_atmo,
+            shadow_history: History::default(),
             sprites,
             lights,
             weather_fx,
@@ -287,13 +290,21 @@ impl Scene {
     /// The simulation's sprites this frame: the traffic lights, the crowd
     /// (first, so a car at the same height is drawn over a body), standing
     /// cars, the player's car (dents, door, fire) and the player.
-    pub fn game_sprites(&self, game: &crate::game::Game) -> Vec<SpriteInstance> {
+    pub fn game_sprites(&mut self, game: &crate::game::Game) -> Vec<SpriteInstance> {
         use ppc_render::sprites::{from_sim, object_sprite, ped_sprite, push_car, sim_angle};
         use ppc_sim::weapons::{self, Kind};
         let world = &game.world;
         let frame = game.frame();
         let style = &self.level.style;
         let shadows = self.atmosphere.shadows_active();
+        let mut history = std::mem::take(&mut self.shadow_history);
+        let mut cast = |out: &mut Vec<SpriteInstance>, id, body, pos: [f32; 3], height| {
+            let target = self.entity_shadow_offset(pos, height);
+            let offset = history.smooth(id, pos, target);
+            let z = pos[2] - 0.5;
+            out.push(shadow_of(body, offset, z));
+            out.push(ppc_render::sprites::contact_shadow(body, z));
+        };
         let mut out = Vec::with_capacity(world.traffic.n * 2 + world.peds.p.len() * 2 + 64);
         // The traffic lights first: on the pavement, under whoever passes.
         for (light, pos, angle) in game.lamps() {
@@ -609,11 +620,7 @@ impl Scene {
                 ped_sprite(style, &self.atlas, p.frame, p.table, pos, p.pose.draw_angle)
             {
                 if shadows {
-                    out.push(shadow_of(
-                        inst,
-                        self.entity_shadow_offset(pos, 4.0),
-                        pos[2] - 0.5,
-                    ));
+                    cast(&mut out, Caster::Ped(p.slot), inst, pos, 4.0);
                 }
                 out.push(inst);
             }
@@ -626,11 +633,7 @@ impl Scene {
             let pos = pose.pos.to_array();
             if let Some(inst) = self.ped_sprite(f, pos, pose.draw_angle) {
                 if shadows {
-                    out.push(shadow_of(
-                        inst,
-                        self.entity_shadow_offset(pos, 4.0),
-                        pos[2] - 0.5,
-                    ));
+                    cast(&mut out, Caster::Player, inst, pos, 4.0);
                 }
                 out.push(inst);
             }
@@ -673,11 +676,7 @@ impl Scene {
                 c.deltas,
             );
             if shadows && let Some(&body) = out.get(start) {
-                out.push(shadow_of(
-                    body,
-                    self.entity_shadow_offset(pos, 7.0),
-                    pos[2] - 0.5,
-                ));
+                cast(&mut out, Caster::Parked(c.pos), body, pos, 7.0);
             }
         }
         for t in game.traffic() {
@@ -688,11 +687,7 @@ impl Scene {
             {
                 if let Some(inst) = own_sprite(style, &self.atlas, ws, pos, t.pose.draw_angle) {
                     if shadows {
-                        out.push(shadow_of(
-                            inst,
-                            self.entity_shadow_offset(pos, 7.0),
-                            pos[2] - 0.5,
-                        ));
+                        cast(&mut out, Caster::Traffic(t.serial), inst, pos, 7.0);
                     }
                     out.push(inst);
                 }
@@ -709,11 +704,7 @@ impl Scene {
                     t.deltas,
                 );
                 if shadows && let Some(&body) = out.get(start) {
-                    out.push(shadow_of(
-                        body,
-                        self.entity_shadow_offset(pos, 7.0),
-                        pos[2] - 0.5,
-                    ));
+                    cast(&mut out, Caster::Traffic(t.serial), body, pos, 7.0);
                 }
                 if world.is_tank(t.model) {
                     let heading = t.pose.draw_angle - std::f32::consts::PI;
@@ -759,11 +750,7 @@ impl Scene {
                 deltas,
             );
             if shadows && let Some(&body) = out.get(start) {
-                out.push(shadow_of(
-                    body,
-                    self.entity_shadow_offset(pos, 7.0),
-                    pos[2] - 0.5,
-                ));
+                cast(&mut out, Caster::Driven, body, pos, 7.0);
             }
             if world.is_tank(model)
                 && let Some(d) = &world.driven
@@ -818,11 +805,7 @@ impl Scene {
             let pos = pose.pos.to_array();
             if let Some(inst) = self.ped_sprite(f, pos, pose.draw_angle) {
                 if shadows {
-                    out.push(shadow_of(
-                        inst,
-                        self.entity_shadow_offset(pos, 4.0),
-                        pos[2] - 0.5,
-                    ));
+                    cast(&mut out, Caster::Player, inst, pos, 4.0);
                 }
                 out.push(inst);
             }
@@ -907,6 +890,7 @@ impl Scene {
                 out.extend(sprites);
             }
         }
+        self.shadow_history = history;
         out
     }
 
@@ -950,72 +934,27 @@ impl Scene {
         }
     }
 
-    /// Compute a dynamic ground shadow offset for a car or ped at `pos`.
-    /// During the day this follows the sun; at Dusk/Night it blends smoothly
-    /// toward shadows cast directly away from approaching headlights or the
-    /// nearest curb streetlight.
     fn entity_shadow_offset(&self, pos: [f32; 3], height: f32) -> [f32; 2] {
         let sun_off = self.last_atmo.ground_shadow_offset(height);
         let night = ((self.last_atmo.night_factor - 0.30) / 0.50).clamp(0.0, 1.0);
         if night <= 0.01 || !self.atmosphere.lights_active() {
             return sun_off;
         }
-        // 1. Check approaching car headlights first (dramatic forward-stretched shadow).
-        for &(origin, fwd) in &self.active_headlights {
-            let dx = pos[0] - origin[0];
-            let dy = pos[1] - origin[1];
-            let d2 = dx * dx + dy * dy;
-            if d2 < 24.0 * 24.0 || d2 > 145.0 * 145.0 {
-                continue;
-            }
-            let d = d2.sqrt();
-            let dir = [dx / d, dy / d];
-            let align = dir[0] * fwd[0] + dir[1] * fwd[1];
-            if align > 0.68 {
-                let strength = ((1.0 - d / 145.0) * (align - 0.68) / 0.32).clamp(0.0, 1.0);
-                let len = (height * 1.65).min(13.0);
-                let light_off = [dir[0] * len, dir[1] * len];
-                let w = (night * strength * 1.4).clamp(0.0, 1.0);
-                return [
-                    sun_off[0] + (light_off[0] - sun_off[0]) * w,
-                    sun_off[1] + (light_off[1] - sun_off[1]) * w,
-                ];
-            }
-        }
-        // 2. Otherwise cast away from the nearest curb streetlight (swings 360° as you walk under it).
-        let mut best_d2 = 165.0_f32 * 165.0;
-        let mut best_lamp = None;
-        for &lamp in &self.nearby_streetlights {
-            let dx = pos[0] - lamp[0];
-            let dy = pos[1] - lamp[1];
-            let d2 = dx * dx + dy * dy;
-            if d2 < best_d2 {
-                best_d2 = d2;
-                best_lamp = Some([dx, dy]);
-            }
-        }
-        if let Some([dx, dy]) = best_lamp {
-            let d = best_d2.sqrt();
-            let proximity = (1.0 - d / 165.0).clamp(0.0, 1.0);
-            let w = (night * proximity * 1.35).clamp(0.0, 1.0);
-            let light_off = if d > 1.0 {
-                let len = (height * (d / 44.0).clamp(0.15, 1.85)).min(12.0);
-                [dx / d * len, dy / d * len]
-            } else {
-                [0.0, 0.0]
-            };
-            return [
-                sun_off[0] + (light_off[0] - sun_off[0]) * w,
-                sun_off[1] + (light_off[1] - sun_off[1]) * w,
-            ];
-        }
-        sun_off
+        crate::shadows::blend(
+            pos,
+            height,
+            sun_off,
+            night,
+            &self.nearby_streetlights,
+            &self.active_headlights,
+        )
     }
 
     /// Collect dynamic lights (car headlights/taillights, siren strobes,
     /// streetlights, traffic light halos, fires, explosions, and shots) for
     /// this frame.
     pub fn sync_lights(&mut self, game: &crate::game::Game, camera: &Camera, seconds: f64) {
+        self.shadow_history.begin(seconds);
         self.light_splats.clear();
         self.shader_lights.clear();
         self.light_occluders.clear();
@@ -1026,7 +965,8 @@ impl Scene {
         if !self.atmosphere.is_enhanced() {
             return;
         }
-        let atmo = AtmosphereFrame::evaluate(&self.atmosphere, seconds);
+        self.last_atmo = AtmosphereFrame::evaluate(&self.atmosphere, seconds);
+        let atmo = &self.last_atmo;
         let cam_xy = [camera.eye.x, camera.eye.y];
         let max_dist_sq = 980.0_f32 * 980.0;
         let in_range = |x: f32, y: f32| {
@@ -1955,11 +1895,11 @@ mod tests {
             let camera = Camera::top_down(game.frame().follow.pos + Vec3::Z * 512.0);
             for _ in 0..FRAMES {
                 let start = std::time::Instant::now();
-                let extra = scene.game_sprites(&game);
-                took[1].push(start.elapsed());
-                let start = std::time::Instant::now();
                 scene.sync_lights(&game, &camera, 1.5);
                 took[2].push(start.elapsed());
+                let start = std::time::Instant::now();
+                let extra = scene.game_sprites(&game);
+                took[1].push(start.elapsed());
                 let mut encoder = gpu.device.create_command_encoder(&Default::default());
                 let start = std::time::Instant::now();
                 scene.draw(
@@ -2017,8 +1957,8 @@ mod tests {
             }
             let eye = game.frame().follow.pos + Vec3::Z * 512.0;
             let camera = Camera::top_down(eye);
-            let extra = scene.game_sprites(&game);
             scene.sync_lights(&game, &camera, SECONDS);
+            let extra = scene.game_sprites(&game);
             let draw = |scene: &mut Scene| {
                 let mut encoder = gpu.device.create_command_encoder(&Default::default());
                 let view = target.view();

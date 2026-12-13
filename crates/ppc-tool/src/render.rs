@@ -130,8 +130,7 @@ impl Scene {
             },
         );
         let city = CityRenderer::new(
-            &gpu.device,
-            &gpu.queue,
+            &gpu,
             OFFSCREEN_FORMAT,
             &tables,
             TileAnimator::new(&style),
@@ -209,14 +208,8 @@ impl Scene {
                     .collect();
                 let mesh = CityMesh::build_with_doors(world.map.cmp(), banks, &faces);
                 let tables = StyleTables::new(&self.style);
-                self.city = CityRenderer::new(
-                    &self.gpu.device,
-                    &self.gpu.queue,
-                    OFFSCREEN_FORMAT,
-                    &tables,
-                    animator,
-                    &mesh,
-                );
+                self.city =
+                    CityRenderer::new(&self.gpu, OFFSCREEN_FORMAT, &tables, animator, &mesh);
                 self.world_city = Some((faces, mesh, revision));
             }
             Some((faces, mesh, built)) if *built != revision => {

@@ -149,16 +149,11 @@ fn sample_shadow(world_pos: vec3<f32>, normal: vec3<f32>) -> f32 {
     if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 || depth <= 0.0 || depth >= 1.0) {
         return 1.0;
     }
-    let texel = atmo.params.z * 0.85;
-    var vis = 0.0;
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>(-texel, -texel), depth);
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>( texel, -texel), depth);
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>(-texel,  texel), depth);
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>( texel,  texel), depth);
+    let vis = filtered_shadow(uv, depth);
     // Soft border fade so shadows never hard-pop even in extreme fly-camera views.
     let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     let fade = smoothstep(0.0, 0.06, edge);
-    return mix(1.0, vis * 0.25, atmo.sun_color.w * fade);
+    return mix(1.0, vis, atmo.sun_color.w * fade);
 }
 
 fn hash2(p: vec2<i32>) -> f32 {

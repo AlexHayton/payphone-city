@@ -29,7 +29,9 @@ impl Gpu {
                 ..Default::default()
             })
             .await?;
+        let shadow_limit = Self::probe_shadow_map(&adapter, &device, &queue).await;
         Ok(Gpu {
+            shadow_limit,
             instance,
             adapter,
             device,

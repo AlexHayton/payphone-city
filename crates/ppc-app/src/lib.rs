@@ -22,6 +22,7 @@ mod pause;
 mod popin;
 mod save;
 mod scene;
+mod shadows;
 mod sound;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -346,7 +347,7 @@ impl App {
         };
         window.set_cursor_visible(false);
         let size = window.inner_size();
-        let init = Gpu::new(Gpu::instance(), window.clone(), size.width, size.height);
+        let init = Gpu::new(window.clone(), size.width, size.height);
         self.window = Some(window);
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -1242,10 +1243,6 @@ impl App {
             }
             _ => None,
         };
-        let extra: Vec<_> = match (scene.as_ref(), self.game.as_ref()) {
-            (Some(s), Some(g)) => s.game_sprites(g),
-            _ => Vec::new(),
-        };
         let sim = self.game.as_ref().map(|g| {
             let w = &g.world;
             SimInfo {
@@ -1289,6 +1286,7 @@ impl App {
                         s.sync_doors(gpu, &g.world);
                         s.sync_lights(g, &camera, seconds);
                     }
+                    let extra = game.map(|g| s.game_sprites(g)).unwrap_or_default();
                     s.draw(gpu, encoder, view, size, &camera, seconds, &extra);
                     if let (Some(h), Some(g)) = (hud, game) {
                         s.draw_hud(gpu, encoder, view, size, h, &g.world, paused && !pause.open);
@@ -1589,11 +1587,6 @@ impl App {
                 });
         let camera = self.controls.camera();
         let seconds = self.started.elapsed().as_secs_f64();
-        let extra = self
-            .game
-            .as_ref()
-            .map(|g| scene.game_sprites(g))
-            .unwrap_or_default();
         if let Some(g) = self.game.as_ref() {
             if scene.sync_map(gpu, &g.world) {
                 self.pause.map.invalidate_texture();
@@ -1601,6 +1594,11 @@ impl App {
             scene.sync_doors(gpu, &g.world);
             scene.sync_lights(g, &camera, seconds);
         }
+        let extra = self
+            .game
+            .as_ref()
+            .map(|g| scene.game_sprites(g))
+            .unwrap_or_default();
         scene.draw(
             gpu,
             &mut encoder,

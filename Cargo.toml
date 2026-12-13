@@ -28,7 +28,7 @@ ppc-app = { path = "crates/ppc-app" }
 
 # Platform and rendering
 # WebGL2 limits everywhere (Principle 5). Native backends here; the web build
-# adds "webgl" in ppc-render. WebGPU is deliberately not enabled.
+# adds WebGPU with WebGL2 fallback in ppc-render.
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "vulkan", "dx12"] }
 winit = "0.30"
 pollster = "1"

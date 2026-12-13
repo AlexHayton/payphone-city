@@ -1,6 +1,6 @@
 [package]
 name = "ppc-web"
-description = "Payphone City in the browser (WebGL2)"
+description = "Payphone City in the browser (WebGPU or WebGL2)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

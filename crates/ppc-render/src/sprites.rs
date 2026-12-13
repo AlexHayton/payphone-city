@@ -253,6 +253,15 @@ pub fn shadow_of(mut inst: SpriteInstance, offset: [f32; 2], z: f32) -> SpriteIn
     inst
 }
 
+/// A faint rim beneath the body, even when directional shadows cancel.
+pub fn contact_shadow(inst: SpriteInstance, z: f32) -> SpriteInstance {
+    let mut contact = shadow_of(inst, [0.0; 2], z);
+    contact.palette_flags[1] |= FLAG_CONTACT;
+    contact
+}
+
+const FLAG_CONTACT: u16 = 8;
+
 /// Mark `inst` as unlit (emissive / UI-like).
 pub fn unlit(mut inst: SpriteInstance) -> SpriteInstance {
     inst.palette_flags[1] |= FLAG_UNLIT;
@@ -857,7 +866,14 @@ impl SpriteRenderer {
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sprites.wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/sprites.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(
+                    include_str!("shaders/sprites.wgsl"),
+                    "\n",
+                    include_str!("shaders/shadow_filter.wgsl")
+                )
+                .into(),
+            ),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("sprites"),
