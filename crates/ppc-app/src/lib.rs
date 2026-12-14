@@ -2513,7 +2513,6 @@ pub fn run_web(canvas_id: &str) {
     event_loop.spawn_app(app);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 /// The edges of the window the system draws over (status and navigation
 /// bars, a display cutout), in points: left, top, right, bottom.
 #[cfg(target_os = "android")]
@@ -2555,6 +2554,7 @@ fn back_is_escape(event: WindowEvent) -> WindowEvent {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn load_window_icon() -> Option<winit::window::Icon> {
     const ICON_PNG: &[u8] = include_bytes!("../../../assets/icon/payphone-city-64.png");
     let mut decoder = png::Decoder::new(std::io::Cursor::new(ICON_PNG));
