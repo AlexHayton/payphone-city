@@ -40,6 +40,16 @@ fi
 # The toolchain, components and wasm target that rust-toolchain.toml names.
 (cd "$root" && rustup toolchain install) ||
     (cd "$root" && rustup target add wasm32-unknown-unknown)
+# Patched dependencies (patches/). Installing patch-crate builds against
+# OpenSSL, whose headers Vercel's image lacks.
+if ! command -v cargo-patch-crate >/dev/null 2>&1 && command -v dnf >/dev/null 2>&1; then
+    dnf install -y openssl-devel
+fi
+sh "$root/tools/patch-crates.sh"
+# The Rust crates and their licences, for the launcher's About screen. The
+# web build keeps all of its text out of the wasm: it goes in a module of
+# its own below, which the page imports when About opens.
+sh "$root/tools/crate-notices.sh"
 
 if command -v trunk >/dev/null 2>&1; then
     trunk=trunk
@@ -102,15 +112,44 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zf:
 PY
 fi
 
+# The About screen's text as dist/notices-<hash>.js. JavaScript is cached
+# for a year, so the name changes with the text.
+notices=$(python3 - "$root" dist <<'PY'
+import hashlib, json, os, sys
+root, dist = sys.argv[1], sys.argv[2]
+parts = [
+    ("story", "docs/ABOUT.md"),
+    ("license", "LICENSE"),
+    ("thirdParty", "THIRD-PARTY.md"),
+    ("music", "campaigns/windy_city/src/music/CREDITS.md"),
+    ("crates", "target/notices/crates.md"),
+]
+js = "// The About screen's text (tools/web/build.sh).\n" + "".join(
+    "export const %s = %s;\n"
+    % (name, json.dumps(open(os.path.join(root, path), encoding="utf-8").read()))
+    for name, path in parts
+)
+data = js.encode("utf-8")
+name = "notices-%s.js" % hashlib.sha256(data).hexdigest()[:16]
+for old in os.listdir(dist):
+    if old.startswith("notices-") and old.endswith(".js"):
+        os.remove(os.path.join(dist, old))
+open(os.path.join(dist, name), "wb").write(data)
+print(name)
+PY
+)
+
 if [ -f dist/index.html ]; then
     sed \
         -e "s|__PPC_RELEASE_TAG__|${release_tag}|g" \
         -e "s|__PPC_RELEASE_REPO__|${release_repo}|g" \
+        -e "s|__PPC_NOTICES__|${notices}|g" \
         dist/index.html > dist/index.html.tmp
     mv dist/index.html.tmp dist/index.html
 fi
 
-# The bundle is the page, scripts, wasm, favicon and original Windy City archive.
+# The bundle is the page, scripts (the About text among them), wasm, favicon
+# and original Windy City archive.
 # Trunk may leave its lock file behind.
 rm -f dist/.trunk-lock
 stray=$(find dist -type f ! -name '*.html' ! -name '*.js' ! -name '*.wasm' ! -name '*.css' \

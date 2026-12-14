@@ -41,6 +41,7 @@ thread_local! {
     static START_LAUNCHER: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     static PAUSE: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     static MAP: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
+    static ABOUT: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     static TOUCH: RefCell<Option<TouchSink>> = RefCell::new(None);
     static TOUCH_STICK: RefCell<Option<TouchStickSink>> = RefCell::new(None);
     static BRIEF_INSET: Cell<f32> = const { Cell::new(0.0) };
@@ -364,9 +365,79 @@ pub async fn ppc_unpack(
     Ok(out)
 }
 
+/// Have the page import the About screen's text, which is kept out of the
+/// bundle (`window.ppcLoadNotices`), and hand it to `done`.
+pub fn load_notices(done: impl FnOnce(Result<crate::notices::Texts, String>) + 'static) {
+    let promise = web_sys::window()
+        .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str("ppcLoadNotices")).ok())
+        .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+        .ok_or("the page cannot load them".to_string())
+        .and_then(|f| {
+            f.call0(&JsValue::NULL)
+                .map_err(js_message)?
+                .dyn_into::<js_sys::Promise>()
+                .map_err(js_message)
+        });
+    let promise = match promise {
+        Ok(p) => p,
+        Err(e) => return done(Err(e)),
+    };
+    wasm_bindgen_futures::spawn_local(async move {
+        let texts = wasm_bindgen_futures::JsFuture::from(promise)
+            .await
+            .map_err(js_message)
+            .and_then(|v| {
+                let parts: Vec<String> = js_sys::Array::from(&v)
+                    .iter()
+                    .filter_map(|s| s.as_string())
+                    .collect();
+                let [story, license, third_party, music, crates] =
+                    <[String; 5]>::try_from(parts)
+                        .map_err(|_| "the module is incomplete".to_string())?;
+                Ok(crate::notices::Texts {
+                    story,
+                    license,
+                    third_party,
+                    music,
+                    crates,
+                })
+            });
+        done(texts);
+    });
+}
+
+fn js_message(e: JsValue) -> String {
+    e.dyn_ref::<js_sys::Error>()
+        .map(|e| String::from(e.message()))
+        .or_else(|| e.as_string())
+        .unwrap_or_else(|| format!("{e:?}"))
+}
+
+/// Open an external HTTP(S) URL in a new browser tab.
+pub fn open_url(url: &str) {
+    if let Err(e) = crate::validate_http_url(url) {
+        log::warn!("{e}");
+        return;
+    }
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    if let Err(e) =
+        window.open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer")
+    {
+        log::warn!("Could not open {url}: {}", js_message(e));
+    }
+}
+
 /// The page owns the touch controls. Show them once a chapter starts.
 pub fn set_playing(playing: bool) {
     set_root_attr("data-playing", if playing { "true" } else { "false" });
+}
+
+/// Tell the page whether a gamepad was the last thing used: it hides the
+/// touch controls until the next touch.
+pub fn set_pad_in_use(pad: bool) {
+    set_root_attr("data-pad", if pad { "true" } else { "false" });
 }
 
 /// The fraction of the canvas height reserved for visible touch controls.
@@ -514,6 +585,20 @@ pub fn set_map_sink(f: impl Fn() + 'static) {
 #[wasm_bindgen]
 pub fn ppc_map() {
     MAP.with(|s| {
+        if let Some(f) = s.borrow().as_ref() {
+            f();
+        }
+    });
+}
+
+pub fn set_about_sink(f: impl Fn() + 'static) {
+    ABOUT.with(|s| *s.borrow_mut() = Some(Box::new(f)));
+}
+
+/// The page's About button: open the launcher's About screen.
+#[wasm_bindgen]
+pub fn ppc_open_about() {
+    ABOUT.with(|s| {
         if let Some(f) = s.borrow().as_ref() {
             f();
         }

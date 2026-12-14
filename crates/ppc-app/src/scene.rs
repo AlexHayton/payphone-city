@@ -1581,6 +1581,10 @@ impl Scene {
     }
 
     /// Draw the 2D original HUD inside the pillarboxed game viewport.
+    /// `touch` is where on-screen touch controls are, if any
+    /// (fractions of the height): the share the bottom ones cover, and the
+    /// Map and weapon row's highest top and height. Returns the row's top,
+    /// as a fraction of the height, for the controls to follow.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_hud(
         &mut self,
@@ -1591,18 +1595,15 @@ impl Scene {
         hud: &crate::hud::HudState,
         world: &ppc_sim::world::World,
         paused: bool,
-    ) {
+        touch: (f32, [f32; 2]),
+    ) -> f32 {
         let viewport = ppc_render::camera::pillarbox(size.0, size.1);
         let aspect = viewport[2] as f32 / viewport[3].max(1) as f32;
         let vw = HUD_VIRTUAL_H * aspect;
-        let brief_bottom = HUD_VIRTUAL_H;
-        #[cfg(target_arch = "wasm32")]
-        let brief_bottom = brief_bottom * (1.0 - crate::web::brief_inset());
-        #[cfg(not(target_arch = "wasm32"))]
-        let touch_row = [0.0; 2];
-        #[cfg(target_arch = "wasm32")]
-        let touch_row = crate::web::hud_row().map(|f| HUD_VIRTUAL_H * f);
-        let _row_top = hud.build(
+        let (brief_inset, row) = touch;
+        let brief_bottom = HUD_VIRTUAL_H * (1.0 - brief_inset);
+        let touch_row = row.map(|f| HUD_VIRTUAL_H * f);
+        let row_top = hud.build(
             world,
             &self.hud_renderer,
             &mut self.hud_batch,
@@ -1611,11 +1612,6 @@ impl Scene {
             touch_row,
             paused,
         );
-        // Hidden, the row keeps its last place, so it is right when it returns.
-        #[cfg(target_arch = "wasm32")]
-        if touch_row[1] > 0.0 {
-            crate::web::set_hud_row_top(_row_top / HUD_VIRTUAL_H);
-        }
         self.hud_renderer.draw(
             &gpu.device,
             &gpu.queue,
@@ -1625,6 +1621,7 @@ impl Scene {
             (vw, HUD_VIRTUAL_H),
             &self.hud_batch,
         );
+        row_top / HUD_VIRTUAL_H
     }
 
     /// The top block under a window pixel, described for the overlay.

@@ -1,0 +1,25 @@
+[package]
+name = "ppc-android"
+description = "Payphone City for Android: a NativeActivity running the shared game shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Loaded by the activity as libppc_android.so (android.app.lib_name).
+[lib]
+name = "ppc_android"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+ppc-app.workspace = true
+ppc-assets.workspace = true
+log.workspace = true
+winit = { workspace = true, features = ["android-native-activity"] }
+android_logger = "0.15.1"
+jni = "0.22.4"
+tracing = { version = "0.1.44", default-features = false, features = ["log"] }

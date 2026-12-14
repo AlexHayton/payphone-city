@@ -53,6 +53,8 @@ jobs:
         with:
           key: native
           cache-on-failure: true
+      - name: Make patched crates
+        run: sh tools/patch-crates.sh --force
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run tests
@@ -71,5 +73,7 @@ jobs:
         with:
           key: wasm
           cache-on-failure: true
+      - name: Make patched crates
+        run: sh tools/patch-crates.sh --force
       - name: Run Clippy for wasm32
         run: cargo clippy --target wasm32-unknown-unknown --workspace --exclude ppc-native --exclude ppc-tool -- -D warnings

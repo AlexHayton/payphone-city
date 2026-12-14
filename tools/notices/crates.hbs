@@ -1,0 +1,17 @@
+# Rust crates
+
+Payphone City and its tools are built with these Rust crates. Under each
+licence are the crates that use it, then a link to its text. Every crate's
+source is published on [crates.io](https://crates.io), under the name and
+version shown.
+{{#each licenses}}
+
+## {{{name}}} [{{id}}]
+
+{{#each used_by}}- {{crate.name}} {{crate.version}}
+{{/each}}
+
+```
+{{{text}}}
+```
+{{/each}}

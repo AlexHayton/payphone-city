@@ -431,7 +431,6 @@ pub struct Controls {
 }
 
 /// The on-screen button for each key, by the name the page uses.
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub fn touch_button(name: &str) -> Option<Buttons> {
     Some(match name {
         "up" => Buttons::UP,
@@ -503,7 +502,6 @@ impl Controls {
     }
 
     /// Update the virtual thumbsticks from the mobile touch overlay.
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub fn touch_stick(&mut self, right: bool, x: f32, y: f32) {
         let clamped = [x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0)];
         if right {

@@ -219,6 +219,8 @@ pub struct Audio {
     pub radio: Radio,
     /// Music queued before the web AudioContext was unlocked by a user gesture.
     pending_music: Option<(Vec<u8>, bool, f64)>,
+    /// [`Self::pause_game`] froze gameplay sound and music.
+    game_paused: bool,
 }
 
 impl Default for Audio {
@@ -243,6 +245,7 @@ impl Audio {
             voice_bank: None,
             radio: Radio::new(),
             pending_music: None,
+            game_paused: false,
         };
         #[cfg(not(target_arch = "wasm32"))]
         audio.ensure_open();
@@ -262,6 +265,7 @@ impl Audio {
             voice_bank: None,
             radio: Radio::new(),
             pending_music: None,
+            game_paused: false,
         }
     }
 
@@ -665,6 +669,7 @@ impl Audio {
 
     /// Freeze the gameplay mixer. Menu feedback has its own track.
     pub fn pause_game(&mut self, paused: bool) {
+        self.game_paused = paused;
         if let Some(b) = &mut self.backend {
             if paused {
                 b.sfx.pause(STOP_TWEEN);
@@ -676,6 +681,26 @@ impl Audio {
             #[cfg(target_arch = "wasm32")]
             if let Some(m) = &mut b.web_music {
                 m.set_paused(paused);
+            }
+        }
+    }
+
+    /// Silence everything while the app is in the background (Android), and
+    /// bring back what was playing when it returns. Gameplay sound that
+    /// [`Self::pause_game`] froze stays frozen.
+    pub fn set_suspended(&mut self, suspended: bool) {
+        let game_paused = self.game_paused;
+        if let Some(b) = &mut self.backend {
+            if suspended {
+                b.menu_sfx.pause(STOP_TWEEN);
+                b.sfx.pause(STOP_TWEEN);
+                b.music.pause(STOP_TWEEN);
+            } else {
+                b.menu_sfx.resume(STOP_TWEEN);
+                if !game_paused {
+                    b.sfx.resume(STOP_TWEEN);
+                    b.music.resume(STOP_TWEEN);
+                }
             }
         }
     }

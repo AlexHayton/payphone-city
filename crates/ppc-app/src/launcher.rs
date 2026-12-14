@@ -145,6 +145,7 @@ pub enum LauncherAction {
     ImportChooseFolder,
     ImportChooseArchive,
     RemovePack(String),
+    OpenUrl(String),
     Quit,
 }
 
@@ -168,6 +169,8 @@ pub struct Launcher {
     pub visual_pos: f32,
     pub drag_offset_px: f32,
     pub import_modal_open: bool,
+    /// The About screen, when open: its lines, wrapped to `.0` columns.
+    about: Option<AboutView>,
     pub scanning_folders: bool,
     pub loading_message: Option<String>,
     pub loading_progress: Option<f32>,
@@ -189,6 +192,7 @@ impl Launcher {
             visual_pos: 0.0,
             drag_offset_px: 0.0,
             import_modal_open: false,
+            about: None,
             scanning_folders: is_web,
             loading_message: None,
             loading_progress: None,
@@ -350,8 +354,8 @@ impl Launcher {
         let busy = self.loading_message.is_some();
 
         // Keyboard / gamepad input when import modal is closed.
-        if !self.import_modal_open && !busy {
-            let (left, right, confirm, esc, scroll_x, scroll_y, num_key) = ctx.input(|i| {
+        if !self.modal_open() && !busy {
+            let (left, right, confirm, esc, scroll_x, scroll_y, num_key, about) = ctx.input(|i| {
                 let left = i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::A);
                 let right = i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::D);
                 let confirm = i.key_pressed(Key::Enter) || i.key_pressed(Key::Space);
@@ -370,7 +374,9 @@ impl Launcher {
                 ]
                 .iter()
                 .position(|&k| i.key_pressed(k));
-                (left, right, confirm, esc, scroll.x, scroll.y, num)
+                // F1 opens About; in a browser it belongs to the browser.
+                let about = !self.is_web && i.key_pressed(Key::F1);
+                (left, right, confirm, esc, scroll.x, scroll.y, num, about)
             });
 
             if left {
@@ -391,7 +397,9 @@ impl Launcher {
             } else if scroll_x.abs() > 14.0 {
                 self.move_selection(if scroll_x < 0.0 { 1 } else { -1 });
             }
-            if confirm {
+            if about {
+                self.open_about();
+            } else if confirm {
                 action = self.activate_selected();
             } else if esc && !self.is_web {
                 self.sounds.push(MenuSfx::Cancel);
@@ -449,10 +457,35 @@ impl Launcher {
                     self.backdrop_tex.as_ref(),
                 );
 
-                // Top Marquee Bar
-                let header_rect =
-                    Rect::from_min_size(area.min, vec2(area.width(), metrics.header_h));
+                // Top Marquee Bar. On a phone held upright the web page's
+                // corner buttons take the top row, so the title goes below.
+                let page_row = if self.is_web && metrics.mode == LayoutMode::MobilePortrait {
+                    44.0
+                } else {
+                    0.0
+                };
+                let header_rect = Rect::from_min_size(
+                    area.min + vec2(0.0, page_row),
+                    vec2(area.width(), metrics.header_h),
+                );
                 draw_marquee_header(&painter, header_rect, metrics);
+                // About sits in the top-right corner. The web page has its
+                // own row of buttons there and puts About in it.
+                if !self.is_web {
+                    let about_size = vec2(68.0, 26.0);
+                    let cy = if metrics.mode == LayoutMode::MobileLandscape {
+                        header_rect.center().y
+                    } else {
+                        header_rect.min.y + 12.0 + about_size.y * 0.5
+                    };
+                    let about_rect = Rect::from_center_size(
+                        pos2(header_rect.max.x - 12.0 - about_size.x * 0.5, cy),
+                        about_size,
+                    );
+                    if draw_text_btn(ui, about_rect, "About", !busy) && !self.modal_open() {
+                        self.open_about();
+                    }
+                }
 
                 // Carousel Stage
                 let stage_rect = Rect::from_min_max(
@@ -486,6 +519,12 @@ impl Launcher {
                 draw_crt_scanlines(&painter, area);
             });
 
+        if self.about.is_some() {
+            let about_action = self.draw_about(&ctx);
+            if !matches!(about_action, LauncherAction::None) {
+                action = about_action;
+            }
+        }
         if self.import_modal_open {
             let modal_action = self.draw_desktop_import_modal(&ctx);
             if !matches!(modal_action, LauncherAction::None) {
@@ -493,6 +532,252 @@ impl Launcher {
             }
         }
 
+        action
+    }
+
+    /// The import window or the About screen is up: the launcher behind
+    /// takes no input.
+    fn modal_open(&self) -> bool {
+        self.import_modal_open || self.about.is_some()
+    }
+
+    /// The web page's About button.
+    #[cfg(target_arch = "wasm32")]
+    pub fn open_about_from_page(&mut self) {
+        if !self.modal_open() {
+            self.open_about();
+        }
+    }
+
+    fn open_about(&mut self) {
+        self.sounds.push(MenuSfx::Confirm);
+        // On the web the text arrives a moment later, the first time.
+        crate::notices::load();
+        self.about = Some(AboutView::default());
+    }
+
+    /// Our licence and the notices for everything else in the build
+    /// ([`crate::notices`]), in a scrolling window.
+    fn draw_about(&mut self, ctx: &egui::Context) -> LauncherAction {
+        let mut action = LauncherAction::None;
+        let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
+        egui::Area::new(egui::Id::unique("about-backdrop"))
+            .order(egui::Order::Middle)
+            .fixed_pos(Pos2::ZERO)
+            .show(ctx, |ui| {
+                let screen = ui.ctx().content_rect();
+                let resp = ui.allocate_rect(screen, Sense::click());
+                ui.painter()
+                    .rect_filled(screen, 0.0, Color32::from_black_alpha(192));
+                if resp.clicked() {
+                    close = true;
+                }
+            });
+
+        let screen = ctx.content_rect();
+        let margin = 16.0;
+        let size = vec2(
+            (screen.width() - 24.0).min(760.0) - 2.0 * margin,
+            (screen.height() - 24.0).min(720.0) - 2.0 * margin,
+        );
+        let font = FontId::monospace(12.0);
+        let (glyph, row) = ctx.fonts_mut(|f| (f.glyph_width(&font, 'M'), f.row_height(&font)));
+        egui::Window::new("About Payphone City")
+            .id(egui::Id::unique("about-window"))
+            .order(egui::Order::Foreground)
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(size)
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(20, 23, 30))
+                    .stroke(Stroke::new(1.0, Color32::from_rgb(64, 70, 84)))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(margin as i8)),
+            )
+            .show(ctx, |ui| {
+                // The section buttons sit beside the title, or under it
+                // where they would not fit.
+                let narrow = ui.available_width() < 480.0;
+                let mut section = None;
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("ABOUT")
+                            .size(15.0)
+                            .color(Color32::from_rgb(242, 193, 78)),
+                    );
+                    if !narrow {
+                        ui.add_space(8.0);
+                        section = section_buttons(ui);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Close").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+                if narrow {
+                    section = ui.horizontal_wrapped(section_buttons).inner;
+                }
+                ui.add_space(8.0);
+                // Leave room for the scroll bar.
+                let cols = ((ui.available_width() - 14.0) / glyph.max(1.0)) as usize;
+                let Some(view) = self.about.as_mut() else {
+                    return;
+                };
+                if view.wrapped != cols {
+                    use crate::notices::Notices;
+                    let waiting = match crate::notices::lines(cols) {
+                        Notices::Ready(ready) => {
+                            view.wrapped = cols;
+                            view.lines = ready;
+                            None
+                        }
+                        Notices::Loading => Some("Loading…".to_string()),
+                        #[cfg(target_arch = "wasm32")]
+                        Notices::Failed(e) => Some(format!("The notices could not be loaded: {e}")),
+                    };
+                    if let Some(message) = waiting {
+                        ui.label(
+                            egui::RichText::new(message)
+                                .size(13.0)
+                                .color(Color32::from_rgb(212, 216, 226)),
+                        );
+                        return;
+                    }
+                }
+                use crate::notices::{Style, Target};
+                let lines = &view.lines;
+                // Each section starts at a title line; a link clicked last
+                // frame goes to its anchor.
+                let jump = section
+                    .and_then(|n| {
+                        lines
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, l)| l.style == Style::Title)
+                            .nth(n)
+                            .map(|(at, _)| at)
+                    })
+                    .or(view.jump.take());
+                let mut scroll = egui::ScrollArea::vertical().auto_shrink(false);
+                if let Some(at) = jump {
+                    let step = row + ui.spacing().item_spacing.y;
+                    scroll = scroll.vertical_scroll_offset(at as f32 * step);
+                }
+                let mut follow = None;
+                let mut open_url: Option<String> = None;
+                let mut clicked_link = false;
+                let link_color = Color32::from_rgb(76, 206, 238);
+                scroll.show_rows(ui, row, lines.len(), |ui, range| {
+                    let add_span = |ui: &mut Ui,
+                                    span: &crate::notices::Span,
+                                    base_color: Color32,
+                                    follow: &mut Option<usize>,
+                                    open_url: &mut Option<String>,
+                                    clicked_link: &mut bool| {
+                        let color = if span.link.is_some() {
+                            link_color
+                        } else {
+                            base_color
+                        };
+                        let mut text = egui::RichText::new(&span.text)
+                            .font(font.clone())
+                            .color(color);
+                        if span.link.is_some() {
+                            text = text.underline();
+                        }
+                        let label = egui::Label::new(text).extend().selectable(false);
+                        match &span.link {
+                            Some(target) => {
+                                let mut resp = ui
+                                    .add(label.sense(Sense::click()))
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if let Target::Url(url) = target {
+                                    resp = resp.on_hover_text(url);
+                                }
+                                if resp.clicked() {
+                                    *clicked_link = true;
+                                    match target {
+                                        Target::Anchor(to) => {
+                                            *follow = crate::notices::find(lines, to);
+                                        }
+                                        Target::Url(url) => {
+                                            *open_url = Some(url.clone());
+                                        }
+                                    }
+                                }
+                            }
+                            None => {
+                                ui.add(label);
+                            }
+                        }
+                    };
+
+                    for line in &lines[range] {
+                        let base_color = match line.style {
+                            Style::Title => Color32::from_rgb(242, 193, 78),
+                            Style::Heading => Color32::from_rgb(76, 206, 238),
+                            Style::Text => Color32::from_rgb(212, 216, 226),
+                            Style::Code => Color32::from_rgb(160, 166, 182),
+                        };
+                        match line.spans.as_slice() {
+                            [] => {
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new("").font(font.clone()))
+                                        .extend()
+                                        .selectable(false),
+                                );
+                            }
+                            [only] => {
+                                add_span(
+                                    ui,
+                                    only,
+                                    base_color,
+                                    &mut follow,
+                                    &mut open_url,
+                                    &mut clicked_link,
+                                );
+                            }
+                            spans => {
+                                ui.allocate_ui_with_layout(
+                                    vec2(ui.available_width(), row),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.spacing_mut().item_spacing.x = 0.0;
+                                        for span in spans {
+                                            add_span(
+                                                ui,
+                                                span,
+                                                base_color,
+                                                &mut follow,
+                                                &mut open_url,
+                                                &mut clicked_link,
+                                            );
+                                        }
+                                    },
+                                );
+                            }
+                        }
+                    }
+                });
+                if clicked_link {
+                    self.sounds.push(MenuSfx::Confirm);
+                }
+                if follow.is_some() {
+                    view.jump = follow;
+                    ui.ctx().request_repaint();
+                }
+                if let Some(url) = open_url {
+                    action = LauncherAction::OpenUrl(url);
+                }
+            });
+        if close {
+            self.sounds.push(MenuSfx::Cancel);
+            self.about = None;
+        }
         action
     }
 
@@ -527,7 +812,7 @@ impl Launcher {
         // Touch / mouse horizontal swipe on the stage background.
         let stage_id = ui.scope_id().with("carousel-swipe");
         let swipe_resp = ui.interact(stage, stage_id, Sense::drag());
-        if !self.import_modal_open && !busy {
+        if !self.modal_open() && !busy {
             if swipe_resp.dragged() {
                 self.drag_offset_px += swipe_resp.drag_delta().x;
             }
@@ -593,7 +878,7 @@ impl Launcher {
             let resp = ui
                 .interact(card_rect, card_id, Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
-            let hovered = resp.hovered() && !self.import_modal_open;
+            let hovered = resp.hovered() && !self.modal_open();
             let hover_lift = if hovered && is_focused { -4.0 } else { 0.0 };
             let draw_rect = card_rect.translate(vec2(0.0, hover_lift));
 
@@ -628,7 +913,7 @@ impl Launcher {
                 },
             );
 
-            if resp.clicked() && !self.import_modal_open && !busy {
+            if resp.clicked() && !self.modal_open() && !busy {
                 if idx == self.selected {
                     action = self.activate_selected();
                 } else {
@@ -714,7 +999,7 @@ impl Launcher {
                 let resp = ui
                     .interact(hit, ui.scope_id().with(("slot-dot", i)), Sense::click())
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if resp.clicked() && !self.import_modal_open && !busy && i != self.selected {
+                if resp.clicked() && !self.modal_open() && !busy && i != self.selected {
                     let delta = i as isize - self.selected as isize;
                     self.move_selection(delta);
                 }
@@ -778,7 +1063,7 @@ impl Launcher {
                 FontId::proportional(14.5),
                 Color32::from_rgb(14, 16, 22),
             );
-            if btn_resp.clicked() && !self.import_modal_open && !busy {
+            if btn_resp.clicked() && !self.modal_open() && !busy {
                 action = self.activate_selected();
             }
         }
@@ -934,14 +1219,17 @@ impl Launcher {
                         action = LauncherAction::ImportChooseArchive;
                     }
                 });
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(
-                        "You can also drag and drop a folder, .zip, or .rar archive onto this window.",
-                    )
-                    .size(12.5)
-                    .color(Color32::from_rgb(152, 158, 174)),
-                );
+                // A phone has no window to drop files on.
+                if !cfg!(target_os = "android") {
+                    ui.add_space(8.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "You can also drag and drop a folder, .zip, or .rar archive onto this window.",
+                        )
+                        .size(12.5)
+                        .color(Color32::from_rgb(152, 158, 174)),
+                    );
+                }
 
                 if !self.linked_paths.is_empty() {
                     ui.add_space(12.0);
@@ -982,6 +1270,26 @@ impl Launcher {
         }
         action
     }
+}
+
+/// The About screen while open: its text wrapped `wrapped` columns wide
+/// (0 until the text is here), and the line a clicked link goes to.
+#[derive(Default)]
+struct AboutView {
+    wrapped: usize,
+    lines: Vec<crate::notices::Line>,
+    jump: Option<usize>,
+}
+
+/// The About screen's buttons for its sections; the one clicked.
+fn section_buttons(ui: &mut Ui) -> Option<usize> {
+    let mut jump = None;
+    for (i, name) in crate::notices::SECTIONS.iter().enumerate() {
+        if ui.button(*name).clicked() {
+            jump = Some(i);
+        }
+    }
+    jump
 }
 
 fn default_palette() -> CardPalette {
@@ -1728,6 +2036,49 @@ fn draw_card_metadata(
             Color32::from_rgb(14, 16, 22),
         );
     }
+}
+
+/// A small button with a word on it, drawn like the carousel's arrows.
+fn draw_text_btn(ui: &mut Ui, rect: Rect, label: &str, enabled: bool) -> bool {
+    let resp = ui
+        .interact(
+            rect,
+            ui.scope_id().with(("text-btn", label)),
+            Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let hovered = resp.hovered() && enabled;
+    let gold = Color32::from_rgb(242, 193, 78);
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(6),
+        if hovered {
+            Color32::from_rgba_unmultiplied(36, 42, 58, 235)
+        } else {
+            Color32::from_rgba_unmultiplied(16, 20, 28, 205)
+        },
+        Stroke::new(
+            1.2,
+            if hovered {
+                gold
+            } else {
+                Color32::from_rgb(66, 74, 94)
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(12.5),
+        if hovered {
+            gold
+        } else {
+            Color32::from_rgb(220, 224, 235)
+        },
+    );
+    resp.clicked() && enabled
 }
 
 fn draw_chevron_btn(ui: &mut Ui, rect: Rect, symbol: &str, accent: Color32, enabled: bool) -> bool {

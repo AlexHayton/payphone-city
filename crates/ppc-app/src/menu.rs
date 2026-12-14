@@ -29,6 +29,15 @@ enum Page {
     Reset,
 }
 
+/// A menu label that names its key, "Esc: Quit", as the original does; on
+/// the touch screen, only what tapping it does, "Quit".
+pub fn key_label(touch: bool, label: &str) -> &str {
+    match label.split_once(": ") {
+        Some((_, action)) if touch => action,
+        _ => label,
+    }
+}
+
 pub struct Menu {
     pub source: Box<dyn AssetSource>,
     pub dataset: Dataset,
@@ -44,6 +53,9 @@ pub struct Menu {
     /// A rumbling gamepad or a buzzing phone is present, so the Vibration
     /// option is shown.
     pub vibration_supported: bool,
+    /// The player is on the touch screen: labels name what a tap does, not
+    /// a key they have no keyboard for ([`key_label`]).
+    pub touch_labels: bool,
     draft_effects: EffectsQuality,
     pub save: CareerSave,
     city_names: [String; 3],
@@ -154,6 +166,7 @@ impl Menu {
             draft_classic_controls: o.classic_controls,
             draft_vibration: o.vibration,
             vibration_supported: false,
+            touch_labels: false,
             draft_effects: o.effects,
             edit_name: String::new(),
             reset_row: 0,
@@ -308,7 +321,16 @@ impl Menu {
                 if let Some(commit) = BUILD_COMMIT.filter(|s| !s.is_empty()) {
                     c.text("MMISS", commit, 632., 464., Max);
                 }
-                if c.action("MTEXT", "Esc: Quit", 320., 450., Center).clicked() || esc {
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "Esc: Quit"),
+                    320.,
+                    450.,
+                    Center,
+                )
+                .clicked()
+                    || esc
+                {
                     self.sounds.push(MenuSfx::Cancel);
                     self.quit = true;
                 }
@@ -413,14 +435,29 @@ impl Menu {
                         }
                     }
                 }
-                if c.action("MTEXT", "K: Key bindings", 196., 412., Min)
-                    .clicked()
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "K: Key bindings"),
+                    196.,
+                    412.,
+                    Min,
+                )
+                .clicked()
                     || ui.input(|i| i.key_pressed(Key::K))
                 {
                     self.binding_error.clear();
                     self.page = Page::Bindings;
                 }
-                if c.action("MTEXT", "Enter: Save", 640., 450., Max).clicked() || enter {
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "Enter: Save"),
+                    640.,
+                    450.,
+                    Max,
+                )
+                .clicked()
+                    || enter
+                {
                     self.sounds.push(MenuSfx::Confirm);
                     self.settings = self.draft;
                     let options = &mut self.save.career.options;
@@ -439,7 +476,16 @@ impl Menu {
                     self.options_done = self.in_game;
                     self.page = Page::Title;
                 }
-                if c.action("MTEXT", "Esc: Cancel", 0., 450., Min).clicked() || esc {
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "Esc: Cancel"),
+                    0.,
+                    450.,
+                    Min,
+                )
+                .clicked()
+                    || esc
+                {
                     self.sounds.push(MenuSfx::Cancel);
                     self.options_done = self.in_game;
                     self.page = Page::Title;
@@ -555,7 +601,16 @@ impl Menu {
                         self.sounds.push(MenuSfx::TypeChar);
                     }
                     c.text("MHEAD", &self.edit_name, 318., 356., Center);
-                    if c.action("MTEXT", "Esc: Cancel", 0., 450., Min).clicked() || esc {
+                    if c.action(
+                        "MTEXT",
+                        key_label(self.touch_labels, "Esc: Cancel"),
+                        0.,
+                        450.,
+                        Min,
+                    )
+                    .clicked()
+                        || esc
+                    {
                         self.sounds.push(MenuSfx::Cancel);
                         self.page = Page::Player;
                     }
@@ -564,7 +619,16 @@ impl Menu {
                     } else {
                         "Enter: Finish"
                     };
-                    if c.action("MTEXT", finish, 640., 450., Max).clicked() || enter {
+                    if c.action(
+                        "MTEXT",
+                        key_label(self.touch_labels, finish),
+                        640.,
+                        450.,
+                        Max,
+                    )
+                    .clicked()
+                        || enter
+                    {
                         self.sounds.push(MenuSfx::Confirm);
                         let new_name = if self.edit_name.is_empty() {
                             career::default_name(self.dataset, self.player)
@@ -581,14 +645,28 @@ impl Menu {
                 c.text("MTEXT", &name, 320., 356., Center);
                 let prev = c.action("MTEXT", "<", 216., 356., Center).clicked();
                 let next = c.action("MTEXT", ">", 420., 356., Center).clicked();
-                if c.action("MMISS", "Del: Rename", 440., 400., Min).clicked()
+                if c.action(
+                    "MMISS",
+                    key_label(self.touch_labels, "Del: Rename"),
+                    440.,
+                    400.,
+                    Min,
+                )
+                .clicked()
                     || ui.input(|i| i.key_pressed(Key::Delete))
                 {
                     self.sounds.push(MenuSfx::Confirm);
                     self.edit_name.clear();
                     self.page = Page::Rename;
                 }
-                if c.action("MMISS", "R: Reset", 440., 415., Min).clicked()
+                if c.action(
+                    "MMISS",
+                    key_label(self.touch_labels, "R: Reset"),
+                    440.,
+                    415.,
+                    Min,
+                )
+                .clicked()
                     || ui.input(|i| i.key_pressed(Key::R))
                 {
                     self.sounds.push(MenuSfx::Confirm);
@@ -600,7 +678,16 @@ impl Menu {
                     self.sounds.push(MenuSfx::PlayerSwitch);
                 }
                 self.player = cycle(self.player, player_delta, NAMES.len());
-                if c.action("MTEXT", "Enter: Play", 640., 450., Max).clicked() || enter {
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "Enter: Play"),
+                    640.,
+                    450.,
+                    Max,
+                )
+                .clicked()
+                    || enter
+                {
                     self.sounds.push(MenuSfx::Confirm);
                     self.save.career.current_slot = self.player;
                     self.save.commit();
@@ -621,7 +708,16 @@ impl Menu {
                     };
                     self.page = Page::Chapter;
                 }
-                if c.action("MTEXT", "Esc: Cancel", 0., 450., Min).clicked() || esc {
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "Esc: Cancel"),
+                    0.,
+                    450.,
+                    Min,
+                )
+                .clicked()
+                    || esc
+                {
                     self.sounds.push(MenuSfx::Cancel);
                     self.page = Page::Title;
                 }
@@ -684,7 +780,16 @@ impl Menu {
                         break;
                     }
                 }
-                if c.action("MTEXT", "Esc: Cancel", 0., 450., Min).clicked() || esc {
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "Esc: Cancel"),
+                    0.,
+                    450.,
+                    Min,
+                )
+                .clicked()
+                    || esc
+                {
                     self.page = if chooser {
                         Page::Continue
                     } else {
@@ -828,10 +933,29 @@ impl Menu {
                         }
                     }
                 }
-                if c.action("MTEXT", "Esc: Cancel", 0., 450., Min).clicked() || esc {
+                if c.action(
+                    "MTEXT",
+                    key_label(self.touch_labels, "Esc: Cancel"),
+                    0.,
+                    450.,
+                    Min,
+                )
+                .clicked()
+                    || esc
+                {
                     self.sounds.push(MenuSfx::Cancel);
                     self.page = Page::Player;
-                } else if c.action("MTEXT", "Enter: Play", 640., 450., Max).clicked() || enter {
+                } else if c
+                    .action(
+                        "MTEXT",
+                        key_label(self.touch_labels, "Enter: Play"),
+                        640.,
+                        450.,
+                        Max,
+                    )
+                    .clicked()
+                    || enter
+                {
                     self.sounds.push(MenuSfx::Confirm);
                     let section = self.chapters[self.chapter].0;
                     if self
@@ -879,6 +1003,14 @@ fn push_nav(sounds: &mut Vec<MenuSfx>, dy: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn touch_labels_drop_the_key() {
+        assert_eq!(key_label(false, "Esc: Quit"), "Esc: Quit");
+        assert_eq!(key_label(true, "Esc: Quit"), "Quit");
+        assert_eq!(key_label(true, "Del: Rename"), "Rename");
+        assert_eq!(key_label(true, "Play"), "Play");
+    }
 
     fn two_chapter_menu() -> Menu {
         let mut source = ppc_assets::MemSource::new();

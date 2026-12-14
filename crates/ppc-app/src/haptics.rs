@@ -4,10 +4,11 @@
 //! - [`route`]: which devices a frame's rumble goes to.
 //! - [`RumbleGate`]: gamepad rumble, where a weaker rumble never cuts into a
 //!   stronger one still playing.
-//! - [`PhoneHaptics`]: phone vibration through `navigator.vibrate` on the web.
-//!   That call has no strength, only a length, so a stronger rumble buzzes
-//!   longer, and faint ones (distant gunfire) are left out. Browsers without
-//!   the call (iOS Safari) stay still.
+//! - [`PhoneHaptics`]: phone vibration through `navigator.vibrate` on the web,
+//!   or the host's [`crate::PhoneBuzz`] (Android's vibrator). The web call has
+//!   no strength, only a length, so a stronger rumble buzzes longer, and
+//!   faint ones (distant gunfire) are left out. Browsers without the call
+//!   (iOS Safari) stay still. Android also takes a strength ([`amplitude`]).
 //! - [`PadHapticsCheck`] and [`EngineRumble`]: macOS gamepad rumble through
 //!   Core Haptics, used by `gamepad.rs` there.
 use crate::controls::InputDevice;
@@ -99,17 +100,29 @@ const MAX_MS: u32 = 300;
 
 #[derive(Default)]
 pub struct PhoneHaptics {
-    /// This device can buzz (a touch screen with `navigator.vibrate`).
+    /// This device can buzz (a touch screen with `navigator.vibrate`, or a
+    /// host vibrator).
     pub supported: bool,
+    /// The host's vibrator, where it has one (Android).
+    buzzer: Option<crate::PhoneBuzz>,
     busy_until: Option<Instant>,
     strength: f32,
 }
 
+/// A buzz's strength as Android's vibration amplitude, `1..=255` (0 would
+/// be no buzz at all).
+pub fn amplitude(strength: f32) -> u8 {
+    (strength.clamp(0.0, 1.0) * 255.0).round().clamp(1.0, 255.0) as u8
+}
+
 impl PhoneHaptics {
-    pub fn new() -> Self {
+    pub fn new(buzzer: Option<crate::PhoneBuzz>) -> Self {
         Self {
             #[cfg(target_arch = "wasm32")]
             supported: crate::web::can_vibrate(),
+            #[cfg(not(target_arch = "wasm32"))]
+            supported: buzzer.is_some(),
+            buzzer,
             ..Self::default()
         }
     }
@@ -130,7 +143,7 @@ impl PhoneHaptics {
         Some(ms)
     }
 
-    /// Buzz the phone for `r`, where the browser can.
+    /// Buzz the phone for `r`, where the browser or host can.
     pub fn buzz(&mut self, r: Rumble) {
         if !self.supported {
             return;
@@ -140,8 +153,9 @@ impl PhoneHaptics {
         };
         #[cfg(target_arch = "wasm32")]
         crate::web::vibrate(ms);
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = ms;
+        if let Some(buzz) = self.buzzer {
+            buzz(ms, amplitude(r.strong.max(r.weak)));
+        }
     }
 }
 
@@ -270,6 +284,31 @@ mod tests {
         assert_eq!(h.plan(rumble(1.0, 1.0, 900), later), Some(MAX_MS));
         let later = later + Duration::from_secs(1);
         assert_eq!(h.plan(rumble(0.3, 0.0, 10), later), Some(MIN_MS));
+    }
+
+    #[test]
+    fn strength_maps_to_a_vibration_amplitude() {
+        assert_eq!(amplitude(1.0), 255);
+        assert_eq!(amplitude(2.0), 255);
+        assert_eq!(amplitude(0.5), 128);
+        // Never 0: Android would refuse it.
+        assert_eq!(amplitude(0.0), 1);
+        assert_eq!(amplitude(-1.0), 1);
+    }
+
+    #[test]
+    fn a_host_vibrator_gets_the_length_and_strength() {
+        use std::sync::Mutex;
+        static GOT: Mutex<Vec<(u32, u8)>> = Mutex::new(Vec::new());
+        fn record(ms: u32, amp: u8) {
+            GOT.lock().unwrap().push((ms, amp));
+        }
+        let mut h = PhoneHaptics::new(Some(record));
+        assert!(h.supported);
+        h.buzz(rumble(1.0, 0.65, 260));
+        h.buzz(rumble(0.1, 0.1, 60));
+        assert_eq!(*GOT.lock().unwrap(), vec![(260, 255)]);
+        assert!(!PhoneHaptics::new(None).supported);
     }
 
     #[test]

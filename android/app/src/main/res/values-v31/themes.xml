@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ always shows a splash screen: the app icon on the night sky. -->
+    <style name="Theme.PayphoneCity" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/night_sky</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowSplashScreenBackground">@color/night_sky</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/night_sky</item>
+    </style>
+</resources>

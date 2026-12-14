@@ -58,6 +58,16 @@ jobs:
           key: release-${{ matrix.target }}
           cache-on-failure: true
 
+      - name: Make patched crates
+        shell: bash
+        run: sh tools/patch-crates.sh --force
+
+      - name: List the Rust crates for the About screen
+        shell: bash
+        run: |
+          sh tools/crate-notices.sh
+          echo "PPC_CRATE_NOTICES=${{ github.workspace }}/target/notices/crates.md" >> "$GITHUB_ENV"
+
       - name: Build release binaries
         shell: bash
         run: |

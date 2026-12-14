@@ -23,9 +23,12 @@ pub enum GpuError {
     UnsupportedSurface,
 }
 
-/// A window's swapchain and its current configuration.
+/// A window's swapchain and its current configuration. On Android the
+/// system takes the native window away whenever the app goes to the
+/// background: [`WindowSurface::detach`] drops the swapchain then, and
+/// [`WindowSurface::attach`] makes a new one when the window comes back.
 pub struct WindowSurface {
-    surface: wgpu::Surface<'static>,
+    surface: Option<wgpu::Surface<'static>>,
     config: wgpu::SurfaceConfiguration,
 }
 
@@ -151,21 +154,7 @@ impl Gpu {
         device.on_uncaptured_error(Arc::new(|e: wgpu::Error| log::error!("wgpu: {e}")));
 
         let shadow_limit = Self::probe_shadow_map(&adapter, &device, &queue).await;
-        let mut config = surface
-            .get_default_config(&adapter, width.max(1), height.max(1))
-            .ok_or(GpuError::UnsupportedSurface)?;
-        let caps = surface.get_capabilities(&adapter);
-        if let Some(f) = caps.formats.iter().find(|f| !f.is_srgb()) {
-            config.format = *f;
-        }
-        // Vsync everywhere; the simulation runs on its own fixed tick.
-        config.present_mode = wgpu::PresentMode::AutoVsync;
-        log::info!(
-            "surface: {:?} {}x{}",
-            config.format,
-            config.width,
-            config.height
-        );
+        let config = surface_config(&surface, &adapter, width, height)?;
         surface.configure(&device, &config);
 
         Ok((
@@ -176,9 +165,38 @@ impl Gpu {
                 device,
                 queue,
             },
-            WindowSurface { surface, config },
+            WindowSurface {
+                surface: Some(surface),
+                config,
+            },
         ))
     }
+}
+
+/// The configuration for drawing to `surface`: a non-sRGB format (the
+/// shaders write display values) and vsync.
+fn surface_config(
+    surface: &wgpu::Surface<'_>,
+    adapter: &wgpu::Adapter,
+    width: u32,
+    height: u32,
+) -> Result<wgpu::SurfaceConfiguration, GpuError> {
+    let mut config = surface
+        .get_default_config(adapter, width.max(1), height.max(1))
+        .ok_or(GpuError::UnsupportedSurface)?;
+    let caps = surface.get_capabilities(adapter);
+    if let Some(f) = caps.formats.iter().find(|f| !f.is_srgb()) {
+        config.format = *f;
+    }
+    // Vsync everywhere; the simulation runs on its own fixed tick.
+    config.present_mode = wgpu::PresentMode::AutoVsync;
+    log::info!(
+        "surface: {:?} {}x{}",
+        config.format,
+        config.width,
+        config.height
+    );
+    Ok(config)
 }
 
 /// `width` by `height` scaled down, keeping its shape, until neither side
@@ -212,8 +230,57 @@ impl WindowSurface {
         }
         self.config.width = w;
         self.config.height = h;
-        self.surface.configure(&gpu.device, &self.config);
+        if let Some(surface) = &self.surface {
+            surface.configure(&gpu.device, &self.config);
+        }
         log::info!("surface resized to {w}x{h}");
+    }
+
+    /// Whether there is a swapchain to draw to.
+    pub fn is_attached(&self) -> bool {
+        self.surface.is_some()
+    }
+
+    /// Drop the swapchain: the window it drew to is going away. Frames are
+    /// [`FrameOutcome::Occluded`] until [`Self::attach`].
+    pub fn detach(&mut self) {
+        if self.surface.take().is_some() {
+            log::info!("surface detached");
+        }
+    }
+
+    /// Make a new swapchain for `target`, `width` by `height`, keeping the
+    /// format everything else was built for.
+    pub fn attach(
+        &mut self,
+        gpu: &Gpu,
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<(), GpuError> {
+        let surface = gpu.instance.create_surface(target)?;
+        let fresh = surface_config(&surface, &gpu.adapter, width, height)?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        if !caps.formats.contains(&self.config.format) {
+            // Pipelines are built for the old format; drawing would fail.
+            log::error!(
+                "the new surface cannot use {:?} (offers {:?})",
+                self.config.format,
+                caps.formats
+            );
+            return Err(GpuError::UnsupportedSurface);
+        }
+        let (w, h) = fit(
+            fresh.width,
+            fresh.height,
+            gpu.device.limits().max_texture_dimension_2d,
+        );
+        self.config.width = w;
+        self.config.height = h;
+        surface.configure(&gpu.device, &self.config);
+        self.surface = Some(surface);
+        log::info!("surface attached at {w}x{h}");
+        Ok(())
     }
 
     /// Acquire the next frame, run `draw` on it and present it.
@@ -222,13 +289,16 @@ impl WindowSurface {
         gpu: &Gpu,
         draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
     ) -> FrameOutcome {
-        let (texture, reconfigure) = match self.surface.get_current_texture() {
+        let Some(surface) = &self.surface else {
+            return FrameOutcome::Occluded;
+        };
+        let (texture, reconfigure) = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) => (t, false),
             wgpu::CurrentSurfaceTexture::Suboptimal(t) => (t, true),
             wgpu::CurrentSurfaceTexture::Occluded => return FrameOutcome::Occluded,
             wgpu::CurrentSurfaceTexture::Timeout => return FrameOutcome::Skipped,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&gpu.device, &self.config);
+                surface.configure(&gpu.device, &self.config);
                 return FrameOutcome::Skipped;
             }
             wgpu::CurrentSurfaceTexture::Validation => {
@@ -248,7 +318,7 @@ impl WindowSurface {
         gpu.queue.submit([encoder.finish()]);
         gpu.queue.present(texture);
         if reconfigure {
-            self.surface.configure(&gpu.device, &self.config);
+            surface.configure(&gpu.device, &self.config);
         }
         FrameOutcome::Presented
     }
