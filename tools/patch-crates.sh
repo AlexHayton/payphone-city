@@ -18,4 +18,17 @@ if ! command -v cargo-patch-crate >/dev/null 2>&1; then
     cargo install patch-crate --version 0.1.13 --locked
 fi
 cd "$root"
+# A restored build cache (such as Swatinem/rust-cache) can strip Cargo.toml
+# from directories under target/patch/, leaving empty folders that
+# `cargo patch-crate` skips unless `--force` is given or the folder is gone.
+if [ -d target/patch ]; then
+    for dir in target/patch/*; do
+        if [ -d "$dir" ] && [ ! -f "$dir/Cargo.toml" ]; then
+            rm -rf "$dir"
+        fi
+    done
+fi
+if [ "$#" -eq 0 ] && [ -n "${CI:-}" ]; then
+    set -- --force
+fi
 cargo patch-crate "$@"

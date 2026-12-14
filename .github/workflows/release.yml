@@ -60,7 +60,7 @@ jobs:
 
       - name: Make patched crates
         shell: bash
-        run: sh tools/patch-crates.sh
+        run: sh tools/patch-crates.sh --force
 
       - name: List the Rust crates for the About screen
         shell: bash
