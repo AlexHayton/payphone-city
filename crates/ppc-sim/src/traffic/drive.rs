@@ -1103,7 +1103,13 @@ impl Traffic {
                 c.uturn_cool -= 1;
             }
             let drift = (pbx - c.cop_dest_x).abs() + (pby - c.cop_dest_y).abs();
-            if c.cop_re == 0 && (drift >= 2 || c.path_i >= c.path_n() || md <= COP_ROUTE_REACH) {
+            // Keep a route to a dismount point while the player stays there.
+            // The generic chase search can replace it with a dead end.
+            let foot_route = c.has_foot_approach(self.wanted_in_car, pbx, pby, self.pl_layer);
+            if !foot_route
+                && c.cop_re == 0
+                && (drift >= 2 || c.path_i >= c.path_n() || md <= COP_ROUTE_REACH)
+            {
                 c.want_route = true;
                 c.cop_re = if md <= 8 {
                     8
@@ -1134,7 +1140,10 @@ impl Traffic {
             // The reach is per axis (AmiGTA1 `gta_traffic.c`, the stop
             // beside him): five blocks for him in a car, four on foot.
             let (ddx, ddy) = ((bx - pbx).abs(), (by - pby).abs());
-            let stop_foot = !self.wanted_in_car && ddx <= COP_NEAR_FOOT && ddy <= COP_NEAR_FOOT;
+            let stop_foot = !self.wanted_in_car
+                && ddx <= COP_NEAR_FOOT
+                && ddy <= COP_NEAR_FOOT
+                && self.clear_approach(map, bx, by);
             let stop_car = self.wanted_in_car
                 && ddx <= COP_STOP_BLOCKS
                 && ddy <= COP_STOP_BLOCKS
@@ -1158,14 +1167,17 @@ impl Traffic {
                     && dot <= i64::from(COP_STOP_BLOCKS) * 32 * vm
                     && cross <= COP_PATH_HALF_PX * vm
             };
-            let c = &mut self.cars[idx];
             // Within reach of a slow player it brakes where it is, off his screen
             // if he sat still while it was far (owner, in the original).
-            if c.cop == 2
-                && c.hunt == 0
-                && c.layer == self.pl_layer
-                && (stop_foot || stop_car || in_path)
-            {
+            let c = &self.cars[idx];
+            let police = c.cop == 2 && c.hunt == 0 && !c.mdest_on;
+            let exit = if police && c.layer == self.pl_layer && (stop_foot || stop_car) {
+                self.exit_point(map, cars, idx)
+            } else {
+                None
+            };
+            if police && c.layer == self.pl_layer && (exit.is_some() || in_path) {
+                let c = &mut self.cars[idx];
                 if c.speed > c.brake {
                     c.speed -= c.brake;
                 } else {
@@ -1178,15 +1190,21 @@ impl Traffic {
                 } else if c.speed < PL_SLOW {
                     c.cop_wait += 1;
                 }
-                if c.cop_wait >= COP_OUT_TICKS && self.cop_out_req.is_none() {
-                    let ox = c.x - i64::from(cos(c.face)) * 18 * 4;
-                    let oy = c.y - i64::from(sin(c.face)) * 18 * 4;
+                if c.cop_wait >= COP_OUT_TICKS
+                    && self.cop_out_req.is_none()
+                    && self.officers_out < self.wanted.max(1) as usize
+                    && let Some((ox, oy)) = exit
+                {
                     self.cop_out_req = Some((ox, oy, c.layer, c.face));
                     self.cars[idx].cop = 3;
                     self.cars[idx].abandoned = true;
                 }
                 return;
             }
+            if police && self.drive_pursuit(map, cars, idx) {
+                return;
+            }
+            let c = &mut self.cars[idx];
             if c.hunt == 1 && c.layer == self.pl_layer && md <= 3 {
                 c.speed = 0;
                 c.hold = hold::QUEUE;
@@ -1460,7 +1478,16 @@ impl Traffic {
             let pbx = (self.pl_x >> BS) as i32;
             let pby = (self.pl_y >> BS) as i32;
             let md = (bx - pbx).abs() + (by - pby).abs();
-            if md <= COP_ARROWS_NEAR && !self.cars[idx].crossing {
+            if md <= COP_ARROWS_NEAR
+                && !self.cars[idx].crossing
+                && (want_dir < 0
+                    || !self.cars[idx].has_foot_approach(
+                        self.wanted_in_car,
+                        pbx,
+                        pby,
+                        self.pl_layer,
+                    ))
+            {
                 self.goal_on = true;
                 self.goal_x = pbx;
                 self.goal_y = pby;
