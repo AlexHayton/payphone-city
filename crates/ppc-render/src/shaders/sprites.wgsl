@@ -40,6 +40,7 @@ const PALETTES_PER_ROW: u32 = 8u;
 const FLAG_SHADOW: u32 = 1u;
 const FLAG_UNLIT: u32 = 2u;
 const FLAG_CAR: u32 = 4u;
+const FLAG_CONTACT: u32 = 8u;
 const SSR_MAX_DEPTH: f32 = 6144.0;
 
 struct VsOut {
@@ -76,7 +77,8 @@ fn vs_main(
     let c = corners[vi];
     let size = vec2<f32>(rect.zw);
     // Sprite space: x right, y down (south); unrotated, the sprite points north.
-    let local = (c - vec2<f32>(0.5)) * size;
+    let padding = select(0.0, 2.0, (palette_flags.y & FLAG_CONTACT) != 0u);
+    let local = (c - vec2<f32>(0.5)) * (size + vec2<f32>(padding));
     let s = sin(pos.w);
     let k = cos(pos.w);
     let turned = vec2<f32>(local.x * k - local.y * s, local.x * s + local.y * k);
@@ -112,15 +114,10 @@ fn sample_shadow(world_pos: vec3<f32>) -> f32 {
     if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 || depth <= 0.0 || depth >= 1.0) {
         return 1.0;
     }
-    let texel = atmo.params.z * 0.85;
-    var vis = 0.0;
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>(-texel, -texel), depth);
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>( texel, -texel), depth);
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>(-texel,  texel), depth);
-    vis += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + vec2<f32>( texel,  texel), depth);
+    let vis = filtered_shadow(uv, depth);
     let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     let fade = smoothstep(0.0, 0.06, edge);
-    return mix(1.0, vis * 0.25, atmo.sun_color.w * fade);
+    return mix(1.0, vis, atmo.sun_color.w * fade);
 }
 
 fn hash2(p: vec2<i32>) -> f32 {
@@ -325,6 +322,9 @@ fn shade_sprite(in: VsOut) -> vec4<f32> {
     let index = textureLoad(atlas, vec2<i32>(in.rect.xy + t), 0).r;
     if (index == 0u) {
         discard;
+    }
+    if ((in.flags & FLAG_CONTACT) != 0u) {
+        return vec4<f32>(0.0, 0.0, 0.0, 0.14);
     }
     if ((in.flags & FLAG_SHADOW) != 0u) {
         if (atmo.params.x > 0.5) {

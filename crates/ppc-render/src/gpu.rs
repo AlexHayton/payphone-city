@@ -8,6 +8,7 @@ pub struct Gpu {
     pub adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
+    pub(crate) shadow_limit: u32,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -47,15 +48,83 @@ impl Gpu {
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
     }
 
+    /// Check a real depth attachment once per device.
+    pub(crate) async fn probe_shadow_map(
+        adapter: &wgpu::Adapter,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> u32 {
+        use crate::atmosphere::SHADOW_MAP_SIZE;
+        let info = adapter.get_info();
+        if device.limits().max_texture_dimension_2d < 4096
+            || info.device_type == wgpu::DeviceType::Cpu
+        {
+            log::info!(
+                "Using 2048 sun shadows on {:?} (texture limit or software adapter)",
+                info.backend
+            );
+            return SHADOW_MAP_SIZE;
+        }
+        if let Some(e) = Self::check_depth_attachment(device, queue, 4096).await {
+            log::warn!(
+                "4096 sun shadow probe failed on {:?}, using 2048: {e}",
+                info.backend
+            );
+            SHADOW_MAP_SIZE
+        } else {
+            log::info!("4096 sun shadow probe passed on {:?}", info.backend);
+            4096
+        }
+    }
+
+    async fn check_depth_attachment(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: u32,
+    ) -> Option<wgpu::Error> {
+        let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let texture = crate::atmosphere::shadow_texture(device, size);
+        let view = texture.create_view(&Default::default());
+        let mut encoder = device.create_command_encoder(&Default::default());
+        {
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("sun shadow capacity check"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+        }
+        queue.submit([encoder.finish()]);
+        let errors = [
+            validation.pop().await,
+            internal.pop().await,
+            oom.pop().await,
+        ];
+        texture.destroy();
+        errors.into_iter().flatten().next()
+    }
+
     /// Create a surface for `target`, then an adapter and device that can
     /// draw to it. Async because adapter and device requests are async on
     /// the web; natively, block on it.
     pub async fn new(
-        instance: wgpu::Instance,
         target: impl Into<wgpu::SurfaceTarget<'static>>,
         width: u32,
         height: u32,
     ) -> Result<(Gpu, WindowSurface), GpuError> {
+        let instance = wgpu::util::new_instance_with_webgpu_detection(
+            wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
+        )
+        .await;
         let surface = instance.create_surface(target)?;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
@@ -84,11 +153,13 @@ impl Gpu {
             .await?;
         device.on_uncaptured_error(Arc::new(|e: wgpu::Error| log::error!("wgpu: {e}")));
 
+        let shadow_limit = Self::probe_shadow_map(&adapter, &device, &queue).await;
         let config = surface_config(&surface, &adapter, width, height)?;
         surface.configure(&device, &config);
 
         Ok((
             Gpu {
+                shadow_limit,
                 instance,
                 adapter,
                 device,
@@ -273,6 +344,21 @@ pub fn clear(encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, color
 #[cfg(test)]
 mod tests {
     use super::fit;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn rejected_depth_probe_leaves_device_usable() {
+        use super::{Gpu, GpuError};
+        let gpu = match pollster::block_on(Gpu::headless()) {
+            Ok(gpu) => gpu,
+            Err(GpuError::Adapter(_)) => return,
+            Err(e) => panic!("headless GPU: {e}"),
+        };
+        let check =
+            |size| pollster::block_on(Gpu::check_depth_attachment(&gpu.device, &gpu.queue, size));
+        assert!(check(0).is_some());
+        assert!(check(2048).is_none());
+    }
 
     #[test]
     fn a_capped_surface_keeps_its_shape() {

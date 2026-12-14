@@ -3593,100 +3593,132 @@ fn in_body(ci: &CarInfo, (cx, cy): (i64, i64), face: i32, (x, y): (i64, i64), m:
     along.abs() < i64::from(hl) - m && across.abs() < i64::from(hw) - m
 }
 
-#[test]
-fn a_passer_by_walks_round_a_parked_car() {
-    // A wide pavement, a car in the middle of it at each of four angles,
-    // and a man walking at it from the west a little off its centre.
+/// A street from x 5 to 44 with a car, `model` at `face`, in the middle of
+/// block (20,20), and a man walking at it from the west, `off` px off its
+/// centre, for up to 1200 ticks. `kind` is the ground of each row. Where he
+/// was when he had got 24 px past the car, or a block and a half back from
+/// it, or a row off `rows`, as `(x, y)` px from the car's centre.
+fn walk_at_car(
+    kind: impl Fn(u8) -> u16,
+    rows: std::ops::Range<u8>,
+    model: usize,
+    face: i32,
+    off: i64,
+) -> (i64, i64) {
     let floor = Block {
         faces: [0, 0, 0, 0, 1],
         ..Block::default()
     };
     let mut b = CmpBuilder::new(1);
     for x in 5..45 {
-        for y in 18..23 {
-            b.set(x, y, 1, floor).set(x, y, 2, block(PAVEMENT));
-        }
-    }
-    let px = |v: i64| v << 16;
-    for face in [0, 32, 64, 100] {
-        for off in [-12, -6, 0, 5, 12] {
-            let mut w = world(&b, south(25, 20));
-            w.peds.clear();
-            w.peds.set_cap(0);
-            let car = (px(20 * 32 + 16), px(20 * 32 + 16));
-            w.traffic.abandon(&w.cars, 0, car.0, car.1, face, 2, -1, 0);
-            assert!(w.peds.drop_ped(px(18 * 32), car.1 + px(off), 2, 64, -1, 0));
-            let i = w.peds.p.iter().position(|p| p.alive).unwrap();
-            let serial = w.peds.p[i].serial;
-            // On his feet and walking east, keeping on at it.
-            let mut passed = false;
-            let (mut last, mut turns) = (64, 0);
-            for t in 0..1200 {
-                {
-                    let p = &mut w.peds.p[i];
-                    assert!(p.alive && p.serial == serial);
-                    (p.down, p.speed) = (0, p.speed.max(1));
-                    if t == 0 {
-                        p.angle = 64;
-                    }
-                }
-                w.step(TickInput::default());
-                let p = &w.peds.p[i];
-                assert!(
-                    !in_body(&w.cars[0], car, face, (p.x, p.y), 1),
-                    "face {face} off {off} tick {t}: in the car at {:?}",
-                    ((p.x - car.0) >> 16, (p.y - car.1) >> 16)
-                );
-                let d = (p.angle - last) & 255;
-                turns += u32::from(d.min(256 - d) >= 32);
-                last = p.angle;
-                if p.x > car.0 + px(24) {
-                    passed = true;
-                    break;
-                }
-            }
-            assert!(passed, "face {face} off {off}: never got round it");
-            assert!(turns <= 8, "face {face} off {off}: {turns} sharp turns");
-        }
-    }
-}
-
-#[test]
-fn a_car_across_the_whole_pavement_turns_a_passer_by_back() {
-    // One block of pavement, road either side, and a bus across it.
-    let floor = Block {
-        faces: [0, 0, 0, 0, 1],
-        ..Block::default()
-    };
-    let mut b = CmpBuilder::new(1);
-    for x in 5..45 {
-        for y in 18..23 {
-            let kind = if y == 20 { PAVEMENT } else { ROAD };
-            b.set(x, y, 1, floor).set(x, y, 2, block(kind));
+        for y in 16..25 {
+            b.set(x, y, 1, floor).set(x, y, 2, block(kind(y)));
         }
     }
     let px = |v: i64| v << 16;
     let mut w = world(&b, south(25, 20));
     w.peds.clear();
     w.peds.set_cap(0);
-    let bus = (px(20 * 32 + 16), px(20 * 32 + 16));
-    w.traffic.abandon(&w.cars, 1, bus.0, bus.1, 0, 2, -1, 0);
-    assert!(w.peds.drop_ped(px(18 * 32), bus.1, 2, 64, -1, 0));
+    let car = (px(20 * 32 + 16), px(20 * 32 + 16));
+    w.traffic
+        .abandon(&w.cars, model, car.0, car.1, face, 2, -1, 0);
+    assert!(
+        w.peds
+            .drop_ped(px(18 * 32 + 16), car.1 + px(off), 2, 64, -1, 0)
+    );
     let i = w.peds.p.iter().position(|p| p.alive).unwrap();
-    (w.peds.p[i].down, w.peds.p[i].angle, w.peds.p[i].speed) = (0, 64, 1);
-    let mut back = false;
-    for _ in 0..600 {
-        w.peds.p[i].speed = w.peds.p[i].speed.max(1);
+    let (mut last, mut turns) = (64, 0);
+    for t in 0..1200 {
+        // On his feet and walking east, keeping on at it.
+        let p = &mut w.peds.p[i];
+        assert!(p.alive);
+        (p.down, p.speed) = (0, p.speed.max(1));
+        if t == 0 {
+            p.angle = 64;
+        }
         w.step(TickInput::default());
         let p = &w.peds.p[i];
-        assert!(!in_body(&w.cars[1], bus, 0, (p.x, p.y), 1), "in the bus");
-        assert_eq!(p.y >> 21, 20, "left the pavement");
-        back |= p.x < px(17 * 32);
-        if back {
-            break;
+        let at = ((p.x - car.0) >> 16, (p.y - car.1) >> 16);
+        assert!(
+            !in_body(&w.cars[model], car, face, (p.x, p.y), 1),
+            "face {face} off {off} tick {t}: in the car at {at:?}"
+        );
+        let d = (p.angle - last) & 255;
+        turns += u32::from(d.min(256 - d) >= 32);
+        last = p.angle;
+        let row = (p.y >> 21) as u8;
+        if at.0 > 24 || at.0 < -64 || !rows.contains(&row) {
+            assert!(turns <= 12, "face {face} off {off}: {turns} sharp turns");
+            return at;
         }
     }
-    assert!(back, "stood at the bus");
+    panic!("face {face} off {off}: still at the car");
+}
+
+#[test]
+fn a_passer_by_turns_along_a_parked_car() {
+    // As `GTA8.EXE`'s do (`ped_parked_cars`): some go on past it and some
+    // turn back, none through it, and none takes to the road when there is
+    // pavement beside the car.
+    let kind = |y| {
+        if (18..23).contains(&y) {
+            PAVEMENT
+        } else {
+            ROAD
+        }
+    };
+    let (mut past, mut back) = (0, 0);
+    for face in [0, 32, 64, 100] {
+        for off in [-12, -9, -6, -3, 0, 3, 5, 9, 12] {
+            let (x, y) = walk_at_car(kind, 18..23, 0, face, off);
+            if x > 24 {
+                past += 1;
+            } else if x < -64 {
+                back += 1;
+            } else {
+                panic!("face {face} off {off}: on the road at {x},{y}");
+            }
+        }
+    }
+    assert!(past > 0 && back > 0, "{past} past it, {back} back");
+}
+
+#[test]
+fn a_car_that_fills_the_pavement_sends_a_passer_by_over_the_road_or_back() {
+    // One block of pavement between a wall and one block of road, with
+    // pavement beyond it, as in `ped_parked_cars`.
+    let kind = |y| match y {
+        ..=19 => BUILDING,
+        21 => ROAD,
+        _ => PAVEMENT,
+    };
+    for (model, face) in [(1, 0), (0, 64)] {
+        let (mut road, mut back) = (0, 0);
+        for off in -12..=12 {
+            let (x, y) = walk_at_car(kind, 20..21, model, face, off);
+            assert!(x < 24, "face {face} off {off}: squeezed by at {x},{y}");
+            if x < -64 {
+                back += 1;
+            } else {
+                road += 1;
+            }
+        }
+        assert!(
+            road > 0 && back > 0,
+            "face {face}: {road} over, {back} back"
+        );
+    }
+}
+
+#[test]
+fn a_car_across_the_whole_pavement_turns_a_passer_by_back() {
+    // One block of pavement with two of road either side, too wide to cross,
+    // and a bus across it.
+    let kind = |y| if y == 20 { PAVEMENT } else { ROAD };
+    for off in [-12, -6, 0, 6, 12] {
+        let (x, y) = walk_at_car(kind, 20..21, 1, 0, off);
+        assert!(x < -64, "off {off}: at {x},{y}");
+    }
 }
 
 #[test]

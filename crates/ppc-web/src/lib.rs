@@ -1,7 +1,7 @@
 //! Payphone City in the browser.
 //!
 //! Built with Trunk (`trunk serve` in this folder). The page provides a
-//! `<canvas id="ppc-canvas">`; the game draws into it with WebGL2. The data
+//! `<canvas id="ppc-canvas">`; the game draws into it with WebGPU or WebGL2. The data
 //! folder picker and IndexedDB cache arrive in milestone M2.
 
 #[cfg(target_arch = "wasm32")]

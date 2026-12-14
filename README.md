@@ -1,7 +1,7 @@
 # Payphone City
 
 A Rust game engine compatible with _1997 Grand Theft Auto_ files, running natively on
-desktop (macOS, Windows, Linux) and in the browser (WebGL2), with optional HD
+desktop (macOS, Windows, Linux) and in the browser (WebGPU or WebGL2), with optional HD
 art and effects.
 
 The project has two goals:
@@ -50,7 +50,8 @@ simulation determinism:
 
 - **Time-of-day cycle & lighting**: smooth 10-minute cycle across `Sunrise`,
   `Day`, `Golden Hour`, `Dusk`, and `Night` with ACES filmic tonemapping and
-  real-time `2048×2048` sun shadows, baked street-canyon AO, and dynamic
+  real-time sun shadows (2048 on Low Effects, up to 4096 on Medium and High
+  after a GPU startup check, with wider filtering on High), baked street-canyon AO, and dynamic
   pedestrian/vehicle/prop shadows.
 - **Dynamic lighting**: directional car headlights (with analytic occluder
   shadows for pedestrians, vehicles, and street props), kerb streetlights,
@@ -181,7 +182,9 @@ The title menu remembers the selected player, names, scores and options. Open **
 
 Press **F2** to quicksave and **F3** to quickload. Each player has two slots per dataset. Completing a mission updates the autosave slot. Quickload uses the manual slot first and falls back to the mission autosave when the manual slot is empty. Loading keeps your current options and bindings.
 
-Press **Escape** during play to pause, save, choose a checkpoint, open the map, change options or controls, restart the chapter, return to the title, or quit on desktop. The browser also has a touch pause button. After selecting a player at the title, **Continue** opens the newest compatible checkpoint. **Load checkpoint** lets you pick either slot.
+Press **Escape** during play to pause, save, choose a checkpoint, open the map, change options or controls, restart the chapter, return to the title, or quit on desktop. The browser also has a touch pause button.
+
+At the title, choose a player and then a chapter. If that chapter has a compatible save, **Continue** opens its newest checkpoint, **Load checkpoint** lets you choose a save for that chapter, and **Start chapter** starts from the beginning. Otherwise the chapter starts immediately.
 
 The first run imports the base game's career if available. On macOS the port stores its own database at `~/Library/Application Support/GrandFairUseAuto/career.sqlite3`. Windows uses `%APPDATA%/GrandFairUseAuto`, and Linux uses `$XDG_CONFIG_HOME/GrandFairUseAuto` (default `~/.config/GrandFairUseAuto`). The browser keeps the database in IndexedDB for the current origin, independently of the cached game files.
 

@@ -14,7 +14,7 @@ use ppc_formats::cmp::MAP_DIM;
 use crate::camera::{Camera, Frustum};
 use crate::city::SHADOW_DEPTH_FORMAT;
 
-/// Shadow map resolution (square). Stays within [`crate::ASSET_TEXTURE_MAX`].
+/// Default shadow resolution for the portable rendering path.
 pub const SHADOW_MAP_SIZE: u32 = 2048;
 
 /// Duration of one full day/night cycle in seconds (10 minutes).
@@ -34,6 +34,14 @@ pub enum EffectsQuality {
 }
 
 impl EffectsQuality {
+    fn shadow_resolution(self, limit: u32) -> u32 {
+        if self != Self::Low && limit >= 4096 {
+            4096
+        } else {
+            SHADOW_MAP_SIZE
+        }
+    }
+
     pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
 
     pub fn name(self) -> &'static str {
@@ -594,6 +602,8 @@ pub struct AtmosphereSettings {
     pub weather: Weather,
     /// Cast real-time building shadows and sun-projected entity shadows.
     pub shadows: bool,
+    /// Retain the selected preset even when reflections are throttled.
+    pub effects: EffectsQuality,
     /// Baked street-canyon ambient occlusion on city geometry.
     pub canyon_ao: bool,
     /// Dynamic car headlights, taillights, streetlights, traffic lights, sirens & fire glow.
@@ -628,6 +638,7 @@ impl AtmosphereSettings {
             time_of_day: TimeOfDay::Day,
             weather: Weather::Clear,
             shadows: false,
+            effects: EffectsQuality::default(),
             canyon_ao: false,
             dynamic_lights: false,
             micro_normals: false,
@@ -647,6 +658,7 @@ impl AtmosphereSettings {
             time_of_day: TimeOfDay::Cycle,
             weather: Weather::Dynamic,
             shadows: true,
+            effects: EffectsQuality::default(),
             canyon_ao: true,
             dynamic_lights: true,
             micro_normals: true,
@@ -748,6 +760,7 @@ impl AtmosphereSettings {
 
     /// Sets the toggles an effects level governs.
     pub fn set_quality(&mut self, quality: EffectsQuality) {
+        self.effects = quality;
         self.reflections = quality == EffectsQuality::High;
         self.dynamic_lights = quality != EffectsQuality::Low;
     }
@@ -1046,7 +1059,7 @@ pub struct AtmosphereUniform {
     pub fog_color: [f32; 4],
     /// `x`: 1.0 when Enhanced, 0.0 when Classic;
     /// `y`: render time in seconds (for drifting fog banks);
-    /// `z`: 1.0 / SHADOW_MAP_SIZE;
+    /// `z`: inverse shadow map width;
     /// `w`: depth bias.
     pub params: [f32; 4],
     /// `x`: surface wetness (0..1);
@@ -1061,7 +1074,7 @@ pub struct AtmosphereUniform {
     pub lights_col: [[f32; 4]; MAX_SHADER_LIGHTS],
     /// Up to 24 nearby dynamic lights: `xy` dir, `z` cos(half_angle) (<= -1 omni), `w` softness.
     pub lights_dir: [[f32; 4]; MAX_SHADER_LIGHTS],
-    /// `x`: casters in `occluders`; `y`: rain intensity.
+    /// `x`: casters in `occluders`; `y`: rain intensity; `z`: wide shadow filter.
     pub occluder_info: [f32; 4],
     /// Nearby peds, vehicles & props in each headlight's beam, light by light: `xyz` pos, `w` radius.
     pub occluders: [[f32; 4]; MAX_BEAM_CASTERS],
@@ -1098,6 +1111,10 @@ impl Default for AtmosphereUniform {
 /// Returns `(view_proj, depth_span)` so the fragment shader can keep a
 /// constant world-space depth bias.
 pub fn sun_view_proj(camera: &Camera, sun_dir: Vec3) -> (Mat4, f32) {
+    shadow_projection(camera, sun_dir, SHADOW_MAP_SIZE)
+}
+
+fn shadow_projection(camera: &Camera, sun_dir: Vec3, size: u32) -> (Mat4, f32) {
     // Ground focus point under the camera (layer 2 = 128 px).
     let focus = Vec3::new(camera.eye.x, camera.eye.y, 128.0);
     // Generous coverage for 16:9 / 21:9 speed-zoom plus offscreen skyscraper
@@ -1123,11 +1140,12 @@ pub fn sun_view_proj(camera: &Camera, sun_dir: Vec3) -> (Mat4, f32) {
     let light_pos_rh = focus_rh + dir_rh * light_dist;
     let raw_view = Mat4::look_at_rh(light_pos_rh, focus_rh, up);
 
-    // Snap the ortho window to shadow-map texels in light view space.
-    let texel_world = (2.0 * half_extent) / SHADOW_MAP_SIZE as f32;
-    let origin_ls = raw_view.transform_point3(focus_rh);
-    let snapped_x = (origin_ls.x / texel_world).floor() * texel_world;
-    let snapped_y = (origin_ls.y / texel_world).floor() * texel_world;
+    // Anchor the texel grid to a fixed world point. The camera focus itself
+    // always projects to the centre and cannot stabilize camera translation.
+    let texel_world = (2.0 * half_extent) / size as f32;
+    let origin_ls = raw_view.transform_point3(Vec3::ZERO);
+    let snapped_x = (origin_ls.x / texel_world).round() * texel_world;
+    let snapped_y = (origin_ls.y / texel_world).round() * texel_world;
     let snap = Mat4::from_translation(Vec3::new(
         snapped_x - origin_ls.x,
         snapped_y - origin_ls.y,
@@ -1147,6 +1165,23 @@ pub fn sun_view_proj(camera: &Camera, sun_dir: Vec3) -> (Mat4, f32) {
     (proj * snap * raw_view * flip, far - near)
 }
 
+pub(crate) fn shadow_texture(device: &wgpu::Device, size: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("sun shadow map"),
+        size: wgpu::Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: SHADOW_DEPTH_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
+}
+
 /// GPU resources for atmosphere lighting and the sun shadow map.
 pub struct AtmosphereResources {
     pub layout: wgpu::BindGroupLayout,
@@ -1156,6 +1191,9 @@ pub struct AtmosphereResources {
     pub shadow_layout: wgpu::BindGroupLayout,
     pub shadow_bind_group: wgpu::BindGroup,
     uniform: wgpu::Buffer,
+    device: wgpu::Device,
+    shadow_limit: u32,
+    shadow_size: u32,
     shadow_view: wgpu::TextureView,
     heightmap: wgpu::Texture,
     pub last_frame: AtmosphereFrame,
@@ -1223,7 +1261,8 @@ impl AtmosphereResources {
         })
     }
 
-    pub fn new(device: &wgpu::Device) -> Self {
+    pub fn new(gpu: &crate::Gpu) -> Self {
+        let device = &gpu.device;
         let layout = Self::bind_group_layout(device);
         let shadow_layout = Self::shadow_bind_group_layout(device);
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -1240,32 +1279,6 @@ impl AtmosphereResources {
                 resource: uniform.as_entire_binding(),
             }],
         });
-        let shadow_tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("sun shadow map"),
-            size: wgpu::Extent3d {
-                width: SHADOW_MAP_SIZE,
-                height: SHADOW_MAP_SIZE,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: SHADOW_DEPTH_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        let shadow_view = shadow_tex.create_view(&wgpu::TextureViewDescriptor::default());
-        let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("sun shadow sampler"),
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            compare: Some(wgpu::CompareFunction::LessEqual),
-            ..Default::default()
-        });
         let heightmap = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atmosphere heightmap"),
             size: wgpu::Extent3d {
@@ -1280,10 +1293,49 @@ impl AtmosphereResources {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
+        let shadow_size = 1;
+        let (shadow_view, bind_group) =
+            Self::shadow_resources(device, &layout, &uniform, &heightmap, shadow_size);
+        Self {
+            layout,
+            bind_group,
+            shadow_layout,
+            shadow_bind_group,
+            uniform,
+            device: device.clone(),
+            shadow_limit: gpu.shadow_limit,
+            shadow_size,
+            shadow_view,
+            heightmap,
+            last_frame: AtmosphereFrame::evaluate(&AtmosphereSettings::classic(), 0.0),
+            last_light_vp: Mat4::IDENTITY,
+        }
+    }
+
+    fn shadow_resources(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        uniform: &wgpu::Buffer,
+        heightmap: &wgpu::Texture,
+        size: u32,
+    ) -> (wgpu::TextureView, wgpu::BindGroup) {
+        let shadow_tex = shadow_texture(device, size);
+        let shadow_view = shadow_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("sun shadow sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            compare: Some(wgpu::CompareFunction::LessEqual),
+            ..Default::default()
+        });
         let heightmap_view = heightmap.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("atmosphere"),
-            layout: &layout,
+            layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -1303,17 +1355,7 @@ impl AtmosphereResources {
                 },
             ],
         });
-        Self {
-            layout,
-            bind_group,
-            shadow_layout,
-            shadow_bind_group,
-            uniform,
-            shadow_view,
-            heightmap,
-            last_frame: AtmosphereFrame::evaluate(&AtmosphereSettings::classic(), 0.0),
-            last_light_vp: Mat4::IDENTITY,
-        }
+        (shadow_view, bind_group)
     }
 
     /// Upload the `256×256` city column heightmap for dynamic light occlusion.
@@ -1353,7 +1395,23 @@ impl AtmosphereResources {
         occluders_in: &[LightOccluder],
     ) -> AtmosphereFrame {
         let frame = AtmosphereFrame::evaluate(settings, seconds);
-        let (light_vp, depth_span) = sun_view_proj(camera, frame.sun_dir);
+        // Keep only a placeholder bound when shadows are disabled.
+        let size = if settings.shadows_active() {
+            settings.effects.shadow_resolution(self.shadow_limit)
+        } else {
+            1
+        };
+        if self.shadow_size != size {
+            (self.shadow_view, self.bind_group) = Self::shadow_resources(
+                &self.device,
+                &self.layout,
+                &self.uniform,
+                &self.heightmap,
+                size,
+            );
+            self.shadow_size = size;
+        }
+        let (light_vp, depth_span) = shadow_projection(camera, frame.sun_dir, size);
         let shadow_bias = 3.8 / depth_span.max(1.0);
         let data = if settings.is_enhanced() {
             let mut lights_pos = [[0.0; 4]; MAX_SHADER_LIGHTS];
@@ -1431,7 +1489,7 @@ impl AtmosphereResources {
                 params: [
                     1.0,
                     (seconds % 3600.0) as f32,
-                    1.0 / SHADOW_MAP_SIZE as f32,
+                    1.0 / size as f32,
                     shadow_bias,
                 ],
                 weather: [
@@ -1443,7 +1501,12 @@ impl AtmosphereResources {
                 lights_pos,
                 lights_col,
                 lights_dir,
-                occluder_info: [casters as f32, frame.rain_intensity, 0.0, 0.0],
+                occluder_info: [
+                    casters as f32,
+                    frame.rain_intensity,
+                    f32::from(settings.effects == EffectsQuality::High),
+                    0.0,
+                ],
                 occluders,
                 light_grid_at: grid.at,
                 light_grid: grid.cells,
@@ -1486,6 +1549,36 @@ impl AtmosphereResources {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shadow_resolution_tracks_effects_and_device_limit() {
+        let mut settings = AtmosphereSettings::enhanced();
+        for (quality, size) in [
+            (EffectsQuality::Low, 2048),
+            (EffectsQuality::Medium, 4096),
+            (EffectsQuality::High, 4096),
+        ] {
+            settings.set_quality(quality);
+            assert_eq!(settings.effects.shadow_resolution(8192), size);
+            assert_eq!(settings.effects.shadow_resolution(2048), 2048);
+        }
+    }
+
+    #[test]
+    fn camera_translation_keeps_the_world_on_the_same_texel_grid() {
+        let sun = AtmosphereFrame::preset_day().sun_dir;
+        for size in [2048, 4096] {
+            let project = |x| {
+                let camera = Camera::top_down(Vec3::new(x, 1200.0, 512.0));
+                let (vp, _) = shadow_projection(&camera, sun, size);
+                vp.transform_point3(Vec3::new(1500.0, 1100.0, 128.0))
+                    .truncate()
+                    * (size as f32 * 0.5)
+            };
+            let shift = project(1500.3) - project(1500.0);
+            assert!((shift - shift.round()).length() < 0.002);
+        }
+    }
 
     /// How far `headlight_occluder_vis` (`city.wgsl`) lets `light` through
     /// to `dst` past `o`, and whether `dst` is in the beam at all.

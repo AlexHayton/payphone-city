@@ -171,6 +171,7 @@ pub struct Launcher {
     pub import_modal_open: bool,
     /// The About screen, when open: its lines, wrapped to `.0` columns.
     about: Option<AboutView>,
+    pub scanning_folders: bool,
     pub loading_message: Option<String>,
     pub loading_progress: Option<f32>,
     pub is_web: bool,
@@ -192,6 +193,7 @@ impl Launcher {
             drag_offset_px: 0.0,
             import_modal_open: false,
             about: None,
+            scanning_folders: is_web,
             loading_message: None,
             loading_progress: None,
             is_web,
@@ -328,6 +330,17 @@ impl Launcher {
     }
 
     pub fn draw(&mut self, ui: &mut Ui, status_notice: &str) -> LauncherAction {
+        #[cfg(target_arch = "wasm32")]
+        let status_notice = {
+            let (scanning, stale) = crate::web::pack_scan_state();
+            self.scanning_folders = scanning;
+            if stale && status_notice.is_empty() {
+                "Game data changed. Select your game files again."
+            } else {
+                status_notice
+            }
+        };
+
         let ctx = ui.ctx().clone();
         self.ensure_textures(&ctx);
 
@@ -455,16 +468,11 @@ impl Launcher {
                     area.min + vec2(0.0, page_row),
                     vec2(area.width(), metrics.header_h),
                 );
+                draw_marquee_header(&painter, header_rect, metrics);
                 // About sits in the top-right corner. The web page has its
                 // own row of buttons there and puts About in it.
-                let about_size = vec2(68.0, 26.0);
-                let count_right = if self.is_web {
-                    None
-                } else {
-                    Some(header_rect.max.x - 24.0 - about_size.x)
-                };
-                draw_marquee_header(&painter, header_rect, metrics, &self.cards, count_right);
                 if !self.is_web {
+                    let about_size = vec2(68.0, 26.0);
                     let cy = if metrics.mode == LayoutMode::MobileLandscape {
                         header_rect.center().y
                     } else {
@@ -896,6 +904,10 @@ impl Launcher {
                 },
                 if is_focused && busy {
                     self.loading_message.as_deref()
+                } else if self.scanning_folders
+                    && matches!(card.kind, LauncherCardKind::ImportExternal)
+                {
+                    Some("Scanning game folders…")
                 } else {
                     None
                 },
@@ -1510,23 +1522,8 @@ fn draw_crt_scanlines(painter: &egui::Painter, area: Rect) {
     }
 }
 
-/// The launcher's title. On a phone held sideways the pack count sits on
-/// the right, ending at `count_right`, or is left out where the web page's
-/// corner buttons cover that spot (`None`).
-fn draw_marquee_header(
-    painter: &egui::Painter,
-    header: Rect,
-    metrics: LayoutMetrics,
-    cards: &[LauncherCard],
-    count_right: Option<f32>,
-) {
+fn draw_marquee_header(painter: &egui::Painter, header: Rect, metrics: LayoutMetrics) {
     let gold = Color32::from_rgb(242, 193, 78);
-    let cyan = Color32::from_rgb(76, 206, 238);
-    let ready_count = cards
-        .iter()
-        .filter(|c| !matches!(c.kind, LauncherCardKind::ImportExternal))
-        .count();
-
     if metrics.mode == LayoutMode::MobileLandscape {
         painter.text(
             pos2(header.min.x + 18.0, header.center().y),
@@ -1535,18 +1532,6 @@ fn draw_marquee_header(
             FontId::proportional(19.0),
             gold,
         );
-        if let Some(right) = count_right {
-            painter.text(
-                pos2(right, header.center().y),
-                Align2::RIGHT_CENTER,
-                format!(
-                    "{ready_count} PACK{} READY",
-                    if ready_count == 1 { "" } else { "S" }
-                ),
-                FontId::monospace(11.5),
-                cyan,
-            );
-        }
         return;
     }
 
@@ -1555,12 +1540,7 @@ fn draw_marquee_header(
     } else {
         28.0
     };
-    let cy = header.min.y
-        + if metrics.mode == LayoutMode::MobilePortrait {
-            22.0
-        } else {
-            28.0
-        };
+    let cy = header.center().y;
 
     // Drop shadow + crisp 1997 arcade title
     painter.text(
@@ -1576,22 +1556,6 @@ fn draw_marquee_header(
         "PAYPHONE CITY",
         FontId::proportional(title_size),
         gold,
-    );
-
-    let sub_y = cy + title_size * 0.72;
-    painter.text(
-        pos2(header.center().x, sub_y),
-        Align2::CENTER_CENTER,
-        format!(
-            "ALL-STARS LAUNCHER  •  {ready_count} CARTRIDGE{} READY",
-            if ready_count == 1 { "" } else { "S" }
-        ),
-        FontId::monospace(if metrics.mode == LayoutMode::MobilePortrait {
-            10.5
-        } else {
-            11.5
-        }),
-        Color32::from_rgb(176, 186, 208),
     );
 }
 
@@ -1741,23 +1705,28 @@ fn draw_cartridge_card(
             FontId::proportional(13.5),
             Color32::WHITE,
         );
-        let bar_rect = Rect::from_center_size(
-            rect.center() + vec2(0.0, 14.0),
-            vec2(rect.width() * 0.68, 8.0),
+        let center = rect.center() + vec2(0.0, 16.0);
+        let radius = 11.0;
+        painter.circle_stroke(
+            center,
+            radius,
+            Stroke::new(3.0, Color32::from_rgb(40, 46, 60)),
         );
-        painter.rect_filled(
-            bar_rect,
-            CornerRadius::same(4),
-            Color32::from_rgb(40, 46, 60),
-        );
-        let frac =
-            progress.unwrap_or_else(|| (0.5 + 0.45 * (now * 3.0).sin() as f32).clamp(0.1, 0.95));
-        let fill_w = (bar_rect.width() * frac.clamp(0.0, 1.0)).max(6.0);
-        painter.rect_filled(
-            Rect::from_min_size(bar_rect.min, vec2(fill_w, bar_rect.height())),
-            CornerRadius::same(4),
-            pal.accent,
-        );
+        if let Some(fraction) = progress {
+            let sweep = fraction.clamp(0.0, 1.0) * std::f32::consts::TAU;
+            let points = (0..=32)
+                .map(|step| {
+                    let angle = sweep * step as f32 / 32.0 - std::f32::consts::FRAC_PI_2;
+                    center + Vec2::angled(angle) * radius
+                })
+                .collect();
+            painter.add(egui::Shape::line(points, Stroke::new(3.0, pal.accent)));
+        } else {
+            egui::Spinner::new().color(pal.accent).paint_at(
+                ui,
+                Rect::from_center_size(center, Vec2::splat(2.0 * radius + 4.0)),
+            );
+        }
     }
 }
 

@@ -256,13 +256,13 @@ fn mesh_buffers(
 
 impl CityRenderer {
     pub fn new(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        gpu: &crate::Gpu,
         target_format: wgpu::TextureFormat,
         tables: &StyleTables,
         animator: TileAnimator,
         mesh: &CityMesh,
     ) -> Self {
+        let (device, queue) = (&gpu.device, &gpu.queue);
         let atlas = texture(
             device,
             queue,
@@ -363,10 +363,17 @@ impl CityRenderer {
             ],
         });
 
-        let atmosphere = AtmosphereResources::new(device);
+        let atmosphere = AtmosphereResources::new(gpu);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("city.wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/city.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(
+                    include_str!("shaders/city.wgsl"),
+                    "\n",
+                    include_str!("shaders/shadow_filter.wgsl")
+                )
+                .into(),
+            ),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("city"),

@@ -185,6 +185,7 @@ fn ped_poses(world: &World) -> Vec<Option<([i32; 3], i32)>> {
 /// GRY remap table he wears, and the fire's frame if he is alight.
 #[derive(Debug, Clone, Copy)]
 pub struct PedLook {
+    pub slot: usize,
     pub pose: Pose,
     pub frame: u16,
     pub table: u8,
@@ -195,6 +196,7 @@ pub struct PedLook {
 /// record, colour remap (0 for its own colours), dents and fire.
 #[derive(Debug, Clone, Copy)]
 pub struct TrafficCar {
+    pub serial: u64,
     pub pose: Pose,
     pub model: usize,
     pub remap: u8,
@@ -400,6 +402,7 @@ impl Game {
                 let p0 = ppc_render::sprites::from_sim(before.0);
                 let p1 = ppc_render::sprites::from_sim(pose.0);
                 TrafficCar {
+                    serial,
                     pose: between(before, pose, alpha),
                     model: c.model,
                     remap: (c.remap + 1).clamp(0, 255) as u8,
@@ -442,6 +445,7 @@ impl Game {
                     })
                     .unwrap_or(pose);
                 Some(PedLook {
+                    slot: i,
                     pose: between(before, pose, alpha),
                     frame: p.sprite_frame(),
                     table: p.remap.clamp(0, 255) as u8,

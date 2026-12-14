@@ -25,6 +25,7 @@ mod pause;
 mod popin;
 mod save;
 mod scene;
+mod shadows;
 mod sound;
 mod touch_pad;
 #[cfg(target_arch = "wasm32")]
@@ -200,6 +201,8 @@ impl Default for AppConfig {
 
 /// Messages to the event loop from async work.
 enum UserEvent {
+    #[cfg(not(target_arch = "wasm32"))]
+    FoldersScanned(Vec<LauncherEntry>),
     /// The GPU finished initialising (async on the web).
     GpuReady(Box<Result<(Gpu, WindowSurface), ppc_render::GpuError>>),
     /// The web build's archive or folder picker delivered the game files.
@@ -448,7 +451,7 @@ impl App {
         };
         window.set_cursor_visible(false);
         let size = window.inner_size();
-        let init = Gpu::new(Gpu::instance(), window.clone(), size.width, size.height);
+        let init = Gpu::new(window.clone(), size.width, size.height);
         self.window = Some(window);
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -1402,10 +1405,6 @@ impl App {
             }
             _ => None,
         };
-        let extra: Vec<_> = match (scene.as_ref(), self.game.as_ref()) {
-            (Some(s), Some(g)) => s.game_sprites(g),
-            _ => Vec::new(),
-        };
         let sim = self.game.as_ref().map(|g| {
             let w = &g.world;
             SimInfo {
@@ -1458,6 +1457,7 @@ impl App {
                         s.sync_doors(gpu, &g.world);
                         s.sync_lights(g, &camera, seconds);
                     }
+                    let extra = game.map(|g| s.game_sprites(g)).unwrap_or_default();
                     s.draw(gpu, encoder, view, size, &camera, seconds, &extra);
                     if let (Some(h), Some(g)) = (hud, game) {
                         let top = s.draw_hud(
@@ -1643,6 +1643,7 @@ impl App {
             }
             pause::PauseAction::ReturnToTitle => {
                 self.title();
+                window.request_redraw();
                 return;
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -1779,11 +1780,6 @@ impl App {
                 });
         let camera = self.controls.camera();
         let seconds = self.started.elapsed().as_secs_f64();
-        let extra = self
-            .game
-            .as_ref()
-            .map(|g| scene.game_sprites(g))
-            .unwrap_or_default();
         if let Some(g) = self.game.as_ref() {
             if scene.sync_map(gpu, &g.world) {
                 self.pause.map.invalidate_texture();
@@ -1791,6 +1787,11 @@ impl App {
             scene.sync_doors(gpu, &g.world);
             scene.sync_lights(g, &camera, seconds);
         }
+        let extra = self
+            .game
+            .as_ref()
+            .map(|g| scene.game_sprites(g))
+            .unwrap_or_default();
         scene.draw(
             gpu,
             &mut encoder,
@@ -1939,6 +1940,29 @@ impl ApplicationHandler<UserEvent> for App {
                     event_loop.exit();
                 }
             },
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::FoldersScanned(entries) => {
+                self.launcher.scanning_folders = false;
+                let focus = if self.launcher.selected == 0 {
+                    self.config.initial_selected_id.clone()
+                } else {
+                    self.launcher
+                        .cards
+                        .get(self.launcher.selected)
+                        .map(|c| c.id.clone())
+                };
+                for entry in entries {
+                    if !self.native_entries.iter().any(|e| {
+                        e.pack.dataset == entry.pack.dataset && e.pack.hash == entry.pack.hash
+                    }) {
+                        self.native_entries.push(entry);
+                    }
+                }
+                self.rebuild_native_launcher(focus.as_deref());
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
             UserEvent::DataReady(src) => {
                 self.in_launcher = false;
                 #[cfg(target_arch = "wasm32")]
@@ -2383,6 +2407,20 @@ impl NativeLoop {
     /// A sender for the host's own async work to reach the game.
     pub fn host_events(&self) -> HostEvents {
         HostEvents(self.0.create_proxy())
+    }
+
+    pub fn run_with_folder_scan(
+        self,
+        config: AppConfig,
+        scan: impl FnOnce() -> Vec<LauncherEntry> + Send + 'static,
+    ) -> Result<(), winit::error::EventLoopError> {
+        let proxy = self.0.create_proxy();
+        let mut app = App::new(config, proxy.clone());
+        app.launcher.scanning_folders = true;
+        std::thread::spawn(move || {
+            let _ = proxy.send_event(UserEvent::FoldersScanned(scan()));
+        });
+        self.0.run_app(&mut app)
     }
 
     /// Run the game in a native window until it closes.
