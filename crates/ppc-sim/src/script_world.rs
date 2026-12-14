@@ -241,12 +241,11 @@ pub trait ScriptWorld {
     fn ped_stunned(&self, serial: u64) -> bool;
 
     /// `PARKED_ON`'s car: model `model` standing at block `[bx, by, bz]`'s centre, turned
-    /// `turn` (1024 steps a turn). The map loader hands a parked car's
-    /// rotation to the same routine in the same place, so the turn
-    /// reads as the map's own cars' does. The car is the mission's: the
-    /// fleet keeps it however far away he goes. Its handle, or `None` when
-    /// none could be made (the style has no such model, or the fleet is
-    /// full).
+    /// `turn` (1024 steps anticlockwise from south: `0` south, `256` east, `512` north,
+    /// `768` west). The map loader hands a parked car's rotation to the same routine in
+    /// the same place, so the turn reads as the map's own cars' does. The car is the
+    /// mission's: the fleet keeps it however far away he goes. Its handle, or `None` when
+    /// none could be made (the style has no such model, or the fleet is full).
     fn car_on(&mut self, model: i32, block: [i32; 3], turn: i32) -> Option<u64>;
 
     /// `PARKED_PIXELS`: as `car_on`, at `at` in the original's pixels (64
@@ -1351,7 +1350,7 @@ impl World {
             return None;
         };
         let layer = self.map.stand_layer(bx, by).unwrap_or(0);
-        let face = (turn >> 2) & 255;
+        let face = crate::cars::angle_from_1024(turn);
         let remap = if (1..=ppc_formats::style::CAR_REMAPS as i32).contains(&paint) {
             paint - 1
         } else {

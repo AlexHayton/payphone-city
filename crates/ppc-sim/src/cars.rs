@@ -163,9 +163,17 @@ pub fn sim_vehicle(o: &StartupObject, cars: &[CarInfo]) -> Option<usize> {
     (!matches!(cars[model].vtype, TRAIN | TRAM)).then_some(model)
 }
 
+/// Convert a 1024-step map or script turn (`0` south, `256` east, `512` north,
+/// `768` west, anticlockwise on screen) to a 256-step simulation heading
+/// (`0` north, `64` east, `128` south, `192` west, clockwise).
+pub fn angle_from_1024(turn: i32) -> i32 {
+    (512i32.wrapping_sub(turn) >> 2) & 255
+}
+
 /// The map's parked vehicles. A startup object's position is in the
 /// original's pixels (64 a block), its height counts down from the top of
-/// the map and its rotation is 1024 steps clockwise from north.
+/// the map and its rotation is 1024 steps anticlockwise on screen from
+/// south (`0` south, `256` east, `512` north, `768` west).
 pub fn parked_from_map(map: &SimMap, cars: &[CarInfo]) -> Vec<Parked> {
     map.cmp()
         .objects
@@ -177,7 +185,7 @@ pub fn parked_from_map(map: &SimMap, cars: &[CarInfo]) -> Vec<Parked> {
                 model,
                 x: i32::from(o.x) << 15,
                 y: i32::from(o.y) << 15,
-                face: (i32::from(o.rotation) >> 2) & 255,
+                face: angle_from_1024(i32::from(o.rotation)),
                 layer: (height >> 6).clamp(0, 5),
                 remap: o.remap - 128,
                 damage: 0,
@@ -782,5 +790,83 @@ mod tests {
         assert_eq!(lerp_angle(250, 6, 1, 2), 0);
         assert_eq!(lerp_angle(6, 250, 1, 2), 0);
         assert_eq!(lerp_angle(0, 128, 1, 2), 64);
+    }
+
+    #[test]
+    fn angle_from_1024_maps_south_zero_anticlockwise_to_sim_headings() {
+        assert_eq!(angle_from_1024(0), 128);
+        assert_eq!(angle_from_1024(128), 96);
+        assert_eq!(angle_from_1024(256), 64);
+        assert_eq!(angle_from_1024(384), 32);
+        assert_eq!(angle_from_1024(512), 0);
+        assert_eq!(angle_from_1024(768), 192);
+        assert_eq!(angle_from_1024(1024), 128);
+        assert_eq!(angle_from_1024(-256), 192);
+        assert_eq!(angle_from_1024(1280), 64);
+    }
+
+    #[test]
+    fn parked_from_map_converts_startup_car_rotations() {
+        use crate::map::WallTiles;
+        use ppc_formats::cmp::{Cmp, CmpBuilder, StartupObject};
+        let mut b = CmpBuilder::new(1);
+        for (i, rot) in [(0i16, 0i16), (1, 128), (2, 256), (3, 512), (4, 768)] {
+            b.object(StartupObject {
+                x: (10 + i) * 64 + 32,
+                y: 10 * 64 + 32,
+                z: 255,
+                kind: 0,
+                remap: 128,
+                rotation: rot,
+                pitch: 0,
+                roll: 0,
+            });
+        }
+        let map = SimMap::new(Cmp::parse(&b.build()).unwrap(), WallTiles::NONE);
+        let cars = vec![CarInfo {
+            width: 30,
+            length: 62,
+            vert: 10,
+            sprite: 0,
+            weight: 0,
+            max_speed: 30,
+            min_speed: -10,
+            accel: 0,
+            braking: 0,
+            grip: 0,
+            handling: 0,
+            hls_remaps: [[0; 3]; ppc_formats::style::CAR_REMAPS],
+            remap8: [0; ppc_formats::style::CAR_REMAPS],
+            vtype: 4,
+            model: 0,
+            turning: 0,
+            damagable: 1,
+            value: [0; 4],
+            cx: 0,
+            cy: 0,
+            moment: 1360,
+            mass: 10 << 16,
+            thrust: 15 << 16,
+            tyre_adhesion_x: 9175,
+            tyre_adhesion_y: 60000,
+            handbrake_friction: 30000,
+            footbrake_friction: 0,
+            front_brake_bias: 0,
+            turn_ratio: 12,
+            drive_wheel_offset: -25,
+            steering_wheel_offset: 25,
+            back_end_slide: 0,
+            handbrake_slide: 0,
+            convertible: 0,
+            engine: 0,
+            radio: 0,
+            horn: 0,
+            sound_function: 0,
+            fast_change: 0,
+            doors: Vec::new(),
+        }];
+        let parked = parked_from_map(&map, &cars);
+        let faces: Vec<i32> = parked.iter().map(|p| p.face).collect();
+        assert_eq!(faces, [128, 96, 64, 0, 192]);
     }
 }

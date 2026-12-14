@@ -44,7 +44,7 @@ Carnage3D `GameMapManager.cpp` and AmiGTA1 `gta_map.c`.
 - Startup object fields (settled in M2, by rendering them):
   - `x`, `y` are map pixels (64 per block) at the object's centre.
   - `z` counts **down** from the top of the six-layer map: the height is `383 − z` pixels, so 255 is the ground at 128 (Carnage3D inverts the layer the same way). NYC: 2,863 of 3,015 objects are at 255.
-  - `rotation` is 1024 steps a turn, clockwise from north: 256 is east (Carnage3D's reading). Parked cars on the south side of an east–west road have 256, so they face east, with the traffic.
+  - `rotation` is 1024 steps a turn, anticlockwise on screen from south: `0` is south, `256` east, `512` north, `768` west (matching `GTA8.EXE`). Parked cars on the south side of an east–west road have `256`, so they face east, with the traffic — which matched Carnage3D's clockwise-from-north reading for east and west (`256` and `768`), while swapping `0` and `512`.
   - A `remap` of 128 or more marks a car: `kind` is the car's **model** number (the car record whose `model` matches) and `remap − 128` its colour remap (0 is none). Otherwise `kind` indexes the style's object table.
 - The game's car, people and object art faces **south** when unrotated, so a sprite heading `h` is drawn turned by `h` plus half a turn (AmiGTA1 `GTA_SPRITE_ART_SOUTH`, proved there with a test picture).
 - The routes section is read in full. AmiGTA1 caps nodes per route at 24; we keep all of them.

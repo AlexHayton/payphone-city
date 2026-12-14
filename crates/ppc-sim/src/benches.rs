@@ -138,7 +138,7 @@ impl Benches {
                     x: i64::from(o.x) << 15,
                     y: i64::from(o.y) << 15,
                     layer: (height >> 6).clamp(0, 5),
-                    angle: (i32::from(o.rotation) >> 2) & 255,
+                    angle: crate::cars::angle_from_1024(i32::from(o.rotation)),
                     ..Bench::default()
                 }
             })
@@ -352,7 +352,7 @@ mod tests {
         assert!(frames[6..].iter().all(|&f| f == 0), "upright from then on");
         let slid = (bench.y - cy) >> 16;
         assert!((16..=32).contains(&slid), "it slid {slid} px south");
-        assert_eq!(bench.angle, 256 - 122, "nearly half a turn anticlockwise");
+        assert_eq!(bench.angle, 128 - 122, "nearly half a turn anticlockwise");
 
         // At rest it can be knocked again.
         let hit = benches.hit_vehicle(cx, bench.y - (10 << 16), 128, 12, 6, 2, 0, v);

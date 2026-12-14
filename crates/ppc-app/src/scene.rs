@@ -478,18 +478,13 @@ impl Scene {
         }
         for cone in &world.cones.c {
             let pos = ground(cone.x, cone.y, cone.layer, 0);
-            let angle = if cone.knocked {
-                sim_angle(cone.angle + 128)
-            } else {
-                sim_angle(cone.angle)
-            };
             if let Some(inst) = object_sprite(
                 style,
                 &self.atlas,
                 usize::from(ppc_sim::cones::OBJ_CONE),
                 cone.frame(),
                 pos,
-                angle,
+                sim_angle(cone.angle + 128),
             ) {
                 if shadows && !cone.knocked {
                     out.push(shadow_of(
@@ -509,7 +504,7 @@ impl Scene {
                 usize::from(bar.kind),
                 bar.frame(),
                 pos,
-                sim_angle(bar.angle),
+                sim_angle(bar.angle + 128),
             ) {
                 if shadows {
                     out.push(shadow_of(
@@ -551,9 +546,14 @@ impl Scene {
                 None if c.intact() => (usize::from(ppc_sim::boxes::OBJ_CRATE_STACK), 0),
                 None => continue,
             };
-            if let Some(inst) =
-                object_sprite(style, &self.atlas, obj, frame, pos, sim_angle(c.angle))
-            {
+            if let Some(inst) = object_sprite(
+                style,
+                &self.atlas,
+                obj,
+                frame,
+                pos,
+                sim_angle(c.angle + 128),
+            ) {
                 if shadows && c.intact() {
                     out.push(shadow_of(
                         inst,
@@ -572,7 +572,7 @@ impl Scene {
                 usize::from(ppc_sim::barrels::OBJ_BARREL),
                 barrel.frame(),
                 pos,
-                sim_angle(barrel.angle),
+                sim_angle(barrel.angle + 128),
             ) {
                 if shadows {
                     out.push(shadow_of(
@@ -600,9 +600,14 @@ impl Scene {
                 } else {
                     0
                 };
-                if let Some(inst) =
-                    object_sprite(style, &self.atlas, kind, frame, pos, sim_angle(bin.angle))
-                {
+                if let Some(inst) = object_sprite(
+                    style,
+                    &self.atlas,
+                    kind,
+                    frame,
+                    pos,
+                    sim_angle(bin.angle + 128),
+                ) {
                     if shadows && !pass_lids && !bin.knocked {
                         out.push(shadow_of(
                             inst,

@@ -339,20 +339,20 @@ pub fn startup_object_height(kind: u8, z: i16) -> f32 {
     startup_height(z)
 }
 
-/// A startup object's heading: its rotation field counts 1024 steps a turn,
-/// clockwise from north (256 is east, as Carnage3D reads it). Radians.
+/// A map startup object's heading: its rotation field counts 1024 steps a
+/// turn, anticlockwise on screen from south (`0` south, `256` east, `512`
+/// north, `768` west, matching `GTA8.EXE`), converted to radians clockwise
+/// from north.
 pub fn startup_heading(rotation: i16) -> f32 {
-    f32::from(rotation) * std::f32::consts::TAU / 1024.0
+    script_heading(i32::from(rotation))
 }
 
-/// A mission declaration's turn as a startup heading. A script's angle
-/// runs the other way round from a startup object's: 0 south, 256 east,
-/// 512 north, 768 west (anticlockwise on screen). GTA8.EXE turns
-/// `TELEPHONE`s, `OBJECT`s and `MAKEOBJ`'s objects so (docs/M6B_PROBES.md,
-/// TELEPHONE turn). It turns the map's startup objects the same way too,
-/// which [`startup_heading`] does not yet follow.
+/// A mission declaration's turn as a clockwise-from-north heading in radians.
+/// Script turns and map startup rotations share `GTA8.EXE`'s circle: `0`
+/// south, `256` east, `512` north, `768` west (anticlockwise on screen;
+/// `docs/M6B_PROBES.md`, TELEPHONE turn).
 pub fn script_heading(turn: i32) -> f32 {
-    startup_heading((512 - turn).rem_euclid(1024) as i16)
+    (512 - turn).rem_euclid(1024) as f32 * std::f32::consts::TAU / 1024.0
 }
 
 /// The angle to draw a sprite at for a heading: the art faces south.
@@ -1104,25 +1104,42 @@ mod tests {
 
     #[test]
     fn a_script_turn_runs_anticlockwise_from_south() {
-        // GTA8.EXE's phones: 0 south, 256 east, 512 north, 768 west.
-        for (turn, startup) in [(0, 512), (128, 384), (256, 256), (512, 0), (768, 768)] {
-            assert_eq!(
-                script_heading(turn),
-                startup_heading(startup),
-                "turn {turn}"
+        // GTA8.EXE's phones and startup objects: 0 south, 256 east, 512 north, 768 west.
+        use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+        for (turn, expected) in [
+            (0, PI),
+            (128, 3.0 * FRAC_PI_4),
+            (256, FRAC_PI_2),
+            (512, 0.0),
+            (768, 3.0 * FRAC_PI_2),
+        ] {
+            let h = script_heading(turn);
+            assert!(
+                (h - expected).abs() < 1e-6,
+                "script_heading({turn}) = {h}, expected {expected}"
             );
+            assert_eq!(h, startup_heading(turn as i16), "turn {turn}");
         }
     }
 
     #[test]
     fn startup_objects_stand_on_the_ground_and_face_their_heading() {
+        use std::f32::consts::{FRAC_PI_2, PI, TAU};
         // z counts down from the map's top: 255 is the ground at 128 px.
         assert_eq!(startup_height(255), 128.0);
         assert_eq!(startup_height(191), 192.0);
+        // Rotation 0 is south; the art faces south, so draw_angle is a full turn.
+        let south = startup_heading(0);
+        assert!((south - PI).abs() < 1e-6);
+        assert!((draw_angle(south) - TAU).abs() < 1e-6);
         // Rotation 256 is east; the art faces south, so it turns 270°.
         let east = startup_heading(256);
-        assert!((east - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
-        assert!((draw_angle(east) - 3.0 * std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+        assert!((east - FRAC_PI_2).abs() < 1e-6);
+        assert!((draw_angle(east) - 3.0 * FRAC_PI_2).abs() < 1e-6);
+        // Rotation 512 is north; the art faces south, so it turns 180°.
+        let north = startup_heading(512);
+        assert!(north.abs() < 1e-6);
+        assert!((draw_angle(north) - PI).abs() < 1e-6);
     }
 
     #[test]

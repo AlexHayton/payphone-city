@@ -99,7 +99,7 @@ impl Barrels {
                     x: i64::from(o.x) << 15,
                     y: i64::from(o.y) << 15,
                     layer: (height >> 6).clamp(0, 5),
-                    angle: (i32::from(o.rotation) >> 2) & 255,
+                    angle: crate::cars::angle_from_1024(i32::from(o.rotation)),
                     vx: 0,
                     vy: 0,
                     knocked: false,

@@ -1216,11 +1216,11 @@ fn pixel_car_on_places_the_five_occupied_cars_from_section_103() {
     let cars: Vec<_> = w.traffic.standing().filter(|car| car.mission).collect();
     assert_eq!(cars.len(), 5);
     for (x, y, face, locked) in [
-        (5728_i64, 5766_i64, 128, false),
-        (5920, 5766, 128, false),
-        (6240, 5766, 128, false),
-        (6048, 5955, 0, true),
-        (5920, 5955, 0, false),
+        (5728_i64, 5766_i64, 0, false),
+        (5920, 5766, 0, false),
+        (6240, 5766, 0, false),
+        (6048, 5955, 128, true),
+        (5920, 5955, 128, false),
     ] {
         let car = cars
             .iter()
@@ -1264,8 +1264,8 @@ fn parked_pixels_on_places_both_section_103_cars_and_reaches_19500() {
     assert_eq!(cars.len(), 3);
     for (car, (x, y, face, remap, locked)) in cars.iter().zip([
         (7232_i64, 15680_i64, 64, -1, false),
-        (7616, 15936, 128, -1, true),
-        (7411, 15785, 32, 2, false),
+        (7616, 15936, 0, -1, true),
+        (7411, 15785, 96, 2, false),
     ]) {
         assert_eq!(w.cars[car.model].model, 35);
         assert_eq!((car.x, car.y), (x << 15, y << 15));
@@ -2387,7 +2387,8 @@ fn ped_out_of_car_rebinds_both_names_and_the_stock_arrow_after_a_retry() {
     let c = w.traffic.car_mut(car).unwrap();
     assert!(c.driver && c.mdest_on && c.want_route);
     assert_eq!(c.speed, 123);
-    let expected = (c.x - (14 << 16), c.y, c.layer, 192);
+    // Car 277 has turn 0 (south, face 128); left-hand door exits east (+X, 64).
+    let expected = (c.x + (14 << 16), c.y, c.layer, 64);
     w.mission = Some(vm);
     let mut restored = world(&b, south(12, 10));
     restored
@@ -8769,4 +8770,49 @@ fn remap_car_paint_0_restores_its_colours_and_13_or_minus_1_change_nothing() {
         ],
         "{seen:?}"
     );
+}
+
+#[test]
+fn parked_and_futurecar_turns_run_anticlockwise_from_south() {
+    // GTA8.EXE: 0 south (128), 128 SE (96), 256 east (64), 512 north (0), 768 west (192).
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n\
+         10 1 (10,15,4) PARKED 0 0\n11 1 (12,15,4) PARKED 0 128\n\
+         12 1 (14,15,4) PARKED 0 256\n13 1 (16,15,4) PARKED 0 512\n\
+         14 1 (18,15,4) PARKED 0 768\n\
+         20 (10,18,4) FUTURECAR 0 0\n21 (12,18,4) FUTURECAR 0 128\n\
+         22 (14,18,4) FUTURECAR 0 256\n23 (16,18,4) FUTURECAR 0 512\n\
+         24 (18,18,4) FUTURECAR 0 768\n\
+         2 1 (15,12,4) PLAYER 1 256\n-1\n\
+         30 PARKED_ON 20 0 0 0 0\n31 PARKED_ON 21 0 0 0 0\n\
+         32 PARKED_ON 22 0 0 0 0\n33 PARKED_ON 23 0 0 0 0\n\
+         34 PARKED_ON 24 0 0 0 0\n35 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let mut w = world(&b, south(15, 12));
+    w.load_section(section);
+    assert!(w.start_mission());
+    run(&mut w, Buttons::NONE, 10);
+    let parked_faces: Vec<i32> = [10, 12, 14, 16, 18]
+        .into_iter()
+        .map(|bx| {
+            w.traffic
+                .standing()
+                .find(|c| c.block() == (bx, 15))
+                .expect("parked car")
+                .face
+        })
+        .collect();
+    assert_eq!(parked_faces, [128, 96, 64, 0, 192], "PARKED");
+    let futurecar_faces: Vec<i32> = [10, 12, 14, 16, 18]
+        .into_iter()
+        .map(|bx| {
+            w.traffic
+                .standing()
+                .find(|c| c.block() == (bx, 18))
+                .expect("futurecar")
+                .face
+        })
+        .collect();
+    assert_eq!(futurecar_faces, [128, 96, 64, 0, 192], "FUTURECAR");
 }
