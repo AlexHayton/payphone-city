@@ -503,6 +503,10 @@ macro_rules! checkpoint_fields {
                     bytes.extend_from_slice(b"MDL1");
                     bincode::options().serialize_into(&mut bytes, m)?;
                 }
+                if !self.traffic.pursuits.is_empty() {
+                    bytes.extend_from_slice(b"CHS1");
+                    bincode::options().serialize_into(&mut bytes, &self.traffic.pursuits)?;
+                }
                 // Fire hydrants (optional tag so classic checkpoints remain compatible).
                 if !self.hydrants.h.is_empty() {
                     bytes.extend_from_slice(b"HYD1");
@@ -645,6 +649,10 @@ macro_rules! checkpoint_fields {
                 if let Some(mut session) = input.strip_prefix(b"MDL1") {
                     self.model_car = Some(codec.deserialize_from(&mut session)?);
                     input = session;
+                }
+                if let Some(mut tail) = input.strip_prefix(b"CHS1") {
+                    self.traffic.pursuits = codec.deserialize_from(&mut tail)?;
+                    input = tail;
                 }
                 self.hydrants = Hydrants::from_map(&self.map);
                 if let Some(mut hyd) = input.strip_prefix(b"HYD1") {
@@ -1607,6 +1615,7 @@ impl World {
             self.traffic.fleet_cap = traffic::Traffic::cap_for(view_now);
         }
         let centre = self.view_centre();
+        self.traffic.officers_out = self.peds.pursuing_officers();
         self.traffic.step(&self.map, &self.cars, centre.0, centre.1);
         for i in 0..self.traffic.n {
             let c = &self.traffic.cars[i];
@@ -1631,7 +1640,7 @@ impl World {
         }
         if let Some((cx, cy, cl, ca)) = self.traffic.take_cop_out() {
             let max_out = (self.score.level as usize).max(1);
-            if self.peds.cops_out() < max_out && self.peds.spawn_cop(cx, cy, cl, ca) {
+            if self.traffic.officers_out < max_out && self.peds.spawn_cop(cx, cy, cl, ca) {
                 let ped = (self.peds.last_slot().unwrap_or(0) % 3) as u8;
                 self.audio.push(crate::audio::AudioEvent::CopShout {
                     kind: 0x12,

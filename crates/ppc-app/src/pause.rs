@@ -87,6 +87,9 @@ pub struct PauseMenu {
     binding_error: String,
     pub bindings_changed: bool,
     sounds: Vec<MenuSfx>,
+    /// The player is on the touch screen: no key names in the labels, and
+    /// no "Esc: Resume" under a menu that starts with Resume.
+    pub touch_labels: bool,
 }
 
 impl Default for PauseMenu {
@@ -109,6 +112,7 @@ impl PauseMenu {
             binding_error: String::new(),
             bindings_changed: false,
             sounds: Vec::new(),
+            touch_labels: false,
         }
     }
 
@@ -466,7 +470,11 @@ impl PauseMenu {
         let step_y = 32.;
         for (i, item) in items.iter().enumerate() {
             let y = start_y + step_y * i as f32;
-            let hotkey = format!("Quicksave ({})", Action::Quicksave.label_for(bindings));
+            let hotkey = if self.touch_labels {
+                "Quicksave".to_string()
+            } else {
+                format!("Quicksave ({})", Action::Quicksave.label_for(bindings))
+            };
             let label = match item {
                 RootItem::Save => crate::checkpoint::unavailable(world).unwrap_or(&hotkey),
                 _ => item.label(),
@@ -482,10 +490,10 @@ impl PauseMenu {
         }
         c.icon("KEY", frame, 114., start_y - 18. + step_y * self.row as f32);
 
-        if c.action("MTEXT", "Esc: Resume", 320., 442., Center)
-            .clicked()
-            || esc
-        {
+        let tapped = !self.touch_labels
+            && c.action("MTEXT", "Esc: Resume", 320., 442., Center)
+                .clicked();
+        if tapped || esc {
             self.sounds.push(MenuSfx::Cancel);
             self.close();
             return PauseAction::Resume;

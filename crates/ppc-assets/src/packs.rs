@@ -743,6 +743,9 @@ fn env_path(key: &str) -> Option<PathBuf> {
 /// on Linux, `%APPDATA%\payphone-city\packs\` on Windows, Application Support on macOS).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn payphone_packs_dir() -> Option<PathBuf> {
+    if let Some(host) = crate::datapath::host_dirs() {
+        return Some(host.app.join("packs"));
+    }
     let base = if cfg!(target_os = "macos") {
         env_path("HOME")?.join("Library/Application Support")
     } else if cfg!(windows) {
@@ -756,6 +759,9 @@ pub fn payphone_packs_dir() -> Option<PathBuf> {
 /// Path to `config.ron` storing local directory/archive pointers.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn payphone_config_path() -> Option<PathBuf> {
+    if let Some(host) = crate::datapath::host_dirs() {
+        return Some(host.app.join("config.ron"));
+    }
     let base = if cfg!(target_os = "macos") {
         env_path("HOME")?.join("Library/Application Support")
     } else if cfg!(windows) {
@@ -896,6 +902,9 @@ pub fn scan_passive_sources(
         for dir in program_dirs(exe_path) {
             push_dir_candidates(&dir, &mut candidates, DataPathOrigin::BesideProgram);
         }
+    }
+    if let Some(drop) = crate::datapath::host_dirs().and_then(|h| h.drop.as_deref()) {
+        push_dir_candidates(drop, &mut candidates, DataPathOrigin::BesideProgram);
     }
     if let Some(cwd_path) = cwd {
         candidates.push((cwd_path.to_path_buf(), DataPathOrigin::BesideProgram));

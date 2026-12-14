@@ -21,6 +21,7 @@
 mod contact;
 mod drive;
 pub mod geom;
+pub(crate) mod pursuit;
 pub mod roads;
 
 pub use contact::{Ram, Taken, WreckStep};
@@ -587,6 +588,12 @@ mod field_bytes {
 /// The fleet.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Traffic {
+    // Stored separately in the optional CHS1 checkpoint tail.
+    #[serde(skip)]
+    pub(crate) pursuits: pursuit::Pursuits,
+    // Supplied by the world before each traffic step.
+    #[serde(skip)]
+    pub(crate) officers_out: usize,
     /// AmiGTA1's fixed array of slots; the fleet is `cars[..n]`. A new car
     /// keeps the fields AmiGTA1 does not set from the slot's last car.
     pub cars: Vec<Car>,
@@ -663,6 +670,8 @@ impl Traffic {
     /// An empty fleet on `map`, with its junction boxes built.
     pub fn new(map: &SimMap, seed: u64) -> Traffic {
         Traffic {
+            pursuits: Default::default(),
+            officers_out: 0,
             cars: vec![Car::default(); MAX_CARS],
             n: 0,
             boxes: Boxes::build(map),
@@ -2338,6 +2347,7 @@ impl Traffic {
         self.cam_bx = camx;
         self.cam_by = camy;
         self.occ_rebuild(cars);
+        self.update_pursuits(map, cars);
 
         for i in 0..self.n {
             let (px, py) = (self.cars[i].x, self.cars[i].y);
@@ -2417,7 +2427,7 @@ impl Traffic {
             c.cruise = 0;
             self.drive_one(map, cars, i);
             self.offroad_check(map, cars, i);
-            if self.cars[i].offroad {
+            if self.cars[i].offroad && self.cars[i].cop != 2 {
                 self.recover_offroad(map, i);
             }
             let c = &mut self.cars[i];
@@ -2638,6 +2648,7 @@ impl Traffic {
 
     /// Remove every car (tests that want an empty street).
     pub fn clear(&mut self) {
+        self.pursuits = Default::default();
         self.n = 0;
         self.claim_top = 0;
     }
@@ -2848,73 +2859,26 @@ impl Traffic {
             }
         }
 
-        if let Some((sx, sy)) = best_st
-            && best_d <= COP_STATION_NEAR
-        {
-            for r in 1..=6i32 {
-                for dy in -r..=r {
-                    for dx in -r..=r {
-                        if dx.abs() != r && dy.abs() != r {
-                            continue;
-                        }
-                        let (cx, cy) = (sx + dx, sy + dy);
-                        if self.in_view(cx, cy) {
-                            continue;
-                        }
-                        let Some(z) = roads::road_layer(map, cx, cy) else {
-                            continue;
-                        };
-                        let Some(ang) = self.road_heading(map, cx, cy, z) else {
-                            continue;
-                        };
-                        if let Some(idx) = self.cop_place(map, cars, cx, cy, z, ang, 2) {
-                            self.stat_cops_made += 1;
-                            self.stat_cops_sent += 1;
-                            return Some(idx);
-                        }
-                    }
-                }
-            }
-        }
+        let station = best_st.filter(|_| best_d <= COP_STATION_NEAR);
+        let idx = self
+            .road_reinforcement(map, cars, station)
+            .or_else(|| self.terrain_reinforcement(map, cars))?;
+        self.stat_cops_made += 1;
+        self.stat_cops_sent += 1;
+        Some(idx)
+    }
 
-        // Else the ring just outside the view (AmiGTA1's
-        // `gta_traffic_ring_hi`, view + 6), every other block, from a random
-        // side: inside the square the fleet keeps, so the car lives to chase.
-        let ring = self.view_blocks + 6;
-        let start = (self.next_rand() & 3) as i32;
-        for side in 0..4 {
-            for step in (-ring..=ring).step_by(2) {
-                let (cx, cy) = match (start + side) & 3 {
-                    0 => (pbx + step, pby - ring),
-                    1 => (pbx + ring, pby + step),
-                    2 => (pbx + step, pby + ring),
-                    _ => (pbx - ring, pby + step),
-                };
-                if cx < 1 || cy < 1 || cx >= 255 || cy >= 255 {
-                    continue;
-                }
-                let Some(z) = roads::road_layer(map, cx, cy) else {
-                    continue;
-                };
-                if self.is_junction(cx, cy, z) {
-                    continue;
-                }
-                let Some(ang) = self.road_heading(map, cx, cy, z) else {
-                    continue;
-                };
-                if let Some(idx) = self.cop_place(map, cars, cx, cy, z, ang, 2) {
-                    self.stat_cops_made += 1;
-                    self.stat_cops_sent += 1;
-                    return Some(idx);
-                }
-            }
+    fn cop_delay(&self) -> i32 {
+        if self.wanted_in_car {
+            COP_COUNTDOWN
+        } else {
+            COP_COUNTDOWN_FOOT
         }
-        None
     }
 
     fn cop_dispatch(&mut self, map: &SimMap, cars: &[CarInfo]) {
         self.count_cops();
-        let target = self.wanted.clamp(0, 4);
+        let mut target = self.wanted.clamp(0, 4);
 
         if target == 0 {
             self.cop_countdown = 0;
@@ -2946,11 +2910,17 @@ impl Traffic {
 
         let pbx = (self.pl_x >> BS) as i32;
         let pby = (self.pl_y >> BS) as i32;
+        if !self.wanted_in_car || Self::is_slow(self.pl_speed, self.pl_still) {
+            // The driver is no longer counted as a chaser on the tick of
+            // exit, but the pedestrian is created after the traffic step.
+            let on_foot = self.officers_out + usize::from(self.cop_out_req.is_some());
+            target = (target - on_foot as i32).max(0);
+        }
         while self.n_cop_chasing < target {
             let mut best = None;
             let mut best_d = i32::MAX;
             for (i, c) in self.cars[..self.n].iter().enumerate() {
-                if c.done || c.cop != 1 {
+                if c.done || c.cop != 1 || self.pursuits.resting(c.serial) {
                     continue;
                 }
                 let (bx, by) = c.block();
@@ -2963,7 +2933,7 @@ impl Traffic {
             let Some(i) = best else {
                 break;
             };
-            let top = Self::cop_top(cars, &self.cars[i], target);
+            let top = Self::cop_top(cars, &self.cars[i], self.wanted);
             let c = &mut self.cars[i];
             c.cop = 2;
             c.abandoned = false;
@@ -2998,11 +2968,7 @@ impl Traffic {
             .count() as i32;
         if near_chasing < target && self.cop_spawn_cool == 0 {
             if self.cop_countdown <= 0 {
-                self.cop_countdown = if self.wanted_in_car {
-                    COP_COUNTDOWN
-                } else {
-                    COP_COUNTDOWN_FOOT
-                };
+                self.cop_countdown = self.cop_delay();
             }
             self.cop_countdown -= 1;
             if self.cop_countdown <= 0 {
@@ -3010,11 +2976,7 @@ impl Traffic {
                     self.n_cop_chasing += 1;
                     self.cop_spawn_cool = COP_SPAWN_COOL;
                 }
-                self.cop_countdown = if self.wanted_in_car {
-                    COP_COUNTDOWN
-                } else {
-                    COP_COUNTDOWN_FOOT
-                };
+                self.cop_countdown = self.cop_delay();
             }
         } else if near_chasing >= target {
             self.cop_countdown = 0;
@@ -3172,6 +3134,7 @@ impl Traffic {
     }
 
     pub fn police_reset(&mut self) {
+        self.pursuits = Default::default();
         self.roadblock_clear(false);
         self.cop_out_req = None;
         self.cop_countdown = 0;
@@ -3626,5 +3589,6 @@ impl SimHash for Traffic {
             h.u8(u8::from(c.abandoned) | u8::from(c.wrecked) << 1 | u8::from(c.resident) << 2);
         }
         h.u32(self.claim_top as u32);
+        self.pursuits.sim_hash(h);
     }
 }

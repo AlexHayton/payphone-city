@@ -86,3 +86,14 @@ opt-level = 2
 debug = "line-tables-only"
 lto = "thin"
 codegen-units = 1
+
+# winit's Android backend turns gamepad sticks into fake touches and keeps
+# pad buttons from the activity. patches/winit+0.30.13.patch passes both on
+# to PayphoneActivity, which reads the pad. The patched copy lives in
+# target/patch: after cloning, or after `cargo clean`, run
+# `cargo install patch-crate` (once) and `cargo patch-crate` before building.
+[workspace.metadata.patch]
+crates = ["winit"]
+
+[patch.crates-io]
+winit = { path = "target/patch/winit-0.30.13" }

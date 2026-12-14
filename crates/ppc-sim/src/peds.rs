@@ -2398,6 +2398,19 @@ impl Peds {
             if !self.cop_brain(&mut p, say) {
                 return p;
             }
+            if !self.pl_in_car
+                && p.speed > 0
+                && p.layer == self.pl_layer
+                && let Some((x, y)) = crate::traffic::pursuit::walk::waypoint(
+                    map,
+                    p.layer,
+                    (p.x, p.y),
+                    (self.pl_x, self.pl_y),
+                )
+                && (x, y) != (self.pl_x, self.pl_y)
+            {
+                p.angle = angle_to(p.x, p.y, x, y);
+            }
         } else if p.mode == mode::HUNT || p.mode == mode::SENDTO {
             self.script_brain(i, &mut p, map, say);
         } else if p.mode == mode::CROSS {
@@ -3367,6 +3380,20 @@ impl Peds {
         self.p
             .iter()
             .filter(|p| p.alive && !p.corpse && p.cop)
+            .count()
+    }
+
+    pub(crate) fn pursuing_officers(&self) -> usize {
+        self.p
+            .iter()
+            .filter(|p| {
+                p.alive
+                    && !p.corpse
+                    && p.cop
+                    && !p.post
+                    && p.layer == self.pl_layer
+                    && (p.x - self.pl_x).abs().max((p.y - self.pl_y).abs()) <= (8 << 21)
+            })
             .count()
     }
 

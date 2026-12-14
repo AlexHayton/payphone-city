@@ -19,6 +19,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 
@@ -295,9 +296,42 @@ fn has_gtadata_dir(root: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Folders an app host assigns in place of the desktop's: on Android the
+/// app has no `HOME`, no program folder and no working directory of its own,
+/// only the private storage the system gives it.
+#[derive(Debug, Clone)]
+pub struct HostDirs {
+    /// Settings, saves, pack records and imported packs.
+    pub app: PathBuf,
+    /// The bundled Windy City campaign: a folder holding `GTADATA/`.
+    pub windy_city: Option<PathBuf>,
+    /// Scanned for game archives and folders, as the program's folder is on
+    /// the desktop.
+    pub drop: Option<PathBuf>,
+}
+
+static HOST_DIRS: OnceLock<HostDirs> = OnceLock::new();
+
+/// Use `dirs` for settings, packs and the bundled campaign from now on.
+/// Call once, before anything reads them. False if they were already set.
+pub fn set_host_dirs(dirs: HostDirs) -> bool {
+    HOST_DIRS.set(dirs).is_ok()
+}
+
+/// The folders [`set_host_dirs`] assigned, if any.
+pub fn host_dirs() -> Option<&'static HostDirs> {
+    HOST_DIRS.get()
+}
+
 /// Locate the compiled Windy City campaign folder (`campaigns/windy_city/dist`,
 /// or `windy_city/` beside the executable, or `Contents/Resources/windy_city` in a macOS bundle) if present and containing `GTADATA/`.
 pub fn find_windy_city_dir() -> Option<PathBuf> {
+    if let Some(host) = host_dirs() {
+        return host
+            .windy_city
+            .clone()
+            .filter(|d| d.is_dir() && has_gtadata_dir(d));
+    }
     let cwd = std::env::current_dir().ok();
     let manifest = std::env::var_os("CARGO_MANIFEST_DIR")
         .map(PathBuf::from)
@@ -340,6 +374,9 @@ fn find_windy_city_dir_from(
 
 /// The settings folder, if the platform has one.
 pub fn settings_dir() -> Option<PathBuf> {
+    if let Some(host) = host_dirs() {
+        return Some(host.app.clone());
+    }
     let env = |k: &str| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())

@@ -23,8 +23,8 @@ recordings; see its section.
 | Title | Artist | Licence | Source |
 | :--- | :--- | :--- | :--- |
 | Detroit Blues | RiverCO | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (also GFDL) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:DetroitBlues.ogg) |
-| Axes Shuffle | RiverCO | CC BY-SA 3.0 (also GFDL) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:AxesShuffle.ogg) |
-| E7-9 Shuffle | RiverCO | CC BY-SA 3.0 (also GFDL) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:E7-9Shuffle.ogg) |
+| Axes Shuffle | RiverCO | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (also GFDL) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:AxesShuffle.ogg) |
+| E7-9 Shuffle | RiverCO | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (also GFDL) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:E7-9Shuffle.ogg) |
 
 ## Track04.ogg: 89.3 WCKR
 
