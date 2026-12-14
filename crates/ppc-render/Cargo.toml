@@ -27,3 +27,8 @@ pollster.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wgpu = { workspace = true, features = ["webgl"] }
+
+# OpenGL ES as well as Vulkan on Android, for phones whose Vulkan driver is
+# missing or broken. The WebGL2 limits the renderer keeps to fit GLES 3.0.
+[target.'cfg(target_os = "android")'.dependencies]
+wgpu = { workspace = true, features = ["gles"] }

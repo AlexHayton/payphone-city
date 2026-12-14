@@ -89,3 +89,10 @@ tools/dosprobe/states/
 
 # Vercel's local link to a project
 .vercel/
+
+# Android build (tools/android/build.sh)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/

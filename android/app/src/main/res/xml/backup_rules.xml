@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Back up the career save and settings; not the
+     Windy City copy (reinstalled from the APK) or anyone's game data packs. -->
+<full-backup-content>
+    <include domain="file" path="settings/" />
+    <exclude domain="file" path="settings/packs/" />
+</full-backup-content>

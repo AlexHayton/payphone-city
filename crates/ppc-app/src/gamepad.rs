@@ -5,6 +5,8 @@
 //!   GameController framework (the `gamecontroller` crate) instead.
 //! - Web (`target_arch = "wasm32"`): backed by `navigator.getGamepads()` and
 //!   `vibrationActuator.playEffect("dual-rumble", ...)`.
+//! - Android: gilrs finds no pads there, so the host reads them itself and
+//!   hands them in as a [`PadHost`].
 //!
 //! Both backends normalize sticks to `+x` right/east, `+y` down/south with a
 //! radial deadzone so callers never deal with platform axis inversions.
@@ -113,6 +115,16 @@ impl Rumble {
     }
 }
 
+/// A gamepad the host reads itself, where gilrs finds none (Android).
+#[derive(Debug, Clone, Copy)]
+pub struct PadHost {
+    /// The active pad's state, with raw sticks: the deadzone is applied
+    /// here, as for the other backends.
+    pub poll: fn() -> GamepadState,
+    /// Rumble the active pad, if it can.
+    pub rumble: fn(Rumble),
+}
+
 /// Apply a radial deadzone and rescale the remaining range smoothly to `0..=1`.
 fn apply_deadzone(x: f32, y: f32) -> [f32; 2] {
     let len = (x * x + y * y).sqrt();
@@ -159,9 +171,9 @@ pub struct GamepadInput {
 }
 
 impl GamepadInput {
-    pub fn new() -> Self {
+    pub fn new(host: Option<PadHost>) -> Self {
         Self {
-            backend: Backend::new(),
+            backend: Backend::new(host),
             state: GamepadState::default(),
             prev: GamepadState::default(),
             repeat_x: RepeatAxis::default(),
@@ -200,6 +212,7 @@ impl GamepadInput {
 
 #[cfg(not(target_arch = "wasm32"))]
 struct Backend {
+    host: Option<PadHost>,
     gilrs: Option<gilrs::Gilrs>,
     active_id: Option<gilrs::GamepadId>,
     active_effect: Option<gilrs::ff::Effect>,
@@ -209,15 +222,19 @@ struct Backend {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Backend {
-    fn new() -> Self {
-        let gilrs = match gilrs::Gilrs::new() {
-            Ok(g) => Some(g),
-            Err(e) => {
-                log::warn!("gamepad support unavailable: {e}");
-                None
-            }
+    fn new(host: Option<PadHost>) -> Self {
+        let gilrs = match host {
+            Some(_) => None,
+            None => match gilrs::Gilrs::new() {
+                Ok(g) => Some(g),
+                Err(e) => {
+                    log::warn!("gamepad support unavailable: {e}");
+                    None
+                }
+            },
         };
         Self {
+            host,
             gilrs,
             active_id: None,
             active_effect: None,
@@ -227,6 +244,12 @@ impl Backend {
     }
 
     fn poll(&mut self) -> GamepadState {
+        if let Some(host) = self.host {
+            let mut state = (host.poll)();
+            state.left_stick = apply_deadzone(state.left_stick[0], state.left_stick[1]);
+            state.right_stick = apply_deadzone(state.right_stick[0], state.right_stick[1]);
+            return state;
+        }
         let Some(gilrs) = self.gilrs.as_mut() else {
             return GamepadState::default();
         };
@@ -315,6 +338,10 @@ impl Backend {
     }
 
     fn rumble(&mut self, r: Rumble) {
+        if let Some(host) = self.host {
+            (host.rumble)(r);
+            return;
+        }
         let (Some(gilrs), Some(id)) = (self.gilrs.as_mut(), self.active_id) else {
             return;
         };
@@ -386,7 +413,7 @@ struct Backend {
 
 #[cfg(target_arch = "wasm32")]
 impl Backend {
-    fn new() -> Self {
+    fn new(_host: Option<PadHost>) -> Self {
         Self { active_index: None }
     }
 

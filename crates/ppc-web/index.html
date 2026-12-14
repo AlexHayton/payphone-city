@@ -13,6 +13,8 @@
     <title>Payphone City</title>
     <meta name="ppc-release-tag" content="__PPC_RELEASE_TAG__" />
     <meta name="ppc-release-repo" content="__PPC_RELEASE_REPO__" />
+    <!-- The About screen's text, a module of its own (tools/web/build.sh). -->
+    <meta name="ppc-notices" content="__PPC_NOTICES__" />
     <link data-trunk rel="icon" href="../../assets/icon/payphone-city-64.png" />
     <link data-trunk rel="rust" data-wasm-opt="2" />
     <style>
@@ -210,6 +212,7 @@
       #corner button[hidden] { display: none; }
       html[data-in-launcher="true"] #launcher-button { display: none; }
       html[data-in-launcher="false"] #downloads-button { display: none; }
+      html[data-in-launcher="false"] #about-button { display: none; }
       html[data-playing="true"] #launcher-button { display: none; }
 
       #career-error {
@@ -282,7 +285,7 @@
         -webkit-user-select: none;
         -webkit-touch-callout: none;
       }
-      #touch[hidden], html:not([data-playing="true"]) #touch { display: none; }
+      #touch[hidden], html:not([data-playing="true"]) #touch, html[data-pad="true"] #touch { display: none; }
       #touch .pad, #touch .acts, #touch .modern-left, #touch .modern-right { pointer-events: auto; }
       #touch .pad, #touch .acts { display: grid; gap: 8px; }
       #touch .pad { grid-template-columns: repeat(3, var(--key)); grid-template-rows: repeat(3, var(--key)); }
@@ -429,6 +432,7 @@
 
     <div id="corner">
       <button id="launcher-button" type="button">All-Stars</button>
+      <button id="about-button" type="button">About</button>
       <button id="downloads-button" type="button" hidden>Desktop App</button>
       <button id="fullscreen-button" type="button" hidden>Full screen</button>
     </div>
@@ -863,6 +867,9 @@
         bootSplash.hidden = true;
         $("ppc-canvas").focus();
       });
+      $("about-button").addEventListener("click", async () => {
+        (await wasmReady).ppc_open_about();
+      });
       $("downloads-button").addEventListener("click", () => {
         if (!downloadsDialog.open) downloadsDialog.showModal();
       });
@@ -881,6 +888,16 @@
       window.ppcSetInLauncher = (_inLauncher) => {
         offerFullscreen();
         showTouch();
+      };
+      // The About screen's text stays out of the bundle: its module is
+      // imported the first time About opens.
+      window.ppcLoadNotices = async () => {
+        const name = document.querySelector('meta[name="ppc-notices"]').content;
+        if (name.startsWith("__")) {
+          throw new Error("this build has no notices module; tools/web/build.sh makes it");
+        }
+        const m = await import(new URL(name, document.baseURI).href);
+        return [m.story, m.license, m.thirdParty, m.music, m.crates];
       };
       window.ppcSetHudRowTop = (top) => {
         document.documentElement.style.setProperty("--hud-row-top", top);

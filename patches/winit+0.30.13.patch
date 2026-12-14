@@ -1,0 +1,58 @@
+diff --git a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
+index c6a7416..36624b5 100644
+--- a/src/platform_impl/android/mod.rs
++++ b/src/platform_impl/android/mod.rs
+@@ -131,6 +131,30 @@ impl RedrawRequester {
+ #[derive(Debug, Clone, Eq, PartialEq, Hash)]
+ pub struct KeyEventExtra {}
+ 
++// Payphone City: which input comes from a gamepad. PayphoneActivity.java
++// makes the same choice; keep the two in step.
++const SOURCE_GAMEPAD: u32 = 0x0000_0401;
++const SOURCE_JOYSTICK: u32 = 0x0100_0010;
++
++fn from_pad(source: android_activity::input::Source) -> bool {
++    let source = u32::from(source);
++    source & SOURCE_GAMEPAD == SOURCE_GAMEPAD || source & SOURCE_JOYSTICK == SOURCE_JOYSTICK
++}
++
++/// A stick, trigger or hat moving.
++fn is_pad_motion(source: android_activity::input::Source) -> bool {
++    u32::from(source) & SOURCE_JOYSTICK == SOURCE_JOYSTICK
++}
++
++/// A pad button (Android's `KeyEvent.isGamepadButton`), or a pad's D-pad.
++fn is_pad_key(source: android_activity::input::Source, key: Keycode) -> bool {
++    match u32::from(key) {
++        96..=110 | 188..=203 => true,
++        19..=23 => from_pad(source),
++        _ => false,
++    }
++}
++
+ pub struct EventLoop<T: 'static> {
+     pub(crate) android_app: AndroidApp,
+     window_target: event_loop::ActiveEventLoop,
+@@ -374,6 +398,11 @@ impl<T: 'static> EventLoop<T> {
+         let mut input_status = InputStatus::Handled;
+         match event {
+             InputEvent::MotionEvent(motion_event) => {
++                // Payphone City: gamepads are not touches. Leave them
++                // unhandled, so Android passes them on to the activity.
++                if is_pad_motion(motion_event.source()) {
++                    return InputStatus::Unhandled;
++                }
+                 let window_id = window::WindowId(WindowId);
+                 let device_id = event::DeviceId(DeviceId(motion_event.device_id()));
+ 
+@@ -423,6 +452,10 @@ impl<T: 'static> EventLoop<T> {
+                 }
+             },
+             InputEvent::KeyEvent(key) => {
++                // Payphone City: likewise for pad buttons.
++                if is_pad_key(key.source(), key.key_code()) {
++                    return InputStatus::Unhandled;
++                }
+                 match key.key_code() {
+                     // Flag keys related to volume as unhandled. While winit does not have a way for
+                     // applications to configure what keys to flag as handled,

@@ -52,6 +52,13 @@ pub struct OverlayInfo<'a> {
     /// Last mouse cursor position in physical window pixels (fallback when opening a menu via keyboard).
     pub cursor: Option<[f32; 2]>,
     pub gamepad_nav: crate::gamepad::GamepadNav,
+    /// The on-screen touch controls to paint, if the app draws them: their
+    /// layout, which are held, and what the player is doing.
+    pub touch: Option<(
+        &'a crate::touch_pad::Layout,
+        &'a crate::touch_pad::TouchPad,
+        crate::touch_pad::Mode,
+    )>,
 }
 
 /// What the menu's buttons asked for this frame.
@@ -167,6 +174,7 @@ impl Overlay {
             && !pause_open
             && !info.show_notice
             && !draw_reticle
+            && info.touch.is_none()
         {
             return actions;
         }
@@ -181,6 +189,13 @@ impl Overlay {
         let show_debug = self.visible;
         let show_ui_cursor = launcher_open || menu.is_some() || pause_open || show_debug;
         let mut output = self.ctx.run_ui(input, |ui| {
+            if let Some((layout, pad, mode)) = info.touch {
+                let painter = ui.ctx().layer_painter(egui::LayerId::new(
+                    egui::Order::Foreground,
+                    egui::Id::unique("touch-controls"),
+                ));
+                crate::touch_pad::draw(&painter, layout, pad, mode);
+            }
             if draw_reticle
                 && !show_debug
                 && let Some(reticle) = info.reticle

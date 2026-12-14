@@ -8,7 +8,6 @@
 
 mod remember;
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -74,123 +73,25 @@ fn remembered() -> Option<DataPath> {
         .ok()
 }
 
-fn windy_bundle() -> Option<DataPath> {
-    ppc_assets::find_windy_city_dir().and_then(|dir| {
-        DataPath::check(&dir, DataPathOrigin::BesideProgram)
-            .inspect_err(|e| {
-                log::warn!("Windy City data at {} cannot be used: {e}", dir.display());
-            })
-            .ok()
-    })
-}
-
 fn user_saved_data(configured: Option<DataPath>) -> Option<DataPath> {
     configured.or_else(beside_program).or_else(remembered)
 }
 
-fn source_label(dp: &DataPath) -> String {
-    dp.root
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| dp.root.display().to_string())
-}
-
-fn inspect_and_build_entries(
-    dp: &DataPath,
-    removable: bool,
-    seen: &mut BTreeSet<(String, String)>,
-) -> Vec<ppc_app::LauncherEntry> {
-    let Ok(src) = dp.open() else {
-        return Vec::new();
-    };
-    let detected = packs::inspect_source(src.as_ref());
-    let external: Vec<_> = detected
-        .into_iter()
-        .filter(|p| p.dataset != Dataset::WindyCity)
-        .collect();
-    if external.is_empty() {
-        return Vec::new();
-    }
-
-    let label = source_label(dp);
-    let source_key = dp.root.display().to_string();
-    if let Some(manifest) = packs::build_manifest(&source_key, &label, &external)
-        && let Err(e) = packs::write_manifest(&manifest)
-    {
-        log::warn!("could not write pack manifest: {e}");
-    }
-
-    let mut out = Vec::new();
-    for pack in external {
-        let dedup_key = (format!("{:?}", pack.dataset), pack.hash.clone());
-        if !seen.insert(dedup_key) {
-            continue;
-        }
-        let preview = Some(ppc_app::generate_pack_preview(src.as_ref(), &pack));
-        out.push(ppc_app::LauncherEntry {
-            source_key: source_key.clone(),
-            source_label: label.clone(),
-            data: dp.clone(),
-            pack,
-            preview,
-            removable,
-        });
-    }
-    out
-}
-
-fn discover_launcher_entries(
-    configured: Option<DataPath>,
-    cfg: &packs::LauncherConfig,
-) -> Vec<ppc_app::LauncherEntry> {
-    let legacy = remember::load().map(|(p, _)| p);
-    let exe = std::env::current_exe().ok();
-    let cwd = std::env::current_dir().ok();
-    let sources =
-        packs::scan_passive_sources(configured, cfg, legacy, exe.as_deref(), cwd.as_deref());
-
-    let mut seen = BTreeSet::new();
-    let mut entries = Vec::new();
-    for dp in sources {
-        let removable = matches!(
-            dp.origin,
-            DataPathOrigin::Chosen | DataPathOrigin::Remembered(_)
-        );
-        entries.extend(inspect_and_build_entries(&dp, removable, &mut seen));
-    }
-    entries
-}
-
 fn setup(action: ppc_app::HostSetupAction) -> Result<Option<ppc_app::HostSetupResult>, String> {
-    use ppc_app::{HostSetupAction, HostSetupResult};
+    use ppc_app::{HostSetupAction, HostSetupResult, host};
     match action {
-        HostSetupAction::PlayBuiltInWindy => {
-            let data = windy_bundle().ok_or_else(|| {
-                "Windy City '93 data is not packed yet. Run `cargo run -p ppc-tool -- pack campaigns/windy_city`."
-                    .to_string()
-            })?;
-            let _ = packs::set_last_selected(packs::PackKind::BuiltInWindy.slug());
-            Ok(Some(HostSetupResult::Launch {
-                data,
-                game: Dataset::WindyCity,
-            }))
-        }
+        HostSetupAction::PlayBuiltInWindy => host::play_built_in_windy(),
         HostSetupAction::OpenData {
             data,
             dataset,
             pack_id,
-        } => {
-            let _ = packs::set_last_selected(&pack_id);
-            Ok(Some(HostSetupResult::Launch {
-                data,
-                game: dataset,
-            }))
-        }
+        } => host::open_data(data, dataset, &pack_id),
         HostSetupAction::RemovePath(path) => {
             packs::remove_pack_path(&path)?;
             remember::clear_if_matches(&path);
             Ok(Some(HostSetupResult::Removed))
         }
+        HostSetupAction::OpenUrl(url) => host::open_url(&url),
         HostSetupAction::ChooseArchive
         | HostSetupAction::ChooseFolder
         | HostSetupAction::Dropped(_) => {
@@ -205,23 +106,10 @@ fn setup(action: ppc_app::HostSetupAction) -> Result<Option<ppc_app::HostSetupRe
                     .pick_folder(),
                 _ => None,
             };
-            let Some(path) = path else {
-                return Ok(None);
-            };
-            let data = DataPath::check(&path, DataPathOrigin::Chosen).map_err(|e| e.to_string())?;
-            let mut seen = BTreeSet::new();
-            let entries = inspect_and_build_entries(&data, true, &mut seen);
-            if entries.is_empty() {
-                return Err(
-                    "No valid 1997-era GTADATA pack (.INI, .CMP, .G24/.GRY) found in that location."
-                        .into(),
-                );
+            match path {
+                Some(path) => host::import_path(&path),
+                None => Ok(None),
             }
-            if let Err(e) = packs::add_pack_path(&data.root) {
-                log::warn!("Could not save config.ron pointer: {e}");
-            }
-            let focus_id = entries.first().map(|e| e.pack.id.clone());
-            Ok(Some(HostSetupResult::Imported { entries, focus_id }))
         }
     }
 }
@@ -258,17 +146,17 @@ fn main() -> ExitCode {
     let unattended = args.screenshot.is_some();
     let explicit_launch =
         args.data.is_some() || args.game.is_some() || args.level.is_some() || unattended;
-    let has_windy_bundle = windy_bundle().is_some();
+    let has_windy_bundle = ppc_app::host::windy_bundle().is_some();
 
     let (launcher_entries, initial_selected_id, data, default_game) = if explicit_launch {
         let mut default_game = Dataset::Gta;
         let saved = user_saved_data(configured);
         let data = if args.game == Some(Dataset::WindyCity) && args.data.is_none() {
-            windy_bundle()
+            ppc_app::host::windy_bundle()
         } else {
             saved.or_else(|| {
                 if args.game.is_none()
-                    && let Some(d) = windy_bundle()
+                    && let Some(d) = ppc_app::host::windy_bundle()
                 {
                     default_game = Dataset::WindyCity;
                     Some(d)
@@ -280,7 +168,8 @@ fn main() -> ExitCode {
         (Vec::new(), None, data, default_game)
     } else {
         let cfg = packs::load_config();
-        let entries = discover_launcher_entries(configured, &cfg);
+        let legacy = remember::load().map(|(p, _)| p);
+        let entries = ppc_app::host::discover_launcher_entries(configured, &cfg, legacy);
         (entries, cfg.last_selected, None, Dataset::WindyCity)
     };
 
@@ -297,6 +186,9 @@ fn main() -> ExitCode {
         setup: Some(setup),
         show_menu: args.game.is_none() && args.level.is_none() && !unattended,
         has_windy_bundle,
+        touch_controls: false,
+        phone_buzz: None,
+        pad_host: None,
         launcher_entries,
         initial_selected_id,
         game: args.game.unwrap_or(default_game),

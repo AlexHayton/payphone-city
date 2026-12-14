@@ -88,8 +88,16 @@ Windy City, captured from the desktop app on macOS:
 ## Setup
 
 1. Install Rust (stable) with `rustup`. The `rust-toolchain.toml` adds the
-   wasm target. You can build and play **Windy City** right away with no extra
-   downloads.
+   wasm target. Then run `sh tools/patch-crates.sh` once: it installs
+   [patch-crate](https://github.com/mokeyish/cargo-patch-crate) and makes the
+   patched copy of winit (see `patches/`) that Cargo builds with. Run it
+   again after `cargo clean`, and with `--force` after a patch changes. You
+   can build and play **Windy City** right away with no extra downloads.
+   The launcher's About screen shows the licences; the release builds also
+   list every Rust crate there, which `sh tools/crate-notices.sh` prepares
+   (it installs [cargo-about](https://github.com/EmbarkStudios/cargo-about)).
+   The web build keeps that text out of its bundle: it is a module of its
+   own, loaded the first time About opens.
 2. *(Optional, for the original 1997 cities)* Get the game: search for
    **GTA1 Director's Cut** and download it. It comes as a `.rar` or `.zip`;
    there is no need to unpack it.

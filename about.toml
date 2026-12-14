@@ -1,0 +1,33 @@
+# cargo-about (tools/crate-notices.sh): the Rust crates the game is built
+# from and their licences, for the launcher's About screen.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "0BSD",
+    # symphonia (kira's audio decoders): unmodified, source on crates.io.
+    "MPL-2.0",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# Our own crates (publish = false) are covered by LICENSE, not listed.
+private = { ignore = true }
+# Every platform a build ships for.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "wasm32-unknown-unknown",
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+]

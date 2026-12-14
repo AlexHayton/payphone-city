@@ -11,11 +11,14 @@ mod controls;
 mod game;
 mod gamepad;
 mod haptics;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod host;
 mod hud;
 mod impact;
 mod launcher;
 mod map_view;
 mod menu;
+mod notices;
 mod overlay;
 mod pause;
 #[cfg(test)]
@@ -23,6 +26,7 @@ mod popin;
 mod save;
 mod scene;
 mod sound;
+mod touch_pad;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -41,8 +45,13 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowId};
 
+pub use gamepad::{GamepadState, PadHost, Rumble};
 pub use launcher::preview::{PackPreview, generate_pack_preview};
+pub use notices::validate_http_url;
 pub use ppc_assets::DataPath;
+/// The Android activity, as `android_main` receives it.
+#[cfg(target_os = "android")]
+pub use winit::platform::android::activity::AndroidApp;
 
 use controls::Controls;
 use game::Game;
@@ -77,6 +86,7 @@ pub enum HostSetupAction {
     ChooseFolder,
     Dropped(std::path::PathBuf),
     RemovePath(std::path::PathBuf),
+    OpenUrl(String),
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -96,6 +106,34 @@ pub enum HostSetupResult {
 #[cfg(not(target_arch = "wasm32"))]
 pub type SetupHandler = fn(HostSetupAction) -> Result<Option<HostSetupResult>, String>;
 
+/// What a host's own async work (Android's file picker) tells the game.
+#[cfg(not(target_arch = "wasm32"))]
+pub enum HostEvent {
+    /// Show (or, with `None`, clear) the launcher's busy line and bar.
+    Progress(Option<String>, Option<f32>),
+    /// Game files arrived, as if dropped on the window: import them.
+    Picked(std::path::PathBuf),
+    /// The work failed: say why in the launcher.
+    Failed(String),
+}
+
+/// Sends [`HostEvent`]s to the running game, from any thread.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone)]
+pub struct HostEvents(EventLoopProxy<UserEvent>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl HostEvents {
+    /// Returns false once the game has ended.
+    pub fn send(&self, event: HostEvent) -> bool {
+        self.0.send_event(UserEvent::Host(event)).is_ok()
+    }
+}
+
+/// A host's phone vibrator: buzz for `ms` milliseconds at `amplitude`
+/// (`1..=255`; a vibrator without strength control ignores it).
+pub type PhoneBuzz = fn(u32, u8);
+
 /// Start-up options.
 #[derive(Clone)]
 pub struct AppConfig {
@@ -114,6 +152,16 @@ pub struct AppConfig {
     pub initial_selected_id: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
     pub setup: Option<SetupHandler>,
+    /// Draw the on-screen touch controls in the game (Android). The web
+    /// page draws its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub touch_controls: bool,
+    /// The phone's vibrator (Android), for the Vibration option.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub phone_buzz: Option<PhoneBuzz>,
+    /// Gamepads the host reads itself (Android), in place of gilrs.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub pad_host: Option<gamepad::PadHost>,
     /// `--nohd`: ignore HD packs even if present.
     pub no_hd: bool,
     /// Save the first frame of the city here as a PNG, then quit. Native only.
@@ -137,6 +185,12 @@ impl Default for AppConfig {
             initial_selected_id: None,
             #[cfg(not(target_arch = "wasm32"))]
             setup: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            touch_controls: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            phone_buzz: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            pad_host: None,
             no_hd: false,
             screenshot: None,
             size: (1280, 800),
@@ -176,6 +230,11 @@ enum UserEvent {
     Pause,
     #[cfg(target_arch = "wasm32")]
     Map,
+    /// The web page's About button.
+    #[cfg(target_arch = "wasm32")]
+    About,
+    #[cfg(not(target_arch = "wasm32"))]
+    Host(HostEvent),
 }
 
 struct App {
@@ -217,6 +276,8 @@ struct App {
     /// The Vibration option: gamepad rumble and phone buzz for game events.
     vibration: bool,
     phone_haptics: haptics::PhoneHaptics,
+    /// The on-screen touch controls, where the app draws them itself.
+    touch: Option<touch_pad::TouchUi>,
     /// Shown in the overlay: why there is no city, for instance.
     status: String,
     started: Instant,
@@ -266,6 +327,10 @@ impl App {
             entries
         };
 
+        #[cfg(not(target_arch = "wasm32"))]
+        let (phone_buzz, pad_host) = (config.phone_buzz, config.pad_host);
+        #[cfg(target_arch = "wasm32")]
+        let (phone_buzz, pad_host) = (None, None);
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut app = Self {
             config,
@@ -300,9 +365,10 @@ impl App {
             game: None,
             hud: None,
             controls: Controls::new(Vec3::new(centre, centre, 128.0)),
-            gamepad: gamepad::GamepadInput::new(),
+            gamepad: gamepad::GamepadInput::new(pad_host),
             vibration: true,
-            phone_haptics: haptics::PhoneHaptics::new(),
+            phone_haptics: haptics::PhoneHaptics::new(phone_buzz),
+            touch: None,
             status: String::new(),
             started: Instant::now(),
             last_frame: Instant::now(),
@@ -314,8 +380,46 @@ impl App {
         {
             let focus = app.config.initial_selected_id.clone();
             app.rebuild_native_launcher(focus.as_deref());
+            if app.config.touch_controls {
+                app.touch = Some(touch_pad::TouchUi::new());
+            }
         }
         app
+    }
+
+    /// A chapter is being played with nothing over it (or not): the touch
+    /// controls show only then.
+    fn set_playing(&mut self, playing: bool) {
+        #[cfg(target_arch = "wasm32")]
+        web::set_playing(playing);
+        if let Some(t) = self.touch.as_mut() {
+            t.playing = playing;
+            if !playing {
+                let out = t.pad.release_all();
+                self.apply_touch(out);
+            }
+        }
+    }
+
+    /// Carry out what the on-screen controls asked for.
+    fn apply_touch(&mut self, out: Vec<touch_pad::Output>) {
+        use touch_pad::Output;
+        for o in out {
+            match o {
+                Output::Button(b, down) => self.controls.touch(b, down),
+                Output::Stick { right, x, y } => self.controls.touch_stick(right, x, y),
+                Output::Pause => {
+                    if self.game.is_some() && self.menu.is_none() && !self.in_launcher {
+                        self.pause_game();
+                    }
+                }
+                Output::Map => {
+                    if !self.in_launcher {
+                        self.open_map();
+                    }
+                }
+            }
+        }
     }
 
     fn create_window(&mut self, event_loop: &ActiveEventLoop) {
@@ -390,9 +494,9 @@ impl App {
             w.set_title(TITLE);
             w.request_redraw();
         }
+        self.set_playing(false);
         #[cfg(target_arch = "wasm32")]
         {
-            web::set_playing(false);
             web::set_in_launcher(true);
             if let Some((_, src)) = self.web_sources.get("windy") {
                 self.audio
@@ -601,6 +705,16 @@ impl App {
                     self.rebuild_web_launcher(None);
                 }
             }
+            LauncherAction::OpenUrl(url) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.run_host_action(HostSetupAction::OpenUrl(url));
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    web::open_url(&url);
+                }
+            }
         }
     }
 
@@ -665,6 +779,9 @@ impl App {
         self.vibration = options.vibration;
         #[cfg(target_arch = "wasm32")]
         web::set_classic_controls(options.classic_controls);
+        if let Some(t) = self.touch.as_mut() {
+            t.ctx.classic = options.classic_controls;
+        }
         self.music_mode = options.music_mode;
         self.audio.radio.music_mode = options.music_mode;
         self.text_speed = options.text_speed;
@@ -691,8 +808,7 @@ impl App {
             self.hud = None;
             self.source = None;
             self.status.clear();
-            #[cfg(target_arch = "wasm32")]
-            web::set_playing(false);
+            self.set_playing(false);
             let menu = menu::Menu::new(src, Some(self.config.game));
             self.config.game = menu.dataset;
             self.apply_options(&menu.save.career.options);
@@ -799,8 +915,7 @@ impl App {
         self.audio.pause_game(false);
         self.controls.paused = false;
         self.last_frame = Instant::now();
-        #[cfg(target_arch = "wasm32")]
-        web::set_playing(true);
+        self.set_playing(true);
     }
 
     fn pause_game(&mut self) {
@@ -809,8 +924,7 @@ impl App {
         self.audio.pause_game(true);
         self.pause.open_root();
         self.refresh_slots();
-        #[cfg(target_arch = "wasm32")]
-        web::set_playing(false);
+        self.set_playing(false);
     }
 
     /// Open the Map Screen straight from gameplay; closing it returns to play.
@@ -822,8 +936,7 @@ impl App {
             self.controls.clear_held();
             self.audio.pause_game(true);
             self.pause.open_map(&g.world, true);
-            #[cfg(target_arch = "wasm32")]
-            web::set_playing(false);
+            self.set_playing(false);
         }
     }
 
@@ -993,8 +1106,12 @@ impl App {
         self.pause.close();
         self.pause.map.invalidate_texture();
         self.game = Some(game);
+        // `set_playing`, inline: the GPU is borrowed.
         #[cfg(target_arch = "wasm32")]
         web::set_playing(true);
+        if let Some(t) = self.touch.as_mut() {
+            t.playing = true;
+        }
         let (hud_fonts, fxt) = self.pending_hud.take().unwrap_or_default();
         let hud_filter = self
             .overlay
@@ -1064,7 +1181,7 @@ impl App {
         let now = Instant::now();
         let elapsed = now - self.last_frame;
         self.last_frame = now;
-        let gp_nav = self.gamepad.poll();
+        let mut gp_nav = self.gamepad.poll();
         if gp_nav.any() || self.gamepad.state.any_input() {
             self.audio.unlock();
         }
@@ -1076,6 +1193,9 @@ impl App {
         // Gamepad Start toggles pause during gameplay.
         if gp_nav.pause && self.menu.is_none() && !self.pause.open && self.game.is_some() {
             self.pause_game();
+            // The press opened the menu: it must not reach the menu as
+            // Escape this frame, and close it again.
+            gp_nav.pause = false;
         }
         // Direct Map hotkey (`M` by default) or gamepad Select: open the Map Screen straight from gameplay.
         if self.controls.take_map_toggle() || gp_nav.map {
@@ -1096,19 +1216,30 @@ impl App {
                     driving: g.world.doing == ppc_sim::world::Doing::Driving,
                     driving_tank: g.world.driving_tank(),
                 });
-        #[cfg(target_arch = "wasm32")]
         if self.menu.is_none()
             && !pause_open
             && let Some(g) = &self.game
         {
-            web::set_weapon_choice(g.world.arms.can_cycle());
-            web::set_control_mode(if play_ctx.driving_tank {
-                "tank"
+            let mode = if play_ctx.driving_tank {
+                touch_pad::Mode::Tank
             } else if play_ctx.driving {
-                "car"
+                touch_pad::Mode::Car
             } else {
-                "foot"
-            });
+                touch_pad::Mode::Foot
+            };
+            #[cfg(target_arch = "wasm32")]
+            {
+                web::set_weapon_choice(g.world.arms.can_cycle());
+                web::set_control_mode(match mode {
+                    touch_pad::Mode::Tank => "tank",
+                    touch_pad::Mode::Car => "car",
+                    touch_pad::Mode::Foot => "foot",
+                });
+            }
+            if let Some(t) = self.touch.as_mut() {
+                t.ctx.mode = mode;
+                t.ctx.weapon_choice = g.world.arms.can_cycle();
+            }
         }
         if let (Some(g), Some((_, surface))) = (self.game.as_ref(), self.gfx.as_ref()) {
             let pos = ppc_render::sprites::from_sim(g.world.player_pos());
@@ -1215,6 +1346,37 @@ impl App {
                 .update(dt, frame.map(|(f, _)| (f.follow.pos, f.zoom)), ceiling);
         }
 
+        if self.touch.is_some()
+            && let (Some((_, surface)), Some(window)) = (self.gfx.as_ref(), self.window.as_ref())
+        {
+            let (w, h) = surface.size();
+            let scale = window.scale_factor() as f32;
+            #[cfg(target_os = "android")]
+            let insets = android_insets(event_loop, w, h, scale);
+            let pad_in_use = self.controls.last_device == controls::InputDevice::Gamepad;
+            if let Some(t) = self.touch.as_mut() {
+                #[cfg(target_os = "android")]
+                {
+                    t.insets = insets;
+                }
+                t.pad_in_use = pad_in_use;
+                let out = t.update(w, h, scale);
+                self.apply_touch(out);
+            }
+        }
+
+        // While a gamepad is in use the touch controls hide, until the next
+        // touch. The native ones are told above.
+        #[cfg(target_arch = "wasm32")]
+        web::set_pad_in_use(self.controls.last_device == controls::InputDevice::Gamepad);
+
+        // The menus name keys only for a player who has them.
+        let touch_labels = self.controls.last_device == controls::InputDevice::Touch;
+        self.pause.touch_labels = touch_labels;
+        if let Some(menu) = self.menu.as_mut() {
+            menu.touch_labels = touch_labels;
+        }
+
         let in_launcher = self.in_launcher;
         let Some((gpu, surface)) = self.gfx.as_mut() else {
             return;
@@ -1276,6 +1438,15 @@ impl App {
         let source = self.source.as_deref();
         let bindings = &mut self.controls.bindings;
         let can_return_to_title = source.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let touch_hud = (web::brief_inset(), web::hud_row());
+        #[cfg(not(target_arch = "wasm32"))]
+        let touch_hud = self.touch.as_ref().map_or((0.0, [0.0; 2]), |t| t.hud());
+        let touch_draw = self
+            .touch
+            .as_ref()
+            .and_then(|t| t.layout().map(|l| (l, &t.pad, t.ctx.mode)));
+        let mut hud_row_top = None;
         let outcome = surface.frame(gpu, |encoder, view| {
             match scene.as_mut() {
                 Some(s) => {
@@ -1289,7 +1460,21 @@ impl App {
                     }
                     s.draw(gpu, encoder, view, size, &camera, seconds, &extra);
                     if let (Some(h), Some(g)) = (hud, game) {
-                        s.draw_hud(gpu, encoder, view, size, h, &g.world, paused && !pause.open);
+                        let top = s.draw_hud(
+                            gpu,
+                            encoder,
+                            view,
+                            size,
+                            h,
+                            &g.world,
+                            paused && !pause.open,
+                            touch_hud,
+                        );
+                        // Hidden, the row keeps its last place, so it is
+                        // right when it returns.
+                        if touch_hud.1[1] > 0.0 {
+                            hud_row_top = Some(top);
+                        }
                     }
                 }
                 None => ppc_render::clear(encoder, view, scene::SKY),
@@ -1317,6 +1502,7 @@ impl App {
                     reticle,
                     cursor: self.controls.cursor.map(|p| p.to_array()),
                     gamepad_nav: gp_nav,
+                    touch: touch_draw,
                 };
                 let pause_draw = match (pause_art.as_mut(), source, game, scene.as_ref()) {
                     (Some(art), Some(src), Some(g), Some(s)) if pause.open => {
@@ -1346,6 +1532,13 @@ impl App {
                 );
             }
         });
+        if let Some(top) = hud_row_top {
+            #[cfg(target_arch = "wasm32")]
+            web::set_hud_row_top(top);
+            if let Some(t) = self.touch.as_mut() {
+                t.ctx.hud_row_top = top;
+            }
+        }
         let sounds = self.pause.drain_sounds();
         self.menu_feedback(sounds, self.vibration);
         if self.pause.take_bindings_changed()
@@ -1616,6 +1809,7 @@ impl App {
                 hud,
                 &game.world,
                 self.controls.paused,
+                (0.0, [0.0; 2]),
             );
         }
         gpu.queue.submit([encoder.finish()]);
@@ -1644,6 +1838,23 @@ impl App {
 
 impl ApplicationHandler<UserEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        // Android: back from the background, with a new native window
+        // behind the same winit window.
+        if let (Some(w), Some((gpu, surface))) = (self.window.clone(), self.gfx.as_mut())
+            && !surface.is_attached()
+        {
+            let size = w.inner_size();
+            match surface.attach(gpu, w.clone(), size.width, size.height) {
+                Ok(()) => {
+                    self.audio.set_suspended(false);
+                    self.last_frame = Instant::now();
+                    self.set_occluded(event_loop, false);
+                    w.request_redraw();
+                }
+                Err(e) => log::error!("could not draw to the window again: {e}"),
+            }
+            return;
+        }
         if self.window.is_none() {
             if self.config.no_hd {
                 log::info!("HD packs disabled (--nohd)");
@@ -1673,6 +1884,22 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
         }
+    }
+
+    /// Android: the app went to the background and its native window is
+    /// going away. Drop the swapchain, silence the sound, and pause a game
+    /// in progress so the player comes back to the pause menu.
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some((_, surface)) = self.gfx.as_mut() {
+            surface.detach();
+        }
+        if self.game.is_some() && self.menu.is_none() && !self.in_launcher && !self.pause.open {
+            self.pause_game();
+        }
+        self.controls.clear_held();
+        self.audio.set_suspended(true);
+        self.occluded = true;
+        event_loop.set_control_flow(ControlFlow::Wait);
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
@@ -1766,6 +1993,30 @@ impl ApplicationHandler<UserEvent> for App {
                     w.request_redraw();
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::Host(event) => {
+                match event {
+                    HostEvent::Progress(msg, progress) => {
+                        // The copy's progress shows under the cards, which
+                        // the import dialog would hide.
+                        if msg.is_some() {
+                            self.launcher.import_modal_open = false;
+                        }
+                        self.launcher.set_loading(msg, progress);
+                    }
+                    HostEvent::Picked(path) => {
+                        self.launcher.set_loading(None, None);
+                        self.run_host_action(HostSetupAction::Dropped(path));
+                    }
+                    HostEvent::Failed(msg) => {
+                        self.launcher.set_loading(None, None);
+                        self.status = msg;
+                    }
+                }
+                if let Some(w) = &self.window {
+                    w.request_redraw();
+                }
+            }
             #[cfg(target_arch = "wasm32")]
             UserEvent::LauncherProgress(msg, progress) => {
                 self.launcher.set_loading(msg, progress);
@@ -1794,6 +2045,12 @@ impl ApplicationHandler<UserEvent> for App {
                     self.open_map();
                 }
             }
+            #[cfg(target_arch = "wasm32")]
+            UserEvent::About => {
+                if self.in_launcher {
+                    self.launcher.open_about_from_page();
+                }
+            }
             UserEvent::Touch(b, down) => {
                 if !self.in_launcher && self.menu.is_none() && !self.pause.open {
                     self.controls.touch(b, down)
@@ -1808,6 +2065,8 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        #[cfg(target_os = "android")]
+        let event = back_is_escape(event);
         if matches!(
             event,
             WindowEvent::KeyboardInput {
@@ -1854,8 +2113,7 @@ impl ApplicationHandler<UserEvent> for App {
             {
                 if !self.pause.open {
                     self.resume();
-                    #[cfg(target_arch = "wasm32")]
-                    web::set_playing(true);
+                    self.set_playing(true);
                 }
                 return;
             }
@@ -1888,6 +2146,25 @@ impl ApplicationHandler<UserEvent> for App {
                     self.request_load(None);
                     return;
                 }
+            }
+        }
+        if let WindowEvent::Touch(t) = &event
+            && let Some(ui) = self.touch.as_mut()
+        {
+            let phase = match t.phase {
+                winit::event::TouchPhase::Started => touch_pad::Phase::Started,
+                winit::event::TouchPhase::Moved => touch_pad::Phase::Moved,
+                winit::event::TouchPhase::Ended => touch_pad::Phase::Ended,
+                winit::event::TouchPhase::Cancelled => touch_pad::Phase::Cancelled,
+            };
+            let scale = self
+                .window
+                .as_ref()
+                .map_or(1.0, |w| w.scale_factor() as f32);
+            let at = egui::pos2(t.location.x as f32, t.location.y as f32);
+            if let Some(out) = ui.touch(t.id, phase, at, scale) {
+                self.apply_touch(out);
+                return;
             }
         }
         if let (Some(o), Some(w)) = (self.overlay.as_mut(), self.window.as_ref())
@@ -1963,8 +2240,18 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-        // While hidden, the loop wakes every OCCLUDED_PROBE to try again.
+        #[cfg(target_os = "android")]
+        if EXIT_REQUESTED.load(std::sync::atomic::Ordering::SeqCst) {
+            log::info!("activity destroyed; ending the game");
+            _event_loop.exit();
+            return;
+        }
+        // While hidden, the loop wakes every OCCLUDED_PROBE to try again;
+        // not while suspended (Android), when there is nothing to draw to
+        // until `resumed`.
+        let attached = self.gfx.as_ref().is_none_or(|(_, s)| s.is_attached());
         if self.occluded
+            && attached
             && let Some(w) = &self.window
         {
             w.request_redraw();
@@ -2083,11 +2370,37 @@ impl NativeLoop {
             .map(NativeLoop)
     }
 
+    /// The event loop of the Android activity `app`.
+    #[cfg(target_os = "android")]
+    pub fn android(app: AndroidApp) -> Result<Self, winit::error::EventLoopError> {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        EventLoop::<UserEvent>::with_user_event()
+            .with_android_app(app)
+            .build()
+            .map(NativeLoop)
+    }
+
+    /// A sender for the host's own async work to reach the game.
+    pub fn host_events(&self) -> HostEvents {
+        HostEvents(self.0.create_proxy())
+    }
+
     /// Run the game in a native window until it closes.
     pub fn run(self, config: AppConfig) -> Result<(), winit::error::EventLoopError> {
         let mut app = App::new(config, self.0.create_proxy());
         self.0.run_app(&mut app)
     }
+}
+
+#[cfg(target_os = "android")]
+static EXIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// End the event loop at its next turn: Android is destroying the activity,
+/// and its main thread waits for `android_main` to return (winit 0.30 does
+/// not pass that on). Safe to call from any thread.
+#[cfg(target_os = "android")]
+pub fn request_exit() {
+    EXIT_REQUESTED.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// Run the game in a native window until it closes.
@@ -2147,6 +2460,10 @@ pub fn run_web(canvas_id: &str) {
         let _ = proxy.send_event(UserEvent::Map);
     });
     let proxy = event_loop.create_proxy();
+    web::set_about_sink(move || {
+        let _ = proxy.send_event(UserEvent::About);
+    });
+    let proxy = event_loop.create_proxy();
     web::set_touch_sink(move |b, down| {
         let _ = proxy.send_event(UserEvent::Touch(b, down));
     });
@@ -2159,6 +2476,47 @@ pub fn run_web(canvas_id: &str) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// The edges of the window the system draws over (status and navigation
+/// bars, a display cutout), in points: left, top, right, bottom.
+#[cfg(target_os = "android")]
+fn android_insets(event_loop: &ActiveEventLoop, width: u32, height: u32, scale: f32) -> [f32; 4] {
+    use winit::platform::android::ActiveEventLoopExtAndroid;
+    let r = event_loop.android_app().content_rect();
+    if r.right <= r.left || r.bottom <= r.top {
+        return [0.0; 4];
+    }
+    let scale = scale.max(0.1);
+    [
+        r.left as f32,
+        r.top as f32,
+        width as f32 - r.right as f32,
+        height as f32 - r.bottom as f32,
+    ]
+    .map(|v| v.max(0.0) / scale)
+}
+
+/// Android's Back button (or gesture) does what Escape does: pause, and
+/// back out of menus.
+#[cfg(target_os = "android")]
+fn back_is_escape(event: WindowEvent) -> WindowEvent {
+    match event {
+        WindowEvent::KeyboardInput {
+            device_id,
+            mut event,
+            is_synthetic,
+        } if event.logical_key == Key::Named(NamedKey::BrowserBack) => {
+            event.logical_key = Key::Named(NamedKey::Escape);
+            event.physical_key = PhysicalKey::Code(KeyCode::Escape);
+            WindowEvent::KeyboardInput {
+                device_id,
+                event,
+                is_synthetic,
+            }
+        }
+        other => other,
+    }
+}
+
 fn load_window_icon() -> Option<winit::window::Icon> {
     const ICON_PNG: &[u8] = include_bytes!("../../../assets/icon/payphone-city-64.png");
     let mut decoder = png::Decoder::new(std::io::Cursor::new(ICON_PNG));
