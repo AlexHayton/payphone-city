@@ -6752,6 +6752,231 @@ fn cops(w: &World, kind: u8) -> usize {
 /// Too far (more than 40 blocks) from (28, 28) to send reinforcements.
 const FAR_STATION: (u8, u8) = (60, 60);
 
+// A pedestrian four blocks south of an eastbound street. The nearer
+// parallel road is cut off on both sides of the player.
+fn pursuit_streets() -> World {
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..60, 24..36);
+    for x in 5..60 {
+        for y in 24..36 {
+            let tile = match y {
+                26 => ROAD | 0x08,
+                28 if !(27..=37).contains(&x) => ROAD | 0x04,
+                _ => PAVEMENT,
+            };
+            b.set(x, y, 2, block(tile));
+        }
+    }
+    let mut w = world(&b, south(32, 30));
+    w.cars.push(cop_car());
+    w.traffic.clear();
+    w.traffic.fleet_cap = 0;
+    w.traffic.set_view_blocks(8);
+    w.traffic.set_wanted(4, false);
+    w.traffic
+        .set_player(true, w.player.x.into(), w.player.y.into(), 0, 2, 0);
+    w.traffic.cop_countdown = 1;
+    w
+}
+
+fn pursuit_across(surface: u16) -> World {
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 4..45, 10..21);
+    for x in 4..45 {
+        for y in 10..21 {
+            let kind = if x < 14 { ROAD | 8 } else { surface };
+            b.set(x, y, 2, block(kind));
+        }
+    }
+    let mut w = world(&b, south(28, 15));
+    w.cars.push(cop_car());
+    let t = &mut w.traffic;
+    t.clear();
+    t.fleet_cap = 0;
+    t.set_view_blocks(12);
+    t.cop_place(&w.map, &w.cars, 10, 15, 2, 64, 2).unwrap();
+    t.set_wanted(1, false);
+    t.set_player(true, centre(28), centre(15), 0, 2, 0);
+    t.cop_countdown = 2000;
+    w
+}
+
+#[test]
+fn an_existing_patrol_can_cross_a_plaza_or_go_against_the_arrows() {
+    for surface in [PAVEMENT, FIELD, ROAD | 4] {
+        let mut w = pursuit_across(surface);
+        let mut out = None;
+        for i in 0..600 {
+            w.traffic.step(&w.map, &w.cars, centre(28), centre(15));
+            if let Some((x, y, layer, _)) = w.traffic.take_cop_out() {
+                assert_eq!(layer, 2);
+                assert!((x - centre(28)).abs().max((y - centre(15)).abs()) < 5 << 21);
+                out = Some(i);
+                break;
+            }
+        }
+        assert!(
+            out.is_some(),
+            "surface {surface}, car at {:?}",
+            w.traffic.cars[0].block()
+        );
+    }
+}
+
+#[test]
+fn stalled_patrol_retries_then_yields_its_slot_without_disappearing() {
+    let mut w = pursuit_across(FIELD);
+    let t = &mut w.traffic;
+    let serial = t.cars[0].serial;
+    for tick in 0..560 {
+        // Simulate a traffic jam that outlasts both retries.
+        t.cars[0].speed = 0;
+        t.cars[0].top = 0;
+        t.cars[0].cruise = 1;
+        t.step(&w.map, &w.cars, centre(18), centre(15));
+        if tick < 500 {
+            assert_eq!(t.stat_cops_released, 0);
+        }
+    }
+    assert_eq!(t.stat_cops_released, 1);
+    assert_eq!(t.n_cop_chasing, 0);
+    assert!(t.live().any(|c| c.serial == serial && c.cop == 1));
+    t.set_wanted(0, false);
+    t.step(&w.map, &w.cars, centre(18), centre(15));
+    t.set_wanted(1, false);
+    t.step(&w.map, &w.cars, centre(18), centre(15));
+    assert_eq!(t.n_cop_chasing, 1);
+}
+
+#[test]
+fn a_brief_jam_does_not_cancel_a_pursuit_or_change_a_restored_route() {
+    let mut w = pursuit_across(PAVEMENT);
+    for _ in 0..100 {
+        w.traffic.cars[0].cruise = 1;
+        w.traffic.cars[0].speed = 0;
+        w.traffic.step(&w.map, &w.cars, centre(28), centre(15));
+    }
+    let mut restored = pursuit_across(PAVEMENT);
+    restored
+        .restore_checkpoint(&w.checkpoint().unwrap())
+        .unwrap();
+    for _ in 0..450 {
+        for city in [&mut w, &mut restored] {
+            city.traffic
+                .step(&city.map, &city.cars, centre(28), centre(15));
+        }
+        assert_eq!(w.hash(), restored.hash());
+        if w.traffic.cop_out_req.is_some() {
+            break;
+        }
+    }
+    assert_eq!(w.traffic.stat_cops_released, 0);
+    assert!(w.traffic.cop_out_req.is_some());
+}
+
+#[test]
+fn a_cop_uses_the_other_door_when_the_kerb_is_fenced() {
+    let mut w = pursuit_streets();
+    let t = &mut w.traffic;
+    let i = t.cop_place(&w.map, &w.cars, 32, 26, 2, 64, 2).unwrap();
+    t.cars[i].speed = 0;
+    w.map.set_door_wall(32, 26, 2, true, true);
+    for _ in 0..40 {
+        t.step(&w.map, &w.cars, centre(32), centre(30));
+        if let Some((_, y, z, _)) = t.take_cop_out() {
+            assert!(y > centre(26));
+            assert_eq!(z, 2);
+            return;
+        }
+    }
+    panic!("officer did not use the clear side");
+}
+
+#[test]
+fn an_officer_cancels_the_exit_when_the_player_drives_away() {
+    let (map, cars, mut t) = chase_fleet(31, 13, 64);
+    t.set_wanted(1, true);
+    let mut x = centre(34);
+    for _ in 0..12 {
+        t.set_player(true, x, centre(13), 0, 2, 16);
+        t.step(&map, &cars, x, centre(13));
+    }
+    assert!(the_cop(&t).cop_wait > 0);
+    for _ in 0..60 {
+        x += 4 << 16;
+        t.set_player(true, x, centre(13), 4 << 16, 2, 16);
+        t.step(&map, &cars, x, centre(13));
+        assert!(t.take_cop_out().is_none());
+    }
+    assert_eq!(the_cop(&t).cop_wait, 0);
+}
+
+#[test]
+fn foot_dispatch_respects_each_wanted_level_and_stands_down() {
+    for level in 1..=4 {
+        let mut w = pursuit_streets();
+        let t = &mut w.traffic;
+        t.set_wanted(level, false);
+        for x in [16, 20, 24, 28] {
+            t.cop_place(&w.map, &w.cars, x, 26, 2, 64, 1).unwrap();
+        }
+        t.cop_countdown = 1000;
+        t.step(&w.map, &w.cars, centre(32), centre(30));
+        assert_eq!(t.n_cop_chasing, level);
+        t.set_wanted(0, false);
+        t.step(&w.map, &w.cars, centre(32), centre(30));
+        assert_eq!(t.n_cop_chasing, 0);
+        assert_eq!(t.n_cop_patrol, 4);
+    }
+}
+
+#[test]
+fn a_foot_reinforcement_uses_the_connected_lane_facing_the_approach() {
+    let mut w = pursuit_streets();
+    w.traffic
+        .step(&w.map, &w.cars, w.player.x.into(), w.player.y.into());
+    assert_eq!(w.traffic.stat_cops_made, 1);
+    let c = w.traffic.live().find(|c| c.cop == 2).unwrap();
+    assert_eq!(c.block(), (18, 26));
+    assert_eq!(c.angle, 64);
+    assert!(!c.path.is_empty());
+    assert_eq!(c.dest_y, 26);
+    assert!((c.dest_x - 32).abs() <= 4);
+}
+
+#[test]
+fn a_foot_reinforcement_cannot_drive_through_a_closed_gate() {
+    let mut w = pursuit_streets();
+    // Close the crossing all the way across the plaza. A lane-only
+    // roadblock can now be bypassed over pavement from either side.
+    for y in 24..36 {
+        for x in [26, 38] {
+            w.map.set_door_wall(x, y, 2, false, true);
+        }
+    }
+    w.traffic
+        .step(&w.map, &w.cars, w.player.x.into(), w.player.y.into());
+    assert_eq!(w.traffic.stat_cops_made, 0);
+}
+
+#[test]
+fn a_wall_between_the_street_and_player_blocks_the_foot_approach() {
+    let mut w = pursuit_streets();
+    for x in 5..60 {
+        w.map.set_door_wall(x, 29, 2, true, true);
+    }
+    w.traffic
+        .step(&w.map, &w.cars, w.player.x.into(), w.player.y.into());
+    assert_eq!(w.traffic.stat_cops_made, 0);
+    for x in 5..60 {
+        w.map.set_door_wall(x, 29, 2, true, false);
+    }
+    w.traffic.cop_countdown = 1;
+    w.traffic
+        .step(&w.map, &w.cars, w.player.x.into(), w.player.y.into());
+    assert_eq!(w.traffic.stat_cops_made, 1);
+}
+
 #[test]
 fn patrol_cars_give_chase_at_a_wanted_level_and_go_back_on_patrol_when_it_drops() {
     let mut w = city_world(FAR_STATION, south(28, 28));
