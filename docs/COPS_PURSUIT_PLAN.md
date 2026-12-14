@@ -1,13 +1,24 @@
 # Hybrid police pursuit
 
-## Original replay observations
+## Run the regression
 
-The source autosave is section 102, tick 32,378. The player is on foot at
-(138, 90) with four wanted heads. Five cars are already pursuing. In the
-original checkpoint replay, four had empty routes throughout 6,000 idle ticks.
-The game dispatched 14 more cars, 12 from the road at y = 72. No pursuer got
-closer than 18 blocks, measured by the larger axis difference. At 140/3 ticks
-per second, 6,000 ticks span about 129 seconds. Two minutes is 5,600 ticks.
+The synthetic pursuit test runs with the regular simulation suite. To run it alone:
+
+```sh
+cargo test -p ppc-sim --test synthetic a_patrol_reaches_a_stationary_player_and_finishes_on_foot
+```
+
+Three pursuing patrols start west of a stationary player with four wanted heads.
+The synthetic plaza has a disconnected lane nearby and a connected road four
+blocks away. The test steps the full world until a patrol reaches a clear
+approach on the player's level, its driver dismounts, and a live officer comes
+within two blocks. The deadline is 5,600 ticks (two simulated minutes).
+
+### Original replay observations
+
+In the original checkpoint replay, four of five pursuing cars had empty routes
+throughout 6,000 idle ticks. The game dispatched 14 more cars and no pursuer
+got closer than 18 blocks along the larger axis.
 
 The nearest road is four blocks north. The original destination search in
 `traffic/mod.rs` looked only two blocks around the player. Expanding that
@@ -112,9 +123,9 @@ that the original uses the same rules.
 
 ## Acceptance checks
 
-- [x] Verify the private replay with a same-level arrival,
+- [x] Replace the private replay baseline in the synthetic suite with a same-level arrival,
   dismount and a live officer within two blocks before 5,600 ticks.
-  In the release run, car 47 arrived at tick 281 and its driver got out at
+  In the original release replay, car 47 arrived at tick 281 and its driver got out at
   301. An officer reached two blocks at tick 407, about 8.7 seconds.
 - [x] Track stalled time, releases and spawn origins. The replay recorded
   179 ticks on the longest stall counter, zero releases and one reinforcement

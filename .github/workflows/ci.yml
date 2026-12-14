@@ -26,6 +26,13 @@ env:
   RUSTUP_TOOLCHAIN: stable
 
 jobs:
+  fixtures:
+    name: Check binary fixtures and game data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/check-fixtures.py
+
   fmt:
     name: Format
     runs-on: ubuntu-latest

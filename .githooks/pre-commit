@@ -1,44 +1,7 @@
 #!/bin/sh
 set -eu
 
-# ---------------------------------------------------------------------------
-# Refuse to commit game data or probe captures.
-#
-# .gitignore already keeps these out, but `git add -f`, a renamed file or a
-# copy outside the ignored folders gets past it. This check looks at every
-# file the commit adds, copies, changes or renames to, whatever its folder,
-# and matches names case-insensitively. Deleting such a file is allowed.
-# ---------------------------------------------------------------------------
-
-# Proprietary data of the original game.
-game_data='\.(cmp|fxt|g24|sdt|raw|exe)$'
-# Guest RAM dumps (the probe's `memdump` writes NAME.bin), DOSBox-X
-# savestates, other memory dumps, and the probe's capture/savestate folders.
-captures='\.(bin|dmp|dump|mem|sav)$|(^|/)tools/dosprobe/(out|states)/'
-
-staged=$(git diff --cached --name-only --diff-filter=ACMRT -z | tr '\0' '\n')
-
-blocked_data=$(printf '%s\n' "$staged" | grep -iE "$game_data" || true)
-blocked_dumps=$(printf '%s\n' "$staged" | grep -iE "$captures" | grep -viE "$game_data" || true)
-
-if [ -n "$blocked_data$blocked_dumps" ]; then
-    {
-        echo "pre-commit: commit refused: it would add files that must stay local."
-        if [ -n "$blocked_data" ]; then
-            echo
-            echo "Original game data (.cmp .fxt .g24 .sdt .raw .exe):"
-            printf '%s\n' "$blocked_data" | sed 's/^/    /'
-        fi
-        if [ -n "$blocked_dumps" ]; then
-            echo
-            echo "RAM/memory dumps, savestates or probe captures:"
-            printf '%s\n' "$blocked_dumps" | sed 's/^/    /'
-        fi
-        echo
-        echo "Unstage them with: git restore --staged -- <file>..."
-    } >&2
-    exit 1
-fi
+python3 tools/check-fixtures.py --staged
 
 if ! cargo fmt --all --check; then
     cargo fmt --all

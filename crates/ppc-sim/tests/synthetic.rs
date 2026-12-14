@@ -6931,6 +6931,55 @@ fn foot_dispatch_respects_each_wanted_level_and_stands_down() {
 }
 
 #[test]
+fn a_patrol_reaches_a_stationary_player_and_finishes_on_foot() {
+    let mut w = pursuit_streets();
+    w.score.force_level(4);
+    let (px, py) = w.player.block();
+    let mut patrols = Vec::new();
+    for x in [12, 17, 22] {
+        let slot = w
+            .traffic
+            .cop_place(&w.map, &w.cars, x, 26, 2, 64, 2)
+            .unwrap();
+        patrols.push((w.traffic.cars[slot].serial, false));
+    }
+
+    let mut dismounted = false;
+    for _ in 0..5_600 {
+        w.step(TickInput::new(Buttons::NONE));
+        assert_eq!(w.score.level, 4);
+        assert_eq!(w.player.block(), (px, py));
+        for (serial, arrived) in &mut patrols {
+            if let Some(c) = w.traffic.live().find(|c| c.serial == *serial) {
+                let (x, y) = c.block();
+                // The driver starts the exit timer only from a clear approach.
+                *arrived |= c.cop_wait > 0
+                    && c.layer == w.player.layer
+                    && (x - px).abs().max((y - py).abs()) <= ppc_sim::traffic::COP_NEAR_FOOT;
+                dismounted |= *arrived && c.abandoned && !c.wrecked;
+            }
+        }
+        if dismounted
+            && w.peds.p.iter().any(|p| {
+                p.alive
+                    && !p.corpse
+                    && p.cop
+                    && p.layer == w.player.layer
+                    && ((p.x >> 21) as i32 - px)
+                        .abs()
+                        .max(((p.y >> 21) as i32 - py).abs())
+                        <= 2
+            })
+        {
+            return;
+        }
+    }
+    panic!(
+        "Officer failed to reach the player: patrol arrivals {patrols:?}, dismounted {dismounted}"
+    );
+}
+
+#[test]
 fn a_foot_reinforcement_uses_the_connected_lane_facing_the_approach() {
     let mut w = pursuit_streets();
     w.traffic
