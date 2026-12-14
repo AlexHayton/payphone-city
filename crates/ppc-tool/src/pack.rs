@@ -1841,24 +1841,160 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         }
     }
 
-    // 6. Traffic Lights (SpriteCategory::TrafficLight: 4 sprites)
-    for (r, g, bl) in [(236, 48, 42), (246, 188, 44), (56, 212, 92), (52, 56, 62)] {
-        let mut pixels = vec![[0, 0, 0, 0]; 12 * 12];
-        for y in 2..10 {
-            for x in 2..10 {
-                pixels[y * 12 + x] = if x == 2 || x == 9 || y == 2 || y == 9 {
-                    [20, 22, 26, 255]
-                } else {
-                    [r, g, bl, 255]
-                };
+    // 6. Traffic Lights (SpriteCategory::TrafficLight: 16 sprites = 4 variants x 4 states
+    //    [Red, Green, Amber, Off] matching Light::sprite():
+    //      0..4:  2-lane right-pole cantilever mast arm (116x24, pole cap at local.x = +52)
+    //      4..8:  2-lane left-pole mirrored cantilever (116x24, pole cap at local.x = -52)
+    //      8..12: 1-lane right-pole compact cantilever (64x24, pole cap at local.x = +26)
+    //     12..16: 1-lane left-pole mirrored compact cantilever (64x24, pole cap at local.x = -26)
+    //    Unrotated, mast arm spans X with pole at one end, curved luminaire toward crossing (-Y),
+    //    corner signal head mounted on the pole corner, blue street-name sign & white lane signs,
+    //    and overhead yellow signal heads with glowing lenses facing approaching drivers (+Y).
+    let make_gantry_sprite = |w: usize, mirror: bool, lens_col: [u8; 3], off: bool| -> RgbaImage {
+        let h = 24usize;
+        let mut pixels = vec![[0, 0, 0, 0]; w * h];
+        let fill = |px: &mut [[u8; 4]], x0: i32, y0: i32, x1: i32, y1: i32, col: [u8; 4]| {
+            for yy in y0..=y1 {
+                for xx in x0..=x1 {
+                    if xx >= 0 && (xx as usize) < w && yy >= 0 && (yy as usize) < h {
+                        px[yy as usize * w + xx as usize] = col;
+                    }
+                }
             }
-        }
-        let tl = RgbaImage {
-            width: 12,
-            height: 12,
-            pixels,
         };
-        add_quantized_sprite(&mut b, SpriteCategory::TrafficLight, &tl)?;
+        let dark = [22, 26, 32, 255];
+        let steel_hi = [206, 214, 224, 255];
+        let steel_mid = [132, 142, 154, 255];
+        let steel_dk = [68, 74, 84, 255];
+        let y_hi = [242, 198, 56, 255];
+        let y_mid = [212, 166, 36, 255];
+        let y_dk = [148, 108, 18, 255];
+
+        let draw_head = |px: &mut [[u8; 4]], hx: i32, hy: i32, hw: i32| {
+            // Yellow Chicago housing + dark south visor + glowing active lens (+Y facing drivers)
+            fill(px, hx, hy, hx + hw - 1, hy + 8, dark);
+            fill(px, hx + 1, hy + 1, hx + hw - 2, hy + 6, y_mid);
+            fill(px, hx + 1, hy + 1, hx + hw - 2, hy + 2, y_hi);
+            fill(px, hx + hw - 2, hy + 2, hx + hw - 2, hy + 6, y_dk);
+            // Dark visor shroud on South (+Y)
+            fill(px, hx + 1, hy + 5, hx + hw - 2, hy + 10, dark);
+            let lc = [lens_col[0], lens_col[1], lens_col[2], 255];
+            let core = if off {
+                lc
+            } else {
+                [
+                    lens_col[0].saturating_add(44),
+                    lens_col[1].saturating_add(44),
+                    lens_col[2].saturating_add(44),
+                    255,
+                ]
+            };
+            fill(px, hx + 2, hy + 6, hx + hw - 3, hy + 9, lc);
+            fill(px, hx + 3, hy + 7, hx + hw - 4, hy + 8, core);
+        };
+
+        if w == 116 {
+            // 2-lane cantilever: pole cap centered at x=106..=113 (local.x = +52.0)
+            // Curved overhead luminaire arm & glowing LED lamp arching from pole
+            fill(&mut pixels, 108, 4, 111, 9, steel_dk);
+            fill(&mut pixels, 109, 4, 110, 9, steel_hi);
+            fill(&mut pixels, 97, 3, 108, 5, steel_dk);
+            fill(&mut pixels, 98, 3, 109, 4, steel_hi);
+            fill(&mut pixels, 91, 2, 97, 5, dark);
+            fill(&mut pixels, 92, 3, 96, 4, [246, 240, 206, 255]);
+
+            // Main tapered galvanized steel mast arm spanning x=3..111 along y=10..14 (center y=12)
+            fill(&mut pixels, 3, 10, 4, 14, steel_dk); // end cap
+            fill(&mut pixels, 5, 11, 39, 13, steel_mid);
+            fill(&mut pixels, 5, 11, 39, 11, steel_hi);
+            fill(&mut pixels, 40, 10, 109, 14, steel_mid);
+            fill(&mut pixels, 40, 10, 109, 11, steel_hi);
+            fill(&mut pixels, 40, 14, 109, 14, steel_dk);
+
+            // Round pole cap + clamp collar at corner (x=106..=113, y=8..=15)
+            fill(&mut pixels, 106, 8, 113, 15, dark);
+            fill(&mut pixels, 107, 9, 112, 14, steel_mid);
+            fill(&mut pixels, 108, 10, 111, 13, steel_hi);
+
+            // Blue Chicago street-name sign clamped on arm (x=82..100, y=8..13)
+            fill(&mut pixels, 82, 8, 100, 13, [238, 242, 248, 255]);
+            fill(&mut pixels, 83, 9, 99, 12, [28, 84, 164, 255]);
+            fill(&mut pixels, 85, 10, 96, 11, [236, 240, 248, 255]);
+
+            // White MUTCD lane signs (x=54..61, x=25..32)
+            for sx in [25, 54] {
+                fill(&mut pixels, sx, 8, sx + 7, 13, dark);
+                fill(&mut pixels, sx + 1, 9, sx + 6, 12, [236, 240, 244, 255]);
+                fill(&mut pixels, sx + 3, 10, sx + 4, 11, dark);
+            }
+
+            // 3 overhead signal heads spanning across the two traffic lanes
+            draw_head(&mut pixels, 11, 11, 9);
+            draw_head(&mut pixels, 39, 11, 9);
+            draw_head(&mut pixels, 68, 11, 9);
+
+            // Corner pole signal head mounted directly on the corner of the pole
+            fill(&mut pixels, 107, 14, 112, 16, steel_dk);
+            draw_head(&mut pixels, 105, 13, 9);
+        } else {
+            // 1-lane compact cantilever (w=64): pole cap at x=55..=60 (local.x = +26.0)
+            fill(&mut pixels, 56, 4, 59, 9, steel_dk);
+            fill(&mut pixels, 57, 4, 58, 9, steel_hi);
+            fill(&mut pixels, 48, 3, 56, 5, steel_dk);
+            fill(&mut pixels, 49, 3, 57, 4, steel_hi);
+            fill(&mut pixels, 43, 2, 48, 5, dark);
+            fill(&mut pixels, 44, 3, 47, 4, [246, 240, 206, 255]);
+
+            fill(&mut pixels, 3, 10, 4, 14, steel_dk);
+            fill(&mut pixels, 5, 11, 27, 13, steel_mid);
+            fill(&mut pixels, 5, 11, 27, 11, steel_hi);
+            fill(&mut pixels, 28, 10, 57, 14, steel_mid);
+            fill(&mut pixels, 28, 10, 57, 11, steel_hi);
+            fill(&mut pixels, 28, 14, 57, 14, steel_dk);
+
+            fill(&mut pixels, 55, 9, 60, 15, dark);
+            fill(&mut pixels, 56, 10, 59, 14, steel_mid);
+            fill(&mut pixels, 57, 11, 58, 13, steel_hi);
+
+            // Blue street sign (x=38..52)
+            fill(&mut pixels, 38, 8, 52, 13, [238, 242, 248, 255]);
+            fill(&mut pixels, 39, 9, 51, 12, [28, 84, 164, 255]);
+            fill(&mut pixels, 41, 10, 49, 11, [236, 240, 248, 255]);
+
+            // 2 overhead signal heads + corner pole signal head
+            draw_head(&mut pixels, 7, 11, 9);
+            draw_head(&mut pixels, 26, 11, 9);
+            draw_head(&mut pixels, 53, 13, 9);
+        }
+
+        if mirror {
+            let mut flipped = vec![[0, 0, 0, 0]; w * h];
+            for y in 0..h {
+                for x in 0..w {
+                    flipped[y * w + (w - 1 - x)] = pixels[y * w + x];
+                }
+            }
+            pixels = flipped;
+        }
+
+        RgbaImage {
+            width: w,
+            height: h,
+            pixels,
+        }
+    };
+
+    let states = [
+        ([244u8, 48u8, 42u8], false),
+        ([44, 224, 96], false),
+        ([248, 184, 38], false),
+        ([48, 52, 58], true),
+    ];
+    for &(w, mirror) in &[(116usize, false), (116, true), (64, false), (64, true)] {
+        for &(col, off) in &states {
+            let tl = make_gantry_sprite(w, mirror, col, off);
+            add_quantized_sprite(&mut b, SpriteCategory::TrafficLight, &tl)?;
+        }
     }
 
     // 7. Objects (SpriteCategory::Object + ObjectInfo table 0..=101)
@@ -2045,6 +2181,24 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
     let (sp_life, lfw, lfh) = add_obj_seq(&["hud_cop_on.png"])?;
     let (sp_mult, mlw, mlh) = add_obj_seq(&["hud_brief_icon_3.png"])?;
     let (sp_bribe, brbw, brbh) = add_obj_seq(&["hud_cop_off.png"])?;
+    let (sp_bench, bnw, bnh) = add_obj_seq(&[
+        "bench.png",
+        "bench_roll_1.png",
+        "bench_roll_2.png",
+        "bench_roll_3.png",
+        "bench_roll_4.png",
+        "bench_roll_5.png",
+        "bench_roll_6.png",
+    ])?;
+    let (sp_hydrant, hyw, hyh) = add_obj_seq(&[
+        "hydrant.png",
+        "hydrant_tumble_1.png",
+        "hydrant_tumble_2.png",
+        "hydrant_tumble_3.png",
+        "hydrant_tumble_4.png",
+        "hydrant_tumble_5.png",
+        "hydrant_tumble_6.png",
+    ])?;
     let sp_blank = add_quantized_sprite(
         &mut b,
         SpriteCategory::Object,
@@ -2055,7 +2209,7 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
         },
     )?;
 
-    for obj_idx in 0..=101usize {
+    for obj_idx in 0..=102usize {
         let info = match obj_idx {
             0 => ObjectInfo {
                 width: bw,
@@ -2084,7 +2238,7 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 sprite: sp_bin_lid,
                 weight: 6,
                 aux: 0,
-                status: 2,
+                status: 0,
                 into: vec![],
             },
             3 => ObjectInfo {
@@ -2094,7 +2248,17 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 sprite: sp_bin,
                 weight: 12,
                 aux: 0,
-                status: 2,
+                status: 0,
+                into: vec![],
+            },
+            8 => ObjectInfo {
+                width: bnw,
+                height: bnh,
+                depth: 8,
+                sprite: sp_bench,
+                weight: 20,
+                aux: 0,
+                status: 0,
                 into: vec![],
             },
             4 => ObjectInfo {
@@ -2304,7 +2468,7 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 sprite: sp_barrel,
                 weight: 16,
                 aux: 0,
-                status: 2,
+                status: 0,
                 into: vec![],
             },
             0x4a => ObjectInfo {
@@ -2397,6 +2561,26 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 status: 5,
                 into: vec![],
             },
+            0x59 => ObjectInfo {
+                width: crw,
+                height: crh,
+                depth: 16,
+                sprite: sp_crate,
+                weight: 20,
+                aux: 0,
+                status: 0,
+                into: vec![],
+            },
+            0x5d => ObjectInfo {
+                width: crw,
+                height: crh,
+                depth: 16,
+                sprite: sp_crate_open,
+                weight: 0,
+                aux: 0,
+                status: 5,
+                into: vec![],
+            },
             0x5f => ObjectInfo {
                 width: fzw,
                 height: fzh,
@@ -2467,6 +2651,16 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 status: 5,
                 into: vec![],
             },
+            0x66 => ObjectInfo {
+                width: hyw,
+                height: hyh,
+                depth: 12,
+                sprite: sp_hydrant,
+                weight: 24,
+                aux: 0,
+                status: 0,
+                into: vec![],
+            },
             65 | 66 | 68 | 71 | 72 | 73 => ObjectInfo {
                 width: 8,
                 height: 8,
@@ -2526,9 +2720,27 @@ struct CitySpec {
     #[serde(default)]
     el_loop: Vec<ElLoopSpec>,
     #[serde(default)]
+    vertical: Vec<VerticalSpec>,
+    #[serde(default)]
     route: Vec<RouteSpec>,
     #[serde(default)]
     object: Vec<ObjectSpec>,
+}
+
+fn default_layer_3() -> u8 {
+    3
+}
+
+#[derive(Deserialize)]
+struct VerticalSpec {
+    x0: u8,
+    y0: u8,
+    x1: u8,
+    y1: u8,
+    #[serde(default = "default_layer_3")]
+    z: u8,
+    edge: String,
+    side: String,
 }
 
 #[derive(Deserialize)]
@@ -2616,6 +2828,9 @@ struct ZoneSpec {
     /// Lid palette remap 0..=3 (the style builds four tints of every tile).
     #[serde(default)]
     remap: u8,
+    /// Traffic hint in `type_map_ext & 7` (0 none, 1 traffic lights).
+    #[serde(default)]
+    traffic_hint: u8,
 }
 
 impl ZoneSpec {
@@ -2643,6 +2858,7 @@ impl ZoneSpec {
             side_n: Vec::new(),
             side_s: Vec::new(),
             remap: 0,
+            traffic_hint: 0,
         }
     }
 }
@@ -2783,9 +2999,11 @@ fn object_kind_and_is_car(v: &toml::Value) -> Result<(u8, bool)> {
         "trashcan" => (3, false),
         "traffic_cone" | "cone" => (4, false),
         "barricade" => (6, false),
+        "bench" => (8, false),
         "barrel" => (69, false),
         "tree_trunk" => (68, false),
-        "crate" => (0x54, false),
+        "crate" | "crate_stack" => (0x59, false),
+        "hydrant" => (0x66, false),
         "bus" => (1, true),
         "boxtruck" => (3, true),
         "cpd" => (4, true),
@@ -2871,6 +3089,16 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 } else {
                     0
                 };
+                let prev_hint = if kind == "road" && prev_road && merge_dirs {
+                    c[z].type_map_ext & 7
+                } else {
+                    0
+                };
+                let hint = if zs.traffic_hint != 0 {
+                    zs.traffic_hint & 7
+                } else {
+                    prev_hint
+                };
                 if slope_val > 0 {
                     if z <= 3 {
                         for slot in &mut c[..z] {
@@ -2904,6 +3132,7 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                     };
                     c[z] = Block {
                         type_map: ground_bits | prev_dirs | dirs,
+                        type_map_ext: hint,
                         ..Block::default()
                     };
                 }
@@ -3247,6 +3476,45 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                         ..Block::default()
                     };
                 }
+            }
+        }
+    }
+
+    for v in &spec.vertical {
+        anyhow::ensure!(
+            v.x0 <= v.x1 && v.y0 <= v.y1,
+            "vertical ({},{})..({},{}) has its corners swapped",
+            v.x0,
+            v.y0,
+            v.x1,
+            v.y1
+        );
+        anyhow::ensure!(
+            (1..=5).contains(&v.z),
+            "vertical layer {} must be 1..=5",
+            v.z
+        );
+        let side_t = tiles.side_id(&v.side)?;
+        let (ox, oy, face_idx): (i32, i32, usize) = match v.edge.as_str() {
+            "W" | "w" => (0, 0, 0),
+            "E" | "e" => (1, 0, 0),
+            "N" | "n" => (0, 0, 2),
+            "S" | "s" => (0, 1, 2),
+            other => bail!("unknown vertical edge {other:?}"),
+        };
+        for y in v.y0..=v.y1 {
+            for x in v.x0..=v.x1 {
+                let tx = i32::from(x) + ox;
+                let ty = i32::from(y) + oy;
+                if !(0..=255).contains(&tx) || !(0..=255).contains(&ty) {
+                    continue;
+                }
+                let blk = &mut grid[idx(tx as u8, ty as u8)][usize::from(v.z)];
+                if blk.slope() != 0 || ((blk.type_map >> 4) & 7) == 5 || blk.faces[face_idx] != 0 {
+                    continue;
+                }
+                blk.type_map |= 0x80;
+                blk.faces[face_idx] = side_t;
             }
         }
     }
@@ -3694,6 +3962,58 @@ mod tests {
     }
 
     #[test]
+    fn packed_windy_city_traffic_lights_stand_on_corners_and_face_crossings() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let cmp = Cmp::parse(&src.read("GTADATA/WINDY.CMP").unwrap()).unwrap();
+        let map = ppc_sim::map::SimMap::new(cmp, ppc_sim::map::WallTiles::NONE);
+        let traffic = ppc_sim::traffic::Traffic::new(&map, 1);
+        let lamps = traffic.lamps(&map);
+        assert!(
+            lamps.len() >= 500,
+            "expected >=500 traffic lamps across Windy City intersections, got {}",
+            lamps.len()
+        );
+        for l in &lamps {
+            let j = l.key;
+            assert!(
+                traffic.is_junction(j.0, j.1, l.z)
+                    || (0..6).any(|z| traffic.is_junction(j.0, j.1, z)),
+                "lamp at ({},{}) key ({},{}) does not belong to a junction box",
+                l.bx,
+                l.by,
+                j.0,
+                j.1
+            );
+        }
+    }
+
+    #[test]
+    fn packed_windy_city_vertical_railings_and_posts_build_flat_mesh() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let cmp = Cmp::parse(&src.read("GTADATA/WINDY.CMP").unwrap()).unwrap();
+        let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
+        let mesh = CityMesh::build(
+            &cmp,
+            TileBanks {
+                side: style.side_tiles,
+                lid: style.lid_tiles,
+            },
+        );
+        assert_eq!(mesh.stats.bad_tiles, 0);
+        assert!(
+            mesh.stats.flat_blocks >= 1500,
+            "expected >=1500 flat blocks with vertical railings/posts, got {}",
+            mesh.stats.flat_blocks
+        );
+    }
+
+    #[test]
     fn packed_windy_city_object_sprites_and_skid_marks_are_valid() {
         let Some(dist) = find_windy_city_dir() else {
             return;
@@ -3717,6 +4037,7 @@ mod tests {
         let r_cone = assert_span(0x04, 5);
         let r_lump = assert_span(0x05, 3);
         let r_barricade = assert_span(0x06, 12);
+        let r_bench = assert_span(0x08, 7);
         let r_smoke = assert_span(0x0a, 11);
         let r_mark = assert_span(0x0b, 4);
         let r_bloody = assert_span(0x0c, 4);
@@ -3724,6 +4045,9 @@ mod tests {
         let r_splash = assert_span(0x36, 12);
         let r_pool = assert_span(0x3f, 12);
         let r_barrel = assert_span(0x45, 7);
+        let r_crate_stack = assert_span(0x59, 1);
+        let r_crate_smash = assert_span(0x5d, 13);
+        let r_hydrant = assert_span(0x66, 7);
 
         let ranges = [
             r_briefcase.clone(),
@@ -3733,6 +4057,7 @@ mod tests {
             r_cone,
             r_lump,
             r_barricade,
+            r_bench,
             r_smoke,
             r_mark.clone(),
             r_bloody,
@@ -3740,6 +4065,9 @@ mod tests {
             r_splash,
             r_pool,
             r_barrel,
+            r_crate_stack,
+            r_crate_smash,
+            r_hydrant,
         ];
         for (i, a) in ranges.iter().enumerate() {
             for (j, b) in ranges.iter().enumerate() {
@@ -3777,19 +4105,26 @@ mod tests {
             "skid mark should be dark charcoal, got avg_luma={avg_luma}"
         );
 
-        // Startup trashcans in WINDY.CMP must have kind == 3 (OBJ_BIN) and dumpsters kind == 1.
-        let bins = cmp
-            .objects
-            .iter()
-            .filter(|o| o.kind == 3 && o.remap < 128)
-            .count();
-        let dumpsters = cmp
-            .objects
-            .iter()
-            .filter(|o| o.kind == 1 && o.remap < 128)
-            .count();
-        assert!(bins > 0, "expected startup trashcans with kind == 3");
-        assert!(dumpsters > 0, "expected startup dumpsters with kind == 1");
+        // Startup smashable/bashable props in WINDY.CMP.
+        let count_kind = |k: u8| {
+            cmp.objects
+                .iter()
+                .filter(|o| o.kind == k && o.remap < 128)
+                .count()
+        };
+        assert!(count_kind(3) > 0, "expected startup trashcans (kind 3)");
+        assert!(count_kind(2) > 0, "expected startup trashcan lids (kind 2)");
+        assert!(count_kind(1) > 0, "expected startup dumpsters (kind 1)");
+        assert!(count_kind(8) > 0, "expected startup benches (kind 8)");
+        assert!(count_kind(69) > 0, "expected startup barrels (kind 69)");
+        assert!(
+            count_kind(0x59) > 0,
+            "expected startup smashable crates (kind 0x59)"
+        );
+        assert!(
+            count_kind(0x66) > 0,
+            "expected startup fire hydrants (kind 0x66)"
+        );
     }
 
     #[test]
@@ -3831,6 +4166,73 @@ mod tests {
             first.failures
         );
         assert_eq!(first.hashes, second.hashes);
+    }
+
+    #[test]
+    fn packed_windy_city_lower_wacker_ramps_are_continuous() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let src = FsSource::new(&dist);
+        let cmp = Cmp::parse(&src.read("GTADATA/WINDY.CMP").unwrap()).unwrap();
+
+        let check_ramp = |x: usize, y: usize, z: usize, expected_slope: u8| {
+            let b = cmp
+                .block(x, y, z)
+                .unwrap_or_else(|| panic!("missing ramp block at ({x},{y}) z={z}"));
+            assert_eq!(
+                b.slope(),
+                expected_slope,
+                "ramp ({x},{y}) z={z} expected slope {expected_slope}, got {}",
+                b.slope()
+            );
+            assert!(
+                cmp.block(x, y, 3)
+                    .is_none_or(|top| *top == Block::default()),
+                "ramp ({x},{y}) must stay open air at z=3, got {:?}",
+                cmp.block(x, y, 3)
+            );
+        };
+
+        // Ramp 1: Lake St East Ramp (y=86..=87)
+        for y in 86..=87 {
+            check_ramp(68, y, 1, 7);
+            check_ramp(69, y, 1, 8);
+            check_ramp(70, y, 2, 7);
+            check_ramp(71, y, 2, 8);
+        }
+        // Ramp 2: Adams St East Ramp (y=142..=143)
+        for y in 142..=143 {
+            check_ramp(68, y, 1, 7);
+            check_ramp(69, y, 1, 8);
+            check_ramp(70, y, 2, 7);
+            check_ramp(71, y, 2, 8);
+        }
+        // Ramp 3: Monroe St West Ramp (y=114..=115)
+        for y in 114..=115 {
+            check_ramp(61, y, 1, 5);
+            check_ramp(60, y, 1, 6);
+            check_ramp(59, y, 2, 5);
+            check_ramp(58, y, 2, 6);
+        }
+        // Ramp 4: Van Buren St South Ramp (x=62..=67)
+        for x in 62..=67 {
+            check_ramp(x, 152, 1, 3);
+            check_ramp(x, 153, 1, 4);
+            check_ramp(x, 154, 2, 3);
+            check_ramp(x, 155, 2, 4);
+        }
+        // Sunken trench cells near Ramp 1 mouth stay Road at z=1 and Air at z=3.
+        for (x, y) in [(62, 85), (63, 85), (67, 85), (62, 86), (63, 86), (63, 87)] {
+            let b1 = cmp.block(x, y, 1).expect("Lower Wacker road block at z=1");
+            assert_eq!((b1.type_map >> 4) & 7, 2, "expected road at ({x},{y}) z=1");
+            assert!(
+                cmp.block(x, y, 3)
+                    .is_none_or(|top| ((top.type_map >> 4) & 7) == 0 && top.faces[4] == 0),
+                "trench ({x},{y}) must stay open air (no solid ground/lid) at z=3, got {:?}",
+                cmp.block(x, y, 3)
+            );
+        }
     }
 
     #[test]

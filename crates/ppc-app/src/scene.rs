@@ -147,13 +147,14 @@ impl Scene {
         );
         let mut statics = SpriteBatch::default();
         let skipped = push_startup_objects(&level.map, &level.style, &atlas, &mut statics, |o| {
-            // The simulation owns the parked vehicles, cones, barricades, benches, barrels, bins, and crates and draws them itself.
+            // The simulation owns the parked vehicles, cones, barricades, benches, barrels, bins, hydrants, and crates and draws them itself.
             ppc_sim::cars::sim_vehicle(o, &level.style.cars).is_none()
                 && !ppc_sim::cones::is_cone(o)
                 && !ppc_sim::barricades::is_barricade(o)
                 && !ppc_sim::benches::is_bench(o)
                 && !ppc_sim::barrels::is_barrel(o)
                 && !ppc_sim::bins::is_bin(o)
+                && !ppc_sim::hydrants::is_hydrant(o)
                 && !ppc_sim::boxes::is_crate(o)
         });
         if skipped > 0 {
@@ -169,6 +170,7 @@ impl Scene {
                 || ppc_sim::benches::is_bench(o)
                 || ppc_sim::barrels::is_barrel(o)
                 || ppc_sim::bins::is_bin(o)
+                || ppc_sim::hydrants::is_hydrant(o)
                 || ppc_sim::boxes::is_crate(o)
             {
                 continue;
@@ -306,10 +308,13 @@ impl Scene {
             out.push(ppc_render::sprites::contact_shadow(body, z));
         };
         let mut out = Vec::with_capacity(world.traffic.n * 2 + world.peds.p.len() * 2 + 64);
-        // The traffic lights first: on the pavement, under whoever passes.
-        for (light, pos, angle) in game.lamps() {
-            if let Some(sprite) = style.sprite_index(SpriteCategory::TrafficLight, light.sprite()) {
-                out.extend(own_sprite(style, &self.atlas, sprite, pos, angle));
+        // The traffic lights: on the pavement corners (classic) or elevated overhead mast-arm gantries (Windy City).
+        for lamp in game.lamps() {
+            if let Some(sprite) = style.sprite_index(
+                SpriteCategory::TrafficLight,
+                lamp.sprite_offset + lamp.light.sprite(),
+            ) {
+                out.extend(own_sprite(style, &self.atlas, sprite, lamp.pos, lamp.angle));
             }
         }
         // Where bullets stopped, on the ground under everybody.
@@ -617,6 +622,63 @@ impl Scene {
                     }
                     out.push(inst);
                 }
+            }
+        }
+        for hyd in &world.hydrants.h {
+            let pos = ground(hyd.x, hyd.y, hyd.layer, 0);
+            if let Some(inst) = object_sprite(
+                style,
+                &self.atlas,
+                usize::from(ppc_sim::hydrants::OBJ_HYDRANT),
+                hyd.frame(),
+                pos,
+                sim_angle(hyd.angle + 128),
+            ) {
+                if shadows && !hyd.smashed {
+                    out.push(shadow_of(
+                        inst,
+                        self.entity_shadow_offset(pos, 4.5),
+                        pos[2] - 0.5,
+                    ));
+                }
+                out.push(inst);
+            }
+            if hyd.spraying() {
+                let phase = hyd.spray_phase();
+                let splash_pos = ground(hyd.origin_x, hyd.origin_y, hyd.layer, 1);
+                out.extend(object_sprite(
+                    style,
+                    &self.atlas,
+                    ppc_sim::marks::OBJ_SPLASH,
+                    (phase / 2) % 12,
+                    splash_pos,
+                    sim_angle((phase as i32 * 13) & 255),
+                ));
+                for (k, &lift) in [7, 15, 23].iter().enumerate() {
+                    let jet_pos = ground(hyd.origin_x, hyd.origin_y, hyd.layer, lift);
+                    let jet_obj = if k == 2 {
+                        ppc_sim::service::OBJ_WATER_JET_END
+                    } else {
+                        ppc_sim::service::OBJ_WATER_JET
+                    };
+                    out.extend(object_sprite(
+                        style,
+                        &self.atlas,
+                        jet_obj,
+                        0,
+                        jet_pos,
+                        sim_angle((phase as i32 * 29 + k as i32 * 85) & 255),
+                    ));
+                }
+                let cap_pos = ground(hyd.origin_x, hyd.origin_y, hyd.layer, 28);
+                out.extend(object_sprite(
+                    style,
+                    &self.atlas,
+                    ppc_sim::marks::OBJ_SPLASH,
+                    (phase / 2 + 5) % 12,
+                    cap_pos,
+                    sim_angle((phase as i32 * 19 + 64) & 255),
+                ));
             }
         }
         for p in game.peds() {
@@ -1230,18 +1292,24 @@ impl Scene {
         }
 
         // Traffic light glows.
-        for (light, pos, _) in game.lamps() {
+        let lamp_glow_radius = if game.has_overhead_lamps() {
+            54.0
+        } else {
+            42.0
+        };
+        for lamp in game.lamps() {
+            let pos = lamp.pos;
             if !in_range(pos[0], pos[1]) {
                 continue;
             }
-            let col = match light {
+            let col = match lamp.light {
                 ppc_sim::traffic::roads::Light::Red => [1.0, 0.12, 0.08],
                 ppc_sim::traffic::roads::Light::Amber => [1.0, 0.68, 0.08],
                 ppc_sim::traffic::roads::Light::Green => [0.12, 1.0, 0.30],
             };
             self.light_splats.push(LightInstance::point(
                 [pos[0], pos[1], pos[2] + 4.0],
-                42.0,
+                lamp_glow_radius,
                 col,
                 0.20 + 0.38 * lamp_gain,
             ));
@@ -1356,6 +1424,11 @@ impl Scene {
             for bin in &world.bins.b {
                 if !bin.is_lid() && !bin.knocked {
                     push_occ(ground(bin.x, bin.y, bin.layer, 0), 7.0);
+                }
+            }
+            for hyd in &world.hydrants.h {
+                if !hyd.smashed {
+                    push_occ(ground(hyd.x, hyd.y, hyd.layer, 0), 6.0);
                 }
             }
             if let Some(vm) = &world.mission {

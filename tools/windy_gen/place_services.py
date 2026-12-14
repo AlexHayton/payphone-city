@@ -116,13 +116,19 @@ def replace_block(text: str, begin: str, end: str, block: str, anchor_fn) -> str
 
 
 def city_anchor(text: str) -> int:
-    if DECOR_BEGIN in text:
-        return text.index(DECOR_BEGIN)
+    for marker in (
+        "# >>> BEGIN generated roof decor",
+        "# >>> BEGIN generated road decor",
+        DECOR_BEGIN,
+        "# >>> BEGIN generated vertical props",
+    ):
+        if marker in text:
+            return text.index(marker)
     lines = text.split("\n")
     last_zone = max(i for i, ln in enumerate(lines) if ln == "[[zone]]")
     ins = next((i for i in range(last_zone + 1, len(lines))
                 if lines[i].startswith("[[") and lines[i] != "[[zone]]"), len(lines))
-    while ins > last_zone and lines[ins - 1].startswith("#"):
+    while ins > last_zone and lines[ins - 1].startswith("#") and not lines[ins - 1].startswith("# <<<"):
         ins -= 1
     return sum(len(ln) + 1 for ln in lines[:ins])
 

@@ -12,6 +12,7 @@ use crate::cars::{
 };
 use crate::cones::Cones;
 use crate::hash::{SimHash, StateHasher};
+use crate::hydrants::Hydrants;
 use crate::input::{Buttons, TickInput, TwinStick};
 use crate::map::{SimMap, TramBody, ground};
 use crate::marks::Marks;
@@ -340,6 +341,7 @@ pub struct World {
     pub benches: Benches,
     pub barrels: Barrels,
     pub bins: Bins,
+    pub hydrants: Hydrants,
     pub crates: Crates,
     pub marks: Marks,
     pub service: Service,
@@ -501,6 +503,11 @@ macro_rules! checkpoint_fields {
                     bytes.extend_from_slice(b"MDL1");
                     bincode::options().serialize_into(&mut bytes, m)?;
                 }
+                // Fire hydrants (optional tag so classic checkpoints remain compatible).
+                if !self.hydrants.h.is_empty() {
+                    bytes.extend_from_slice(b"HYD1");
+                    bincode::options().serialize_into(&mut bytes, &self.hydrants)?;
+                }
                 Ok(bytes)
             }
             pub fn restore_checkpoint(&mut self, mut input: &[u8]) -> bincode::Result<()> {
@@ -639,6 +646,11 @@ macro_rules! checkpoint_fields {
                     self.model_car = Some(codec.deserialize_from(&mut session)?);
                     input = session;
                 }
+                self.hydrants = Hydrants::from_map(&self.map);
+                if let Some(mut hyd) = input.strip_prefix(b"HYD1") {
+                    self.hydrants = codec.deserialize_from(&mut hyd)?;
+                    input = hyd;
+                }
                 if !input.is_empty() || self.traffic.n > self.traffic.cars.len()
                     || self.arms.weapon >= self.arms.ammo.len() {
                     return Err(bincode::ErrorKind::Custom("invalid checkpoint".into()).into());
@@ -747,6 +759,7 @@ impl World {
         let benches = Benches::from_map(&map);
         let barrels = Barrels::from_map(&map);
         let bins = Bins::from_map(&map);
+        let hydrants = Hydrants::from_map(&map);
         let crates = Crates::from_map(&map);
         let mut world = World {
             tick: 0,
@@ -777,6 +790,7 @@ impl World {
             benches,
             barrels,
             bins,
+            hydrants,
             crates,
             marks: Marks::new(),
             service: Service::new(),
@@ -1126,6 +1140,7 @@ impl World {
         self.benches.tick(&self.map);
         self.barrels.tick(&self.map);
         self.bins.tick(&self.map);
+        self.hydrants.tick(&self.map);
         self.crates.tick();
         // The shots fly after the people have moved.
         let was_shot: Vec<bool> = self.peds.p.iter().map(|p| p.shot != 0).collect();
@@ -1142,6 +1157,7 @@ impl World {
         self.benches_tick();
         self.barrels_tick();
         self.bins_tick();
+        self.hydrants_tick();
         self.crates_tick();
         self.aim_at_player();
         self.harm();
@@ -2129,6 +2145,64 @@ impl World {
             let knocked = self.bins.hit_vehicle(cx, cy, face, hl, hw, layer, vx, vy);
             if knocked > 0 {
                 self.emit_sfx(crate::audio::snd::IMPACT_LIGHT, cx as i32, cy as i32, layer);
+            }
+        }
+    }
+
+    /// Moving vehicles (player's car and traffic) shear off fire hydrants they
+    /// hit, slowing down and triggering pressurized water geysers.
+    fn hydrants_tick(&mut self) {
+        if self.hydrants.h.is_empty() {
+            return;
+        }
+        if let Some(d) = &mut self.driven
+            && (d.veh.vx != 0 || d.veh.vy != 0)
+        {
+            let v = &mut d.veh;
+            let hit = self.hydrants.hit_vehicle(
+                v.ox,
+                v.oy,
+                v.angle(),
+                v.len / 2,
+                v.wid / 2,
+                d.layer,
+                v.vx / 2,
+                v.vy / 2,
+            );
+            v.vx = hit.slow(v.vx);
+            v.vy = hit.slow(v.vy);
+            if hit.smashed > 0 {
+                let (x, y, layer) = (v.ox as i32, v.oy as i32, d.layer);
+                self.emit_sfx(crate::audio::snd::IMPACT_MED, x, y, layer);
+                self.emit_sfx(crate::audio::snd::SPLASH, x, y, layer);
+            }
+        }
+        for i in 0..self.traffic.n {
+            let c = &self.traffic.cars[i];
+            if c.done || (c.speed == 0 && c.knock <= 0) {
+                continue;
+            }
+            let ci = &self.cars[c.model];
+            let (cx, cy, face, layer) = (c.x, c.y, c.face, c.layer);
+            let (hl, hw) = (crate::traffic::half_len(ci), crate::traffic::half_wid(ci));
+            let (vx, vy) = if c.knock > 0 {
+                (c.kvx, c.kvy)
+            } else {
+                (
+                    (i64::from(sin(face)) * (c.speed >> 4)) >> 10,
+                    -(i64::from(cos(face)) * (c.speed >> 4)) >> 10,
+                )
+            };
+            let hit = self
+                .hydrants
+                .hit_vehicle(cx, cy, face, hl, hw, layer, vx, vy);
+            let c = &mut self.traffic.cars[i];
+            c.speed = hit.slow(c.speed);
+            c.kvx = hit.slow(c.kvx);
+            c.kvy = hit.slow(c.kvy);
+            if hit.smashed > 0 {
+                self.emit_sfx(crate::audio::snd::IMPACT_MED, cx as i32, cy as i32, layer);
+                self.emit_sfx(crate::audio::snd::SPLASH, cx as i32, cy as i32, layer);
             }
         }
     }
@@ -4873,6 +4947,9 @@ impl World {
         self.benches.sim_hash(&mut h);
         self.barrels.sim_hash(&mut h);
         self.bins.sim_hash(&mut h);
+        if !self.hydrants.h.is_empty() {
+            self.hydrants.sim_hash(&mut h);
+        }
         self.crates.sim_hash(&mut h);
         self.marks.sim_hash(&mut h);
         self.service.sim_hash(&mut h);

@@ -340,6 +340,51 @@
       "index": 67,
       "file": "side_dearborn_station.png",
       "has_alpha": false
+    },
+    {
+      "index": 68,
+      "file": "side_streetlight_post.png",
+      "has_alpha": true
+    },
+    {
+      "index": 69,
+      "file": "side_bridge_railing.png",
+      "has_alpha": true
+    },
+    {
+      "index": 70,
+      "file": "side_river_railing.png",
+      "has_alpha": true
+    },
+    {
+      "index": 71,
+      "file": "side_wacker_guardrail.png",
+      "has_alpha": true
+    },
+    {
+      "index": 72,
+      "file": "side_park_railing.png",
+      "has_alpha": true
+    },
+    {
+      "index": 73,
+      "file": "side_traffic_arm_pole_l.png",
+      "has_alpha": true
+    },
+    {
+      "index": 74,
+      "file": "side_traffic_arm_pole_r.png",
+      "has_alpha": true
+    },
+    {
+      "index": 75,
+      "file": "side_traffic_arm_tip_l.png",
+      "has_alpha": true
+    },
+    {
+      "index": 76,
+      "file": "side_traffic_arm_tip_r.png",
+      "has_alpha": true
     }
   ],
   "lid": [
@@ -931,6 +976,81 @@
     {
       "index": 117,
       "file": "lid_roof_drake_sign.png",
+      "has_alpha": false
+    },
+    {
+      "index": 118,
+      "file": "lid_road_oneway_r_arrow.png",
+      "has_alpha": false
+    },
+    {
+      "index": 119,
+      "file": "lid_road_oneway_l_arrow.png",
+      "has_alpha": false
+    },
+    {
+      "index": 120,
+      "file": "lid_road_median_lane_arrow.png",
+      "has_alpha": false
+    },
+    {
+      "index": 121,
+      "file": "lid_road_crosswalk_stop_r.png",
+      "has_alpha": false
+    },
+    {
+      "index": 122,
+      "file": "lid_road_crosswalk_exit_r.png",
+      "has_alpha": false
+    },
+    {
+      "index": 123,
+      "file": "lid_road_crosswalk_stop_l.png",
+      "has_alpha": false
+    },
+    {
+      "index": 124,
+      "file": "lid_road_crosswalk_exit_l.png",
+      "has_alpha": false
+    },
+    {
+      "index": 125,
+      "file": "lid_road_crosswalk_stop_med.png",
+      "has_alpha": false
+    },
+    {
+      "index": 126,
+      "file": "lid_road_crosswalk_exit_med.png",
+      "has_alpha": false
+    },
+    {
+      "index": 127,
+      "file": "lid_kerb_corner.png",
+      "has_alpha": false
+    },
+    {
+      "index": 128,
+      "file": "lid_kerb_hydrant.png",
+      "has_alpha": false
+    },
+    {
+      "index": 129,
+      "file": "lid_kerb_storm_grate.png",
+      "has_alpha": false
+    },
+    {
+      "index": 130,
+      "file": "lid_kerb_bench.png",
+      "has_alpha": false
+    },
+    {
+      "index": 131,
+      "file": "lid_pavement_shadow_nw.png",
+      "has_alpha": false
+    },
+    {
+      "index": 132,
+      "file": "lid_road_crosswalk_mid.png",
       "has_alpha": false
     }
   ],

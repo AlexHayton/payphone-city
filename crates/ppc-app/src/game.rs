@@ -14,8 +14,8 @@ use ppc_assets::level::Level;
 use ppc_render::glam::Vec3;
 use ppc_sim::clock::{SIM_HZ_F32, TICK_DEN, TICK_NUM_US, is_dos_frame};
 use ppc_sim::input::{InputLog, TickInput};
-use ppc_sim::map::{SimMap, WallTiles};
-use ppc_sim::traffic::roads::{Lamp, Light};
+use ppc_sim::map::{SimMap, WallTiles, ground};
+use ppc_sim::traffic::roads::{Lamp, Light, heading_step};
 use ppc_sim::view::{SimCamera, SimView, ZOOM_ONE};
 use ppc_sim::world::{Doing, Start, World};
 
@@ -235,6 +235,85 @@ pub struct Game {
     pub recording: InputLog,
     /// The city's traffic lights, found once.
     lamps: Vec<Lamp>,
+    /// Overhead mast-arm gantries (Windy City only, deduplicated per crossing approach).
+    windy_gantries: Vec<WindyGantry>,
+}
+
+/// One Windy City cantilever mast-arm gantry spanning an approach into a crossing.
+#[derive(Debug, Clone, Copy)]
+struct WindyGantry {
+    lamp: Lamp,
+    pos: [f32; 3],
+    angle: f32,
+    sprite_offset: usize,
+}
+
+/// Draw descriptor for a visible traffic light or overhead gantry.
+#[derive(Debug, Clone, Copy)]
+pub struct LampDraw {
+    pub light: Light,
+    pub pos: [f32; 3],
+    pub angle: f32,
+    pub sprite_offset: usize,
+}
+
+fn build_windy_gantries(lamps: &[Lamp], map: &SimMap) -> Vec<WindyGantry> {
+    use std::collections::BTreeMap;
+
+    let mut groups: BTreeMap<((i32, i32), i32), Vec<Lamp>> = BTreeMap::new();
+    for &l in lamps {
+        groups.entry((l.key, l.toward)).or_default().push(l);
+    }
+
+    groups
+        .into_values()
+        .map(|group| {
+            let lamp = group
+                .iter()
+                .copied()
+                .find(|l| {
+                    let (dx, dy) = (l.road.0 - l.bx, l.road.1 - l.by);
+                    let (tx, ty) = heading_step(l.toward);
+                    dx * ty - dy * tx == 1
+                })
+                .unwrap_or(group[0]);
+
+            let (dx, dy) = (lamp.road.0 - lamp.bx, lamp.road.1 - lamp.by);
+            let (tx, ty) = heading_step(lamp.toward);
+            let cw_pole = dx * ty - dy * tx == 1;
+            let two_lane =
+                map.nav_ground(lamp.road.0 + dx, lamp.road.1 + dy, lamp.z) == ground::ROAD;
+
+            let pole_x = lamp.bx * 64 + 32 + dx * 32 + tx * 32;
+            let pole_y = lamp.by * 64 + 32 + dy * 32 + ty * 32;
+            let span_offset = if two_lane { 52.0 } else { 26.0 };
+
+            let gz = map.ground_z(
+                (lamp.road.0 * 32 + 16) << 16,
+                (lamp.road.1 * 32 + 16) << 16,
+                lamp.z,
+            );
+            let ground_z_px = ppc_render::sprites::from_sim([0, 0, gz])[2];
+
+            let sprite_offset = match (two_lane, cw_pole) {
+                (true, true) => 0,
+                (true, false) => 4,
+                (false, true) => 8,
+                (false, false) => 12,
+            };
+
+            WindyGantry {
+                lamp,
+                pos: [
+                    pole_x as f32 + dx as f32 * span_offset,
+                    pole_y as f32 + dy as f32 * span_offset,
+                    ground_z_px + 49.5,
+                ],
+                angle: ppc_render::sprites::sim_angle(lamp.toward),
+                sprite_offset,
+            }
+        })
+        .collect()
 }
 
 impl Game {
@@ -267,7 +346,11 @@ impl Game {
         for line in world.drain_log() {
             log::info!("{}", line.text);
         }
-        Game::of(world)
+        let mut game = Game::of(world);
+        if level.files.dataset == Dataset::WindyCity {
+            game.windy_gantries = build_windy_gantries(&game.lamps, &game.world.map);
+        }
+        game
     }
 
     /// A running level from a world already made.
@@ -279,6 +362,7 @@ impl Game {
             prev_peds: ped_poses(&world),
             impact_particles: ImpactParticles::new(),
             lamps: world.traffic.lamps(&world.map),
+            windy_gantries: Vec::new(),
             world,
             pacer: Pacer::default(),
             prev_dos: dos,
@@ -287,14 +371,35 @@ impl Game {
         }
     }
 
+    /// Whether this city uses overhead mast-arm gantries rather than corner posts.
+    pub fn has_overhead_lamps(&self) -> bool {
+        !self.windy_gantries.is_empty()
+    }
+
     /// The traffic lights near the simulation's view (two blocks past it)
-    /// and what each shows: the lamp, where it is drawn (map pixels) and
-    /// its heading.
-    pub fn lamps(&self) -> impl Iterator<Item = (Light, [f32; 3], f32)> + '_ {
+    /// and what each shows: the lamp, where it is drawn (map pixels),
+    /// its heading, and its variant sprite offset.
+    pub fn lamps(&self) -> Vec<LampDraw> {
         let w = &self.world;
         let view = w.view_now();
         let (cx, cy) = w.view_centre();
         let (cbx, cby) = ((cx >> 21) as i32, (cy >> 21) as i32);
+        if !self.windy_gantries.is_empty() {
+            return self
+                .windy_gantries
+                .iter()
+                .filter(|g| {
+                    (g.lamp.bx - cbx).abs() <= view.half_w + 3
+                        && (g.lamp.by - cby).abs() <= view.half_h + 3
+                })
+                .map(|g| LampDraw {
+                    light: w.traffic.lamp_light(&g.lamp),
+                    pos: g.pos,
+                    angle: g.angle,
+                    sprite_offset: g.sprite_offset,
+                })
+                .collect();
+        }
         self.lamps
             .iter()
             .filter(move |l| {
@@ -307,8 +412,14 @@ impl Game {
                 // The sprite's front is its lens: it faces the drivers
                 // coming the other way (see `Pose::draw_angle`).
                 let angle = ppc_render::sprites::sim_angle(l.toward);
-                (w.traffic.lamp_light(l), pos, angle)
+                LampDraw {
+                    light: w.traffic.lamp_light(l),
+                    pos,
+                    angle,
+                    sprite_offset: 0,
+                }
             })
+            .collect()
     }
 
     /// Run the ticks due after `elapsed_us` of wall time, all with `input`.
@@ -783,5 +894,85 @@ mod tests {
         // A long stall pays at most MAX_CATCHUP ticks.
         assert_eq!(p.ticks(10_000_000), MAX_CATCHUP);
         assert_eq!(p.ticks(0), 0);
+    }
+
+    #[test]
+    fn windy_gantries_deduplicate_per_approach_and_align_pole_corner() {
+        let mut b = CmpBuilder::new(1);
+        let road = Block {
+            type_map: 0x20,
+            ..Block::default()
+        };
+        let pav = Block {
+            type_map: 0x30,
+            ..Block::default()
+        };
+        let floor = Block {
+            faces: [0, 0, 0, 0, 1],
+            ..Block::default()
+        };
+        // 2x2 junction (20..21, 20..21), two-lane N approach (20..21, 19), 1-lane W approach (19, 20..21)
+        for y in 18..=22u8 {
+            for x in 18..=22u8 {
+                b.set(x, y, 2, floor);
+                let is_road = (20..=21).contains(&x) || (20..=21).contains(&y);
+                let mut blk = if is_road { road } else { pav };
+                if is_road {
+                    if (20..=21).contains(&x) {
+                        blk.type_map |= 0x03; // N|S
+                    }
+                    if (20..=21).contains(&y) {
+                        blk.type_map |= 0x0C; // E|W
+                    }
+                }
+                b.set(x, y, 3, blk);
+            }
+        }
+        let cmp = Cmp::parse(&b.build()).unwrap();
+        let map = SimMap::new(cmp, WallTiles::NONE);
+        let lamps = vec![
+            // Two corners for N approach into crossing (20,20): NW CW pole + NE CCW pole
+            Lamp {
+                bx: 19,
+                by: 19,
+                z: 3,
+                road: (20, 19),
+                along_x: false,
+                toward: 128,
+                key: (20, 20),
+            },
+            Lamp {
+                bx: 22,
+                by: 19,
+                z: 3,
+                road: (21, 19),
+                along_x: false,
+                toward: 128,
+                key: (20, 20),
+            },
+            // Only CCW corner for E approach into crossing (20,20): SE corner
+            Lamp {
+                bx: 22,
+                by: 22,
+                z: 3,
+                road: (22, 21),
+                along_x: true,
+                toward: 192,
+                key: (20, 20),
+            },
+        ];
+        let gantries = build_windy_gantries(&lamps, &map);
+        assert_eq!(gantries.len(), 2, "one gantry per crossing approach");
+
+        // N approach picks CW NW pole (two_lane=true, cw_pole=true -> sprite_offset 0)
+        let n_g = gantries.iter().find(|g| g.lamp.toward == 128).unwrap();
+        assert_eq!(n_g.sprite_offset, 0);
+        // NW pole corner sits at (x=20*64=1280, y=20*64=1280); dx=+1 shifts center +52px across road
+        assert_eq!(n_g.pos, [1280.0 + 52.0, 1280.0, 192.0 + 49.5]);
+
+        // E approach falls back to CCW SE pole (two_lane=true, cw_pole=false -> sprite_offset 4)
+        let e_g = gantries.iter().find(|g| g.lamp.toward == 192).unwrap();
+        assert_eq!(e_g.sprite_offset, 4);
+        assert_eq!(e_g.pos, [1408.0, 1408.0 - 52.0, 192.0 + 49.5]);
     }
 }

@@ -34,6 +34,7 @@ pub mod clock;
 pub mod cones;
 pub mod hash;
 pub mod hud;
+pub mod hydrants;
 pub mod input;
 pub mod map;
 pub mod marks;
