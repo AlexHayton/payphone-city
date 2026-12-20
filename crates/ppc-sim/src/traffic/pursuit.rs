@@ -33,10 +33,6 @@ struct Track {
 }
 
 impl Pursuits {
-    #[cfg(test)]
-    pub(super) fn max_stall(&self) -> u32 {
-        self.active.values().map(|tr| tr.stalled).max().unwrap_or(0)
-    }
     pub(crate) fn is_empty(&self) -> bool {
         self.active.is_empty() && self.resting.is_empty() && self.failed.is_empty()
     }
