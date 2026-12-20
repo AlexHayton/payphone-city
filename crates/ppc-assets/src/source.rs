@@ -77,7 +77,7 @@ const PLAY_EXTENSIONS: [&str; 6] = ["cmp", "g24", "gry", "ini", "fxt", "fon"];
 /// Bump this whenever [`is_play_file`] expands to include new files so the web
 /// build knows an older IndexedDB cache is incomplete and asks the player to
 /// re-select their archive or folder.
-pub const PLAY_FILES_VERSION: u32 = 3;
+pub const PLAY_FILES_VERSION: u32 = 4;
 
 /// Whether the engine reads `game_path` to start the menu or a level: the
 /// maps, styles, mission scripts, texts, fonts and front-end art/audio under
@@ -126,7 +126,9 @@ pub fn is_play_file(game_path: &str) -> bool {
                 "VOCALCOM.RAW",
             ]
             .iter()
-            .any(|n| name.eq_ignore_ascii_case(n));
+            .any(|n| name.eq_ignore_ascii_case(n))
+            // The chapters' cut-scene voices.
+            || (0..=5).any(|i| name.eq_ignore_ascii_case(&format!("{i}.WAV")));
     }
     [
         "F_PAL.RAW",
@@ -141,6 +143,11 @@ pub fn is_play_file(game_path: &str) -> bool {
     .iter()
     .any(|n| name.eq_ignore_ascii_case(n))
         || (0..=4).any(|i| name.eq_ignore_ascii_case(&format!("F_LOWER{i}.RAT")))
+        // The chapters' cut-scene stills and their palettes.
+        || (0..=5).any(|i| {
+            name.eq_ignore_ascii_case(&format!("CUT{i}.RAT"))
+                || name.eq_ignore_ascii_case(&format!("CUT{i}.ACT"))
+        })
         || (1..=8).any(|i| name.eq_ignore_ascii_case(&format!("F_PLAY{i}.RAT")))
         || (0..8).any(|i| name.eq_ignore_ascii_case(&format!("F_LOGO{i}.RAT")))
         || (0..8).any(|i| name.eq_ignore_ascii_case(&format!("F_LOGOE{i}.RAT")))
@@ -430,6 +437,14 @@ mod tests {
         assert!(is_play_file("MUSIC/LONDON/Track16.ogg"));
         assert!(!is_play_file("MUSIC/LONDON/Track17.ogg"));
         assert!(!is_play_file("GTADATA/AUDIO/MISBRIEF.SDT"));
+        assert!(is_play_file("GTADATA/AUDIO/0.WAV"));
+        assert!(is_play_file("GTADATA/AUDIO/5.wav"));
+        assert!(!is_play_file("GTADATA/AUDIO/6.WAV"));
+        assert!(is_play_file("GTADATA/CUT3.RAT"));
+        assert!(is_play_file("GTADATA/CUT3.ACT"));
+        assert!(!is_play_file("GTADATA/CUT3.RAW"));
+        // Their lip-sync overlays, as every font.
+        assert!(is_play_file("GTADATA/CUT01T.FON"));
         assert!(!is_play_file("GTADATA/AUDIO/FOO.INI"));
         assert!(!is_play_file("GTADATA/1.REP"));
         assert!(!is_play_file("GTADATA"));

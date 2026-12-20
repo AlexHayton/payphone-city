@@ -30,6 +30,7 @@
 # expect: car: a write-off
 # expect: mission: frenzy clock 0 := -1
 # expect: mission: message 2504
+# expect: audio: voice 5 said
 # expect: mission: RESET_KF ends
 # reject: score: mission +3502
 # reject: no free slot

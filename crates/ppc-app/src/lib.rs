@@ -8,6 +8,7 @@
 mod career;
 mod checkpoint;
 mod controls;
+mod cutscene;
 mod game;
 mod gamepad;
 mod haptics;
@@ -943,14 +944,39 @@ impl App {
         }
     }
 
-    fn show_result(&mut self) {
-        if self
-            .game
-            .as_ref()
-            .is_some_and(|g| g.world.chapter_result.is_some())
-        {
-            self.pause_game();
-            self.pause.page = pause::PausePage::Result;
+    /// The result screen, once the chapter has ended. A chapter passed just
+    /// now (`fresh`) shows its cut-scene first, as GTA8 does.
+    fn show_result(&mut self, fresh: bool) {
+        let Some(result) = self.game.as_ref().and_then(|g| g.world.chapter_result) else {
+            return;
+        };
+        self.pause_game();
+        self.pause.page = pause::PausePage::Result;
+        let scene = cutscene::index_of(self.config.level).filter(|_| result == 1);
+        self.pause.cutscene_replay = scene.is_some();
+        if fresh && let Some(i) = scene {
+            self.play_cutscene(i);
+        }
+    }
+
+    /// Load and start chapter `index`'s cut-scene over the paused game.
+    fn play_cutscene(&mut self, index: usize) {
+        let scene = self
+            .source
+            .as_deref()
+            .and_then(|src| cutscene::Cutscene::load(src, self.config.game, index));
+        match scene {
+            Some(scene) => self.pause.play_cutscene(scene),
+            None => self.pause.cutscene_replay = false,
+        }
+    }
+
+    fn cutscene_audio(&mut self, audio: cutscene::CutsceneAudio) {
+        match audio {
+            cutscene::CutsceneAudio::Start(wav) => {
+                self.audio.play_cutscene(wav);
+            }
+            cutscene::CutsceneAudio::Stop => self.audio.stop_cutscene(),
         }
     }
 
@@ -1071,7 +1097,7 @@ impl App {
         self.install_level(src.as_ref(), level);
         self.source = Some(src);
         self.resume();
-        self.show_result();
+        self.show_result(false);
         self.notify(format!("Loaded {}", kind.label()), false);
         Ok(())
     }
@@ -1325,7 +1351,7 @@ impl App {
             self.capture(Some(job));
         }
         if !pause_open {
-            self.show_result();
+            self.show_result(true);
         }
         // A debug menu press is let go once a tick has run with it.
         if frame.is_some_and(|f| f.2 > 0) {
@@ -1541,6 +1567,9 @@ impl App {
         }
         let sounds = self.pause.drain_sounds();
         self.menu_feedback(sounds, self.vibration);
+        if let Some(a) = self.pause.take_cutscene_audio() {
+            self.cutscene_audio(a);
+        }
         if self.pause.take_bindings_changed()
             && let Some(save) = &mut self.playing_career
         {
@@ -1584,6 +1613,11 @@ impl App {
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 self.persist_checkpoint();
+            }
+            pause::PauseAction::Cutscene => {
+                if let Some(i) = cutscene::index_of(self.config.level) {
+                    self.play_cutscene(i);
+                }
             }
             pause::PauseAction::NextChapter => {
                 if let Some(src) = self.source.take() {
@@ -1681,6 +1715,9 @@ impl App {
             let vibration = menu.vibration();
             let sounds = menu.drain_sounds();
             self.menu_feedback(sounds, vibration);
+            if let Some(a) = self.menu.as_mut().and_then(menu::Menu::take_cutscene_audio) {
+                self.cutscene_audio(a);
+            }
         }
         if self.menu.as_ref().is_some_and(|m| m.options_done)
             && let Some(m) = self.menu.take()
@@ -2151,7 +2188,10 @@ impl ApplicationHandler<UserEvent> for App {
         {
             use controls::Action;
             if Action::Pause.matches(&self.controls.bindings, key) {
-                if self.pause.page == pause::PausePage::Result {
+                if matches!(
+                    self.pause.page,
+                    pause::PausePage::Result | pause::PausePage::Cutscene
+                ) {
                     return;
                 }
                 if self.pause.open {

@@ -10,6 +10,7 @@ use winit::keyboard::KeyCode;
 
 use crate::checkpoint::{Kind, Summary};
 use crate::controls::{self, Action, ActionGroup, Bindings, ControlPreset};
+use crate::cutscene::{Cutscene, CutsceneAudio};
 use crate::map_view::{
     GTA_GOLD, MapScreen, PANEL_BG, PANEL_BORDER, PANEL_CARD, TEXT_MAIN, TEXT_MUTED, gta_button,
 };
@@ -23,6 +24,8 @@ pub enum PausePage {
     Loads,
     Confirm(PauseAction),
     Result,
+    /// The chapter's cut-scene, before or from the result screen.
+    Cutscene,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -35,6 +38,8 @@ pub enum PauseAction {
     Options,
     Restart,
     NextChapter,
+    /// Play the passed chapter's cut-scene again (Space on the result screen).
+    Cutscene,
     Retry,
     ReturnToTitle,
     #[cfg(not(target_arch = "wasm32"))]
@@ -90,6 +95,10 @@ pub struct PauseMenu {
     /// The player is on the touch screen: no key names in the labels, and
     /// no "Esc: Resume" under a menu that starts with Resume.
     pub touch_labels: bool,
+    cutscene: Option<Cutscene>,
+    cutscene_audio: Option<CutsceneAudio>,
+    /// The result screen offers the passed chapter's cut-scene again.
+    pub cutscene_replay: bool,
 }
 
 impl Default for PauseMenu {
@@ -113,7 +122,22 @@ impl PauseMenu {
             bindings_changed: false,
             sounds: Vec::new(),
             touch_labels: false,
+            cutscene: None,
+            cutscene_audio: None,
+            cutscene_replay: false,
         }
+    }
+
+    /// Show `scene`, then the result screen.
+    pub fn play_cutscene(&mut self, scene: Cutscene) {
+        self.open = true;
+        self.page = PausePage::Cutscene;
+        self.cutscene = Some(scene);
+    }
+
+    /// The cut-scene's voice to start or stop, once.
+    pub fn take_cutscene_audio(&mut self) -> Option<CutsceneAudio> {
+        self.cutscene_audio.take()
     }
 
     pub fn open_root(&mut self) {
@@ -252,6 +276,17 @@ impl PauseMenu {
         let esc = ui.input(|i| i.key_pressed(Key::Escape));
 
         match self.page {
+            PausePage::Cutscene => {
+                let playing = self.cutscene.as_mut().is_some_and(|c| c.draw(ui, art, src));
+                if let Some(a) = self.cutscene.as_mut().and_then(Cutscene::take_audio) {
+                    self.cutscene_audio = Some(a);
+                }
+                if !playing {
+                    self.cutscene = None;
+                    self.page = PausePage::Result;
+                }
+                PauseAction::None
+            }
             PausePage::Result => {
                 let passed = world.chapter_result == Some(1);
                 let mut c = Canvas::new_overlay(ui, art, src);
@@ -299,11 +334,26 @@ impl PauseMenu {
                 {
                     return PauseAction::ReturnToTitle;
                 }
-                if self.retry
-                    && c.action("MTEXT", "Retry save", 320., 372., Align::Center)
+                let mut y = 372.;
+                if self.retry {
+                    if c.action("MTEXT", "Retry save", 320., y, Align::Center)
                         .clicked()
-                {
-                    return PauseAction::Retry;
+                    {
+                        return PauseAction::Retry;
+                    }
+                    y += 50.;
+                }
+                if passed && self.cutscene_replay {
+                    let label = if self.touch_labels {
+                        "Cut-scene"
+                    } else {
+                        "Space: Cut-scene"
+                    };
+                    if c.action("MTEXT", label, 320., y, Align::Center).clicked()
+                        || ui.input(|i| i.key_pressed(Key::Space))
+                    {
+                        return PauseAction::Cutscene;
+                    }
                 }
                 PauseAction::None
             }

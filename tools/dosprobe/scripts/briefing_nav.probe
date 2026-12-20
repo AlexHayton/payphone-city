@@ -1,0 +1,22 @@
+# Cut-scenes (M8): with every chapter unlocked and seen (overlay
+# build/overlays/briefing_all, a PLAYER_A.DAT edited in slot 0), how the
+# city map moves between chapters.
+3500 tap esc 80
++2000 tap enter 80
++1500 tap enter 80
++1500 shot nav_character
++100 tap enter 80
++1500 shot nav_map
++100 tap down 80
++800 shot nav_0_down
++100 tap down 80
++800 shot nav_1_down
++100 tap right 80
++800 shot nav_2_right
++100 tap down 80
++800 shot nav_3_down
++100 tap right 80
++800 shot nav_4_right
++100 tap down 80
++800 shot nav_5_down
++100 quit

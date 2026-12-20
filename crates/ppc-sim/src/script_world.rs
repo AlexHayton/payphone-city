@@ -1278,6 +1278,8 @@ impl ScriptWorld for World {
     }
 
     fn say_voice(&mut self, line: u8) {
+        // Logged so the scripts in tools/scripts can check what was said.
+        self.say(format!("audio: voice {line} said"));
         self.emit_voice(line, None, true);
     }
 
