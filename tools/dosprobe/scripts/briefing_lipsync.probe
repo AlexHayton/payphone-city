@@ -1,0 +1,29 @@
+# Cut-scene lip-sync (M8): CUT0 replayed by Space (`Heart of Gold`), a
+# shot every 30 ms for 19 s, to read which CUT00/CUT01 frame shows when.
+3500 tap esc 80
++2000 tap enter 80
++1500 tap enter 80
++1500 tap delete 80
++100 down lshift
++100 tap h 80
++100 up lshift
++100 tap e 80
++100 tap a 80
++100 tap r 80
++100 tap t 80
++100 tap space 80
++100 tap o 80
++100 tap f 80
++100 tap space 80
++100 down lshift
++100 tap g 80
++100 up lshift
++100 tap o 80
++100 tap l 80
++100 tap d 80
++200 tap enter 80
++1500 tap enter 80
++1500 shot lipsync_map
++100 tap space 80
++0 burst lipsync 640 30
++19500 quit

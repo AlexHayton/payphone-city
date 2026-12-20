@@ -1130,7 +1130,8 @@ missions.
     when it reaches 5 (`p4` frames, counting the arrival frame).
   - If it is still there and `p4 ≤ 0`, it takes `p3` immediately (AmiGTA1
     waits indefinitely instead).
-  - For kind 15 it plays sound 12 when taking `p3`. Sound waits for M8.
+  - For kind 15 it plays sound 12 when taking `p3`: `VOCALCOM` line 12, as
+    a mission "sound N" is that bank's line N (STEAL's 17 is `0x11`).
 
 ## Triggers
 

@@ -1,0 +1,102 @@
+# Briefing stills (M8): does CUT0 show when chapter 1 starts, and does it
+# move on by itself? Title, default name, the city map, Enter on Liberty
+# City, then no input: a shot every half second.
+3500 tap esc 80
++2000 tap enter 80
++1500 shot briefing_first_title
++400 tap enter 80
++1500 shot briefing_first_character
++100 tap enter 80
++2000 shot briefing_first_map
++100 tap enter 80
++500 shot briefing_first_01
++500 shot briefing_first_02
++500 shot briefing_first_03
++500 shot briefing_first_04
++500 shot briefing_first_05
++500 shot briefing_first_06
++500 shot briefing_first_07
++500 shot briefing_first_08
++500 shot briefing_first_09
++500 shot briefing_first_10
++500 shot briefing_first_11
++500 shot briefing_first_12
++500 shot briefing_first_13
++500 shot briefing_first_14
++500 shot briefing_first_15
++500 shot briefing_first_16
++500 shot briefing_first_17
++500 shot briefing_first_18
++500 shot briefing_first_19
++500 shot briefing_first_20
++500 shot briefing_first_21
++500 shot briefing_first_22
++500 shot briefing_first_23
++500 shot briefing_first_24
++500 shot briefing_first_25
++500 shot briefing_first_26
++500 shot briefing_first_27
++500 shot briefing_first_28
++500 shot briefing_first_29
++500 shot briefing_first_30
++500 shot briefing_first_31
++500 shot briefing_first_32
++500 shot briefing_first_33
++500 shot briefing_first_34
++500 shot briefing_first_35
++500 shot briefing_first_36
++500 shot briefing_first_37
++500 shot briefing_first_38
++500 shot briefing_first_39
++500 shot briefing_first_40
++500 shot briefing_first_41
++500 shot briefing_first_42
++500 shot briefing_first_43
++500 shot briefing_first_44
++500 shot briefing_first_45
++500 shot briefing_first_46
++500 shot briefing_first_47
++500 shot briefing_first_48
++500 shot briefing_first_49
++500 shot briefing_first_50
++500 shot briefing_first_51
++500 shot briefing_first_52
++500 shot briefing_first_53
++500 shot briefing_first_54
++500 shot briefing_first_55
++500 shot briefing_first_56
++500 shot briefing_first_57
++500 shot briefing_first_58
++500 shot briefing_first_59
++500 shot briefing_first_60
++500 shot briefing_first_61
++500 shot briefing_first_62
++500 shot briefing_first_63
++500 shot briefing_first_64
++500 shot briefing_first_65
++500 shot briefing_first_66
++500 shot briefing_first_67
++500 shot briefing_first_68
++500 shot briefing_first_69
++500 shot briefing_first_70
++500 shot briefing_first_71
++500 shot briefing_first_72
++500 shot briefing_first_73
++500 shot briefing_first_74
++500 shot briefing_first_75
++500 shot briefing_first_76
++500 shot briefing_first_77
++500 shot briefing_first_78
++500 shot briefing_first_79
++500 shot briefing_first_80
++500 shot briefing_first_81
++500 shot briefing_first_82
++500 shot briefing_first_83
++500 shot briefing_first_84
++500 shot briefing_first_85
++500 shot briefing_first_86
++500 shot briefing_first_87
++500 shot briefing_first_88
++500 shot briefing_first_89
++500 shot briefing_first_90
++100 quit

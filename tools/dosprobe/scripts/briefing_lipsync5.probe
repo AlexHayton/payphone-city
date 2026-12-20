@@ -1,0 +1,15 @@
+# Cut-scene lip-sync (M8): CUT5, replayed by Space with every chapter
+# unlocked and seen (overlay build/overlays/briefing_all), a shot every
+# 30 ms through it.
+3500 tap esc 80
++2000 tap enter 80
++1500 tap enter 80
++100 tap enter 80
++1500 shot lip5_map
++300 tap right 80
++300 tap right 80
++300 tap down 80
++800 shot lip5_chosen
++100 tap space 80
++0 burst lip5 603 30
++18590 quit

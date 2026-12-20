@@ -1,0 +1,102 @@
+# Briefing stills (M8): does CUT0 play when chapter 1 is passed? Run with
+# the overlay from `level_overlay.py --section 1 --cmd '8011=8011 END 1 0 0
+# 1 50000' --out build/overlays/briefing_pass`, which ends the chapter
+# about three seconds in. Default name; no input after Enter.
+3500 tap esc 80
++2000 tap enter 80
++1500 tap enter 80
++1500 shot briefing_pass_character
++100 tap enter 80
++2000 shot briefing_pass_map
++100 tap enter 80
++1000 shot briefing_pass_001
++1000 shot briefing_pass_002
++1000 shot briefing_pass_003
++1000 shot briefing_pass_004
++1000 shot briefing_pass_005
++1000 shot briefing_pass_006
++1000 shot briefing_pass_007
++1000 shot briefing_pass_008
++1000 shot briefing_pass_009
++1000 shot briefing_pass_010
++1000 shot briefing_pass_011
++1000 shot briefing_pass_012
++1000 shot briefing_pass_013
++1000 shot briefing_pass_014
++1000 shot briefing_pass_015
++1000 shot briefing_pass_016
++1000 shot briefing_pass_017
++1000 shot briefing_pass_018
++1000 shot briefing_pass_019
++1000 shot briefing_pass_020
++1000 shot briefing_pass_021
++1000 shot briefing_pass_022
++1000 shot briefing_pass_023
++1000 shot briefing_pass_024
++1000 shot briefing_pass_025
++1000 shot briefing_pass_026
++1000 shot briefing_pass_027
++1000 shot briefing_pass_028
++1000 shot briefing_pass_029
++1000 shot briefing_pass_030
++1000 shot briefing_pass_031
++1000 shot briefing_pass_032
++1000 shot briefing_pass_033
++1000 shot briefing_pass_034
++1000 shot briefing_pass_035
++1000 shot briefing_pass_036
++1000 shot briefing_pass_037
++1000 shot briefing_pass_038
++1000 shot briefing_pass_039
++1000 shot briefing_pass_040
++1000 shot briefing_pass_041
++1000 shot briefing_pass_042
++1000 shot briefing_pass_043
++1000 shot briefing_pass_044
++1000 shot briefing_pass_045
++1000 shot briefing_pass_046
++1000 shot briefing_pass_047
++1000 shot briefing_pass_048
++1000 shot briefing_pass_049
++1000 shot briefing_pass_050
++1000 shot briefing_pass_051
++1000 shot briefing_pass_052
++1000 shot briefing_pass_053
++1000 shot briefing_pass_054
++1000 shot briefing_pass_055
++1000 shot briefing_pass_056
++1000 shot briefing_pass_057
++1000 shot briefing_pass_058
++1000 shot briefing_pass_059
++1000 shot briefing_pass_060
++1000 shot briefing_pass_061
++1000 shot briefing_pass_062
++1000 shot briefing_pass_063
++1000 shot briefing_pass_064
++1000 shot briefing_pass_065
++1000 shot briefing_pass_066
++1000 shot briefing_pass_067
++1000 shot briefing_pass_068
++1000 shot briefing_pass_069
++1000 shot briefing_pass_070
++1000 shot briefing_pass_071
++1000 shot briefing_pass_072
++1000 shot briefing_pass_073
++1000 shot briefing_pass_074
++1000 shot briefing_pass_075
++1000 shot briefing_pass_076
++1000 shot briefing_pass_077
++1000 shot briefing_pass_078
++1000 shot briefing_pass_079
++1000 shot briefing_pass_080
++1000 shot briefing_pass_081
++1000 shot briefing_pass_082
++1000 shot briefing_pass_083
++1000 shot briefing_pass_084
++1000 shot briefing_pass_085
++1000 shot briefing_pass_086
++1000 shot briefing_pass_087
++1000 shot briefing_pass_088
++1000 shot briefing_pass_089
++1000 shot briefing_pass_090
++100 quit

@@ -17,6 +17,9 @@ pub struct Art {
     pending_hover_tick: bool,
 }
 
+/// The front end's fonts, `F_<name>.FON`.
+const MENU_FONTS: [&str; 7] = ["MHEAD", "MTEXT", "MMISS", "KEY", "CITY1", "CITY3", "CITY4"];
+
 fn read_with_fallback(src: &dyn AssetSource, base_dir: &str, filename: &str) -> Option<Vec<u8>> {
     src.read(&format!("{base_dir}/{filename}"))
         .ok()
@@ -30,7 +33,17 @@ fn read_with_fallback(src: &dyn AssetSource, base_dir: &str, filename: &str) -> 
 impl Art {
     #[cfg(test)]
     pub fn all_loaded(&self) -> bool {
-        self.textures.values().all(Option::is_some) && self.fonts.len() == 7
+        self.textures.values().all(Option::is_some)
+            && MENU_FONTS.iter().all(|f| self.fonts.contains_key(*f))
+    }
+    /// Whether the texture or text drawn under `key` has been made.
+    #[cfg(test)]
+    pub fn loaded(&self, key: &str) -> bool {
+        self.textures.get(key).is_some_and(Option::is_some)
+    }
+    #[cfg(test)]
+    pub fn has_font(&self, name: &str) -> bool {
+        self.fonts.contains_key(name)
     }
     pub fn take_hover_tick(&mut self) -> bool {
         std::mem::take(&mut self.pending_hover_tick)
@@ -40,12 +53,18 @@ impl Art {
         let palette = read_with_fallback(src, base_dir, "F_PAL.RAW")
             .and_then(|b| screen::parse_palette(&b).ok());
         let mut fonts = HashMap::new();
-        for name in ["MHEAD", "MTEXT", "MMISS", "KEY", "CITY1", "CITY3", "CITY4"] {
+        for name in MENU_FONTS {
             if let Some(f) = read_with_fallback(src, base_dir, &format!("F_{name}.FON"))
                 .and_then(|b| Font::parse(&b).ok())
             {
                 fonts.insert(name.into(), f);
             }
+        }
+        // The cut-scenes' subtitles.
+        if let Some(f) =
+            read_with_fallback(src, base_dir, "CUTTEXT.FON").and_then(|b| Font::parse(&b).ok())
+        {
+            fonts.insert("CUTTEXT".into(), f);
         }
         Self {
             base_dir,
@@ -154,6 +173,80 @@ impl<'a> Canvas<'a> {
     }
     pub fn picture(&mut self, stem: &str, x: f32, y: f32) {
         if let Some((id, [w, h])) = self.load_picture(stem, false) {
+            self.paint(id, self.rect(x, y, w as f32, h as f32));
+        }
+    }
+    /// A cut-scene's 640 × 480 still (`CUTn`): the `.RAT` through its own
+    /// `CUTn.ACT`, as GTA8 shows it, or else the 24-bit `.RAW`.
+    pub fn still(&mut self, stem: &str) {
+        let key = format!("still/{stem}");
+        let src = self.src;
+        let t = self.art.textures.entry(key.clone()).or_insert_with(|| {
+            let read = |ext: &str| src.read(&format!("GTADATA/{stem}.{ext}")).ok();
+            let indexed = read("ACT")
+                .and_then(|b| screen::parse_palette(&b).ok())
+                .zip(read("RAT"))
+                .and_then(|(pal, bytes)| {
+                    let img = screen::parse_rat(&bytes, stem).ok()?;
+                    let pixels = img
+                        .pixels
+                        .iter()
+                        .map(|&v| {
+                            let [r, g, b] = pal[usize::from(v)].map(|c| (c & 0xfc) | (c >> 6));
+                            Color32::from_rgb(r, g, b)
+                        })
+                        .collect();
+                    Some(ColorImage::new([img.width, img.height], pixels))
+                });
+            let img = indexed.or_else(|| {
+                let img = screen::parse_raw(&read("RAW")?, stem).ok()?;
+                let rgb: Vec<u8> = img.pixels.concat();
+                Some(ColorImage::from_rgb([img.width, img.height], &rgb))
+            })?;
+            Some(self.ui.ctx().load_texture(key, img, TextureOptions::LINEAR))
+        });
+        if let Some(t) = t.as_ref().map(|t| (t.id(), t.size())) {
+            let (id, [w, h]) = t;
+            self.paint(id, self.rect(0., 0., w as f32, h as f32));
+        }
+    }
+    /// Glyph `glyph` of a cut-scene overlay, `GTADATA/{font}T.FON` (the
+    /// variant with a transparent ground, the one GTA8 draws), with its top
+    /// left at (`x`, `y`) of the still. The font's palette goes through the
+    /// VGA DAC as the still's does, so the two meet without a seam.
+    pub fn cut_overlay(&mut self, font: &str, glyph: usize, x: f32, y: f32) {
+        let key = format!("overlay/{font}/{glyph}");
+        if !self.art.textures.contains_key(&key) {
+            let f = self
+                .src
+                .read(&format!("GTADATA/{font}T.FON"))
+                .ok()
+                .and_then(|b| Font::parse(&b).ok());
+            let count = f.as_ref().map_or(0, |f| f.glyphs.len()).max(glyph + 1);
+            for k in 0..count {
+                let image = f.as_ref().and_then(|f| {
+                    let g = f.glyphs.get(k)?;
+                    let [w, h] = [usize::from(g.width), usize::from(f.height)];
+                    let pixels = g
+                        .pixels
+                        .iter()
+                        .map(|&v| match v {
+                            0 => Color32::TRANSPARENT,
+                            v => {
+                                let [r, g, b] =
+                                    f.palette[usize::from(v)].map(|c| (c & 0xfc) | (c >> 6));
+                                Color32::from_rgb(r, g, b)
+                            }
+                        })
+                        .collect();
+                    Some(ColorImage::new([w, h], pixels))
+                });
+                let name = format!("overlay/{font}/{k}");
+                let t = image.map(|i| self.ui.ctx().load_texture(&name, i, TextureOptions::LINEAR));
+                self.art.textures.insert(name, t);
+            }
+        }
+        if let Some((id, [w, h])) = self.art.textures[&key].as_ref().map(|t| (t.id(), t.size())) {
             self.paint(id, self.rect(x, y, w as f32, h as f32));
         }
     }
