@@ -77,7 +77,7 @@ const PLAY_EXTENSIONS: [&str; 6] = ["cmp", "g24", "gry", "ini", "fxt", "fon"];
 /// Bump this whenever [`is_play_file`] expands to include new files so the web
 /// build knows an older IndexedDB cache is incomplete and asks the player to
 /// re-select their archive or folder.
-pub const PLAY_FILES_VERSION: u32 = 4;
+pub const PLAY_FILES_VERSION: u32 = 5;
 
 /// Whether the engine reads `game_path` to start the menu or a level: the
 /// maps, styles, mission scripts, texts, fonts and front-end art/audio under
@@ -112,8 +112,10 @@ pub fn is_play_file(game_path: &str) -> bool {
             || (parts.len() == 4
                 && parts[1].eq_ignore_ascii_case("UK")
                 && parts[2].eq_ignore_ascii_case("AUDIO"));
-        return valid_audio_dir
-            && [
+        if !valid_audio_dir {
+            return false;
+        }
+        return [
                 "LEVEL000.SDT",
                 "LEVEL000.RAW",
                 "LEVEL001.SDT",
@@ -128,7 +130,8 @@ pub fn is_play_file(game_path: &str) -> bool {
             .iter()
             .any(|n| name.eq_ignore_ascii_case(n))
             // The chapters' cut-scene voices.
-            || (0..=5).any(|i| name.eq_ignore_ascii_case(&format!("{i}.WAV")));
+            || (0..=5).any(|i| name.eq_ignore_ascii_case(&format!("{i}.WAV")))
+            || parts.len() == 4 && name.eq_ignore_ascii_case("0E.WAV");
     }
     [
         "F_PAL.RAW",
@@ -144,6 +147,7 @@ pub fn is_play_file(game_path: &str) -> bool {
     .any(|n| name.eq_ignore_ascii_case(n))
         || (0..=4).any(|i| name.eq_ignore_ascii_case(&format!("F_LOWER{i}.RAT")))
         // The chapters' cut-scene stills and their palettes.
+        || (parts.len() == 3 && parts[1].eq_ignore_ascii_case("UK") && name.eq_ignore_ascii_case("CUT0E.RAW"))
         || (0..=5).any(|i| {
             name.eq_ignore_ascii_case(&format!("CUT{i}.RAT"))
                 || name.eq_ignore_ascii_case(&format!("CUT{i}.ACT"))
@@ -438,6 +442,8 @@ mod tests {
         assert!(!is_play_file("MUSIC/LONDON/Track17.ogg"));
         assert!(!is_play_file("GTADATA/AUDIO/MISBRIEF.SDT"));
         assert!(is_play_file("GTADATA/AUDIO/0.WAV"));
+        assert!(is_play_file("GTADATA/UK/AUDIO/0e.wav"));
+        assert!(is_play_file("GTADATA/UK/cut0e.raw"));
         assert!(is_play_file("GTADATA/AUDIO/5.wav"));
         assert!(!is_play_file("GTADATA/AUDIO/6.WAV"));
         assert!(is_play_file("GTADATA/CUT3.RAT"));

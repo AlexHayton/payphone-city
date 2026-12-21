@@ -182,7 +182,9 @@ mod tests {
         let mut src = MemSource::new();
         let mut cue = String::new();
         for n in 2..=16 {
-            cue.push_str(&format!("FILE \"Track{n:02}.ogg\" MP3\n  TRACK {n:02} AUDIO\n    INDEX 01 00:00:00\n"));
+            cue.push_str(&format!(
+                "FILE \"Track{n:02}.ogg\" MP3\n  TRACK {n:02} AUDIO\n    INDEX 01 00:00:00\n"
+            ));
             src.insert(&format!("MUSIC/LONDON/Track{n:02}.ogg"), vec![1]);
         }
         cue.push_str("FILE \"missing.ogg\" MP3\n  TRACK 17 AUDIO\n    INDEX 01 00:00:00\n");

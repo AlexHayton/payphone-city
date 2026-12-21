@@ -45,7 +45,8 @@ fn london_campaign_checkpoints() {
             continue;
         }
         let sections = level::sections(&src, dataset).unwrap();
-        let chapters: Vec<_> = sections.iter()
+        let chapters: Vec<_> = sections
+            .iter()
             .filter(|s| s.id < 1000 && s.map().is_some())
             .collect();
         assert_eq!(chapters.len(), count);
@@ -53,16 +54,26 @@ fn london_campaign_checkpoints() {
             assert_eq!(chapter.id as usize, index + 1);
             let files = level::find(&src, dataset, chapter.id).unwrap();
             let (map, _, style) = load_map(&src, &files.map, dataset).unwrap();
-            let mut world = level_world(map, style.cars, chapter, false, SimView::GAME, None, true).unwrap();
+            let mut world =
+                level_world(map, style.cars, chapter, false, SimView::GAME, None, true).unwrap();
             assert!(world.start_mission());
             wander(&mut world, 60);
             for event in world.drain_log() {
-                assert!(!event.text.contains(" waits: "), "{dataset}: {}", event.text);
+                assert!(
+                    !event.text.contains(" waits: "),
+                    "{dataset}: {}",
+                    event.text
+                );
             }
             let save = world.checkpoint().unwrap();
             let expected = wander(&mut world, 60);
             world.restore_checkpoint(&save).unwrap();
-            assert_eq!(wander(&mut world, 60), expected, "{dataset} [{}]", chapter.id);
+            assert_eq!(
+                wander(&mut world, 60),
+                expected,
+                "{dataset} [{}]",
+                chapter.id
+            );
         }
     }
 }

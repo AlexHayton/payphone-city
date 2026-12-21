@@ -137,7 +137,13 @@ impl Career {
         }
     }
 
-    pub fn record_london(&mut self, dataset: ppc_assets::Dataset, section: u32, score: i64, passed: bool) {
+    pub fn record_london(
+        &mut self,
+        dataset: ppc_assets::Dataset,
+        section: u32,
+        score: i64,
+        passed: bool,
+    ) {
         let player = &mut self.players[self.current_slot];
         let key = chapter_key(dataset, section);
         let best = player.best.entry(key).or_insert(score);

@@ -873,9 +873,9 @@ impl World {
     pub fn load_section(&mut self, section: &Section) {
         // Road arrows already encode lane direction. Only ambiguous
         // decisions such as kerb preference need a driving side.
-        self.map.left_hand_traffic = section.map().is_some_and(|path| {
-            path.split('/').any(|part| part.eq_ignore_ascii_case("uk"))
-        });
+        self.map.left_hand_traffic = section
+            .map()
+            .is_some_and(|path| path.split('/').any(|part| part.eq_ignore_ascii_case("uk")));
         self.pickups = Pickups::from_section(section, &self.map);
         self.sprays.clear();
         self.bombshops.clear();
@@ -1377,7 +1377,10 @@ impl World {
         // vehicle heading while the mission grants permission.
         let drive_by = self.doing == Doing::Driving
             && self.mission.as_ref().is_some_and(|vm| vm.drive_by)
-            && matches!(self.arms.weapon, weapons::weapon::PISTOL | weapons::weapon::MACHINE_GUN)
+            && matches!(
+                self.arms.weapon,
+                weapons::weapon::PISTOL | weapons::weapon::MACHINE_GUN
+            )
             && !self.driving_tank()
             && !self.in_model_car();
         let can = self.knocked == 0

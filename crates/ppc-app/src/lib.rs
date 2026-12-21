@@ -952,7 +952,7 @@ impl App {
         };
         self.pause_game();
         self.pause.page = pause::PausePage::Result;
-        let scene = cutscene::index_of(self.config.level).filter(|_| result == 1);
+        let scene = cutscene::index_of(self.config.game, self.config.level).filter(|_| result == 1);
         self.pause.cutscene_replay = scene.is_some();
         if fresh && let Some(i) = scene {
             self.play_cutscene(i);
@@ -1292,8 +1292,16 @@ impl App {
                 && let Some(save) = &mut self.playing_career
             {
                 if matches!(self.config.game, Dataset::London69 | Dataset::London61) {
-                    save.career.record_london(self.config.game, self.config.level, g.world.score.score, false);
-                } else if let Some(level) = menu::SECTIONS.iter().position(|&id| id == self.config.level) {
+                    save.career.record_london(
+                        self.config.game,
+                        self.config.level,
+                        g.world.score.score,
+                        false,
+                    );
+                } else if let Some(level) = menu::SECTIONS
+                    .iter()
+                    .position(|&id| id == self.config.level)
+                {
                     save.career.record_result(level, g.world.score.score, false);
                 }
                 save.commit();
@@ -1610,7 +1618,7 @@ impl App {
                 self.persist_checkpoint();
             }
             pause::PauseAction::Cutscene => {
-                if let Some(i) = cutscene::index_of(self.config.level) {
+                if let Some(i) = cutscene::index_of(self.config.game, self.config.level) {
                     self.play_cutscene(i);
                 }
             }
@@ -1622,19 +1630,21 @@ impl App {
                             .position(|s| *s == self.config.level)
                             .and_then(|i| menu::SECTIONS.get(i + 1))
                             .copied(),
-                        Dataset::WindyCity | Dataset::London69 | Dataset::London61 => level::sections(src.as_ref(), self.config.game)
-                            .ok()
-                            .and_then(|ss| {
-                                let ids: Vec<u32> = ss
-                                    .into_iter()
-                                    .filter(|s| s.id < 1000 && s.map().is_some())
-                                    .map(|s| s.id)
-                                    .collect();
-                                ids.iter()
-                                    .position(|&id| id == self.config.level)
-                                    .and_then(|i| ids.get(i + 1))
-                                    .copied()
-                            }),
+                        Dataset::WindyCity | Dataset::London69 | Dataset::London61 => {
+                            level::sections(src.as_ref(), self.config.game)
+                                .ok()
+                                .and_then(|ss| {
+                                    let ids: Vec<u32> = ss
+                                        .into_iter()
+                                        .filter(|s| s.id < 1000 && s.map().is_some())
+                                        .map(|s| s.id)
+                                        .collect();
+                                    ids.iter()
+                                        .position(|&id| id == self.config.level)
+                                        .and_then(|i| ids.get(i + 1))
+                                        .copied()
+                                })
+                        }
                     };
                     if let Some(next) = next {
                         self.config.level = next;

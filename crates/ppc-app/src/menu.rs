@@ -857,8 +857,13 @@ impl Menu {
                 self.chapter = rows[cycle(row, dy, rows.len())];
                 c.text("MTEXT", "Public Enemies", 532., 130., Center);
                 if matches!(self.dataset, Dataset::London69 | Dataset::London61) {
-                    let key = crate::career::chapter_key(self.dataset, self.chapters[self.chapter].0);
-                    let mut scores: Vec<_> = self.save.career.players.iter()
+                    let key =
+                        crate::career::chapter_key(self.dataset, self.chapters[self.chapter].0);
+                    let mut scores: Vec<_> = self
+                        .save
+                        .career
+                        .players
+                        .iter()
                         .filter_map(|p| Some((*p.best.get(&key)?, &p.name)))
                         .collect();
                     scores.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
@@ -971,8 +976,8 @@ impl Menu {
                 let section = self.chapters[self.chapter].0;
                 let replay = self.save.career.players[self.player]
                     .seen
-                    .contains(&section)
-                    .then(|| cutscene::index_of(section))
+                    .contains(&crate::career::chapter_key(self.dataset, section))
+                    .then(|| cutscene::index_of(self.dataset, section))
                     .flatten();
                 let space = ui.input(|i| i.key_pressed(Key::Space));
                 if let Some(index) = replay

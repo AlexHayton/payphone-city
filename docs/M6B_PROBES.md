@@ -990,3 +990,26 @@ Probes: `briefing_lipsync.probe` (CUT0 by `Heart of Gold` and Space), `briefing_
 - **What, when.** For each frame, each overlay's glyph (or none, the still showing through) is the one that composes to the frame. The scene's start is the first frame where every overlay matches exactly; the one before is torn, the still half drawn over the map. Subtitle cues are where the yellow text's extent on rows 420–451 changes.
 - **Fixed, not driven.** Two replays of CUT0 in one session, and two sessions, gave the same sequence to within one capture. Correlating mouth glyphs with the voice's loudness at several offsets showed only a loose link (closed glyphs where it is quiet, no glyph belonging to a loudness band), so the table is the sequence itself rather than a rule.
 - **Check.** Compositing the still with the emitted table's glyphs, read back from `timeline.rs`, rebuilds every captured frame of the six scenes exactly (rows 0–399, above the subtitles). The data test checks one cue per FXT `cutNM` line and every named glyph present. The positions and times themselves live only in `timeline.rs`.
+
+## London cutscene measurements (2026-12-21)
+
+The Director's Cut 8-bit executables were sampled every 30 ms in DOSBox-X. Times start at the first complete still and are accurate to about one sample. Each selected overlay matched the captured pixels exactly across the measured interval. Positions and glyph changes are in the generated London timeline. The subtitle band was measured separately, including gaps.
+
+| Probe suffix | Executable | Still | Duration (ms) | Active overlays | Subtitle starts (ms) |
+|---|---|---|---:|---:|---|
+| 0 | GTA8_UK | CUT0 | 16556 | 2 | 1029, 5128, 9128, 13142 |
+| 1 | GTA8_UK | CUT1 | 20398 | 2 | 1043, 4428, 7014, 9714, 12028, 15027, 17127 |
+| 2 | GTA8_UK | CUT2 | 22226 | 3 | 1029, 2728, 4928, 7828, 10928, 14042, 17456 |
+| 3 | GTA8_UK | CUT3 | 25526 | 3 | 929, 3928, 5128, 7642, 9228, 13342, 15627, 17641, 19827, 22341 |
+| 4 | GTA8_61 | CUT0 | 11842 | 2 | 543, 2571, 4585, 6571 |
+
+The 1961 replay uses the same indexed still and overlay fonts as 1969 chapter 1. Its duration matches 0E.WAV. Four of six subtitle entries appeared. Their visible pixel counts matched the first four lines (447, 1479, 1120, 965). The last cleared at 7414 ms. The 24-bit probe stayed in the menu, so the measurements cover only 8-bit playback.
+
+From the repository root run the following for each suffix N, substituting the executable from the table. Use a separate folder per capture. The measurement script needs NumPy.
+
+```text
+python tools/dosprobe/run.py --exe GTA8_UK.EXE --script tools/dosprobe/scripts/london_lipsyncN.probe --out tools/dosprobe/out/londonN --fast
+python tools/dosprobe/measure_london.py N tools/dosprobe/out/londonN
+```
+
+Run `python tools/dosprobe/analyze_cutscene.py emit --london` with all five timing.json paths to regenerate the Rust table on stdout.

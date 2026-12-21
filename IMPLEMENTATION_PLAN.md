@@ -497,6 +497,8 @@ Ref, for the HUD and text: `gta_hud.c`, `gta_font.c`, `gta_text.c`, `gta_main.c:
 - [ ] Investigate `UK.MAP`, `MC.MAP` (CMP-like headers), `AUDIO/*.PK` and `misse8.ini`.
 - [ ] Left-hand traffic. UK roads retain authored arrows and cars prefer the left kerb when pulling over. Check junctions, parking and pursuits in play.
 - [x] Chapter progression, separate London best scores and checkpoint replay smoke coverage.
+- [x] London chapter stills, voice and subtitles on completion and replay. Web imports use file set version 5.
+- [x] Measured all five 8-bit replays, including overlay positions, lip-sync and subtitle intervals. London 1961 reuses indexed CUT0 with AUDIO/0E.WAV. CUT0E.RAW remains a fallback.
 - [ ] Compare drive-by aim, weapons and ammo consumption with the original. Test complete jobs and presentation on native and web.
 - Exit: London 69 is playable; London 61 loads and plays.
 
@@ -973,6 +975,8 @@ Each entry: date, decision, why.
 - **2026-11-20. Rust + wgpu (Metal native, WebGL2 web), one codebase.**
 
 ## Progress log
+
+- 2026-12-21 — M11. Added the measured London timelines and five replay probes. See the London cutscene measurements in docs/M6B_PROBES.md. The 24-bit executable did not reach replay in the timing probe.
 
 - 2026-12-21 — M11. Tested London 1969 sections 1–4 and 1961 section 1 with local Director's Cut files. Run `cargo test -p ppc-sim --test data london_campaign_checkpoints -- --ignored --nocapture` with both packs installed. Missing packs are skipped. This checks startup and deterministic continuation after loading a checkpoint. It does not establish mission completion.
 

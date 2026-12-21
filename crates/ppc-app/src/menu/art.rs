@@ -179,10 +179,11 @@ impl<'a> Canvas<'a> {
     /// A cut-scene's 640 × 480 still (`CUTn`): the `.RAT` through its own
     /// `CUTn.ACT`, as GTA8 shows it, or else the 24-bit `.RAW`.
     pub fn still(&mut self, stem: &str) {
+        let base = self.art.base_dir;
         let key = format!("still/{stem}");
         let src = self.src;
         let t = self.art.textures.entry(key.clone()).or_insert_with(|| {
-            let read = |ext: &str| src.read(&format!("GTADATA/{stem}.{ext}")).ok();
+            let read = |ext: &str| src.read(&format!("{base}/{stem}.{ext}")).ok();
             let indexed = read("ACT")
                 .and_then(|b| screen::parse_palette(&b).ok())
                 .zip(read("RAT"))
@@ -219,7 +220,7 @@ impl<'a> Canvas<'a> {
         if !self.art.textures.contains_key(&key) {
             let f = self
                 .src
-                .read(&format!("GTADATA/{font}T.FON"))
+                .read(&format!("{}/{font}T.FON", self.art.base_dir))
                 .ok()
                 .and_then(|b| Font::parse(&b).ok());
             let count = f.as_ref().map_or(0, |f| f.glyphs.len()).max(glyph + 1);
