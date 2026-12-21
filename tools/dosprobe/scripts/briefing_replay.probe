@@ -1,0 +1,152 @@
+# Briefing stills (M8): the cut-scene replayed by Space on the city map,
+# which the `Heart of Gold` name enables. No input after Space: a shot
+# every half second for a minute. (The first Enter is eaten before the
+# title menu, so Play takes a second one.)
+3500 tap esc 80
++2000 tap enter 80
++1500 tap enter 80
++1500 shot briefing_replay_character
++100 tap delete 80
++100 down lshift
++100 tap h 80
++100 up lshift
++100 tap e 80
++100 tap a 80
++100 tap r 80
++100 tap t 80
++100 tap space 80
++100 tap o 80
++100 tap f 80
++100 tap space 80
++100 down lshift
++100 tap g 80
++100 up lshift
++100 tap o 80
++100 tap l 80
++100 tap d 80
++200 tap enter 80
++500 shot briefing_replay_entered
++1500 tap enter 80
++1500 shot briefing_replay_map
++100 tap space 80
++500 shot briefing_replay_001
++500 shot briefing_replay_002
++500 shot briefing_replay_003
++500 shot briefing_replay_004
++500 shot briefing_replay_005
++500 shot briefing_replay_006
++500 shot briefing_replay_007
++500 shot briefing_replay_008
++500 shot briefing_replay_009
++500 shot briefing_replay_010
++500 shot briefing_replay_011
++500 shot briefing_replay_012
++500 shot briefing_replay_013
++500 shot briefing_replay_014
++500 shot briefing_replay_015
++500 shot briefing_replay_016
++500 shot briefing_replay_017
++500 shot briefing_replay_018
++500 shot briefing_replay_019
++500 shot briefing_replay_020
++500 shot briefing_replay_021
++500 shot briefing_replay_022
++500 shot briefing_replay_023
++500 shot briefing_replay_024
++500 shot briefing_replay_025
++500 shot briefing_replay_026
++500 shot briefing_replay_027
++500 shot briefing_replay_028
++500 shot briefing_replay_029
++500 shot briefing_replay_030
++500 shot briefing_replay_031
++500 shot briefing_replay_032
++500 shot briefing_replay_033
++500 shot briefing_replay_034
++500 shot briefing_replay_035
++500 shot briefing_replay_036
++500 shot briefing_replay_037
++500 shot briefing_replay_038
++500 shot briefing_replay_039
++500 shot briefing_replay_040
++500 shot briefing_replay_041
++500 shot briefing_replay_042
++500 shot briefing_replay_043
++500 shot briefing_replay_044
++500 shot briefing_replay_045
++500 shot briefing_replay_046
++500 shot briefing_replay_047
++500 shot briefing_replay_048
++500 shot briefing_replay_049
++500 shot briefing_replay_050
++500 shot briefing_replay_051
++500 shot briefing_replay_052
++500 shot briefing_replay_053
++500 shot briefing_replay_054
++500 shot briefing_replay_055
++500 shot briefing_replay_056
++500 shot briefing_replay_057
++500 shot briefing_replay_058
++500 shot briefing_replay_059
++500 shot briefing_replay_060
++500 shot briefing_replay_061
++500 shot briefing_replay_062
++500 shot briefing_replay_063
++500 shot briefing_replay_064
++500 shot briefing_replay_065
++500 shot briefing_replay_066
++500 shot briefing_replay_067
++500 shot briefing_replay_068
++500 shot briefing_replay_069
++500 shot briefing_replay_070
++500 shot briefing_replay_071
++500 shot briefing_replay_072
++500 shot briefing_replay_073
++500 shot briefing_replay_074
++500 shot briefing_replay_075
++500 shot briefing_replay_076
++500 shot briefing_replay_077
++500 shot briefing_replay_078
++500 shot briefing_replay_079
++500 shot briefing_replay_080
++500 shot briefing_replay_081
++500 shot briefing_replay_082
++500 shot briefing_replay_083
++500 shot briefing_replay_084
++500 shot briefing_replay_085
++500 shot briefing_replay_086
++500 shot briefing_replay_087
++500 shot briefing_replay_088
++500 shot briefing_replay_089
++500 shot briefing_replay_090
++500 shot briefing_replay_091
++500 shot briefing_replay_092
++500 shot briefing_replay_093
++500 shot briefing_replay_094
++500 shot briefing_replay_095
++500 shot briefing_replay_096
++500 shot briefing_replay_097
++500 shot briefing_replay_098
++500 shot briefing_replay_099
++500 shot briefing_replay_100
++500 shot briefing_replay_101
++500 shot briefing_replay_102
++500 shot briefing_replay_103
++500 shot briefing_replay_104
++500 shot briefing_replay_105
++500 shot briefing_replay_106
++500 shot briefing_replay_107
++500 shot briefing_replay_108
++500 shot briefing_replay_109
++500 shot briefing_replay_110
++500 shot briefing_replay_111
++500 shot briefing_replay_112
++500 shot briefing_replay_113
++500 shot briefing_replay_114
++500 shot briefing_replay_115
++500 shot briefing_replay_116
++500 shot briefing_replay_117
++500 shot briefing_replay_118
++500 shot briefing_replay_119
++500 shot briefing_replay_120
++100 quit

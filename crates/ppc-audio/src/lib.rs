@@ -69,6 +69,9 @@ struct Backend {
     web_music: Option<web_music::WebMusic>,
     voice_handle: Option<StaticSoundHandle>,
     brief_handle: Option<StaticSoundHandle>,
+    /// A chapter's cut-scene voice (`AUDIO/n.WAV`), on the menu track so the
+    /// game's pause does not freeze it.
+    cutscene_handle: Option<StaticSoundHandle>,
     engine: Option<LoopingVoice>,
     siren: Option<LoopingVoice>,
     horn: Option<LoopingVoice>,
@@ -116,6 +119,7 @@ impl Backend {
             web_music: web_music::WebMusic::new(music_volume),
             voice_handle: None,
             brief_handle: None,
+            cutscene_handle: None,
             engine: None,
             siren: None,
             horn: None,
@@ -513,6 +517,54 @@ impl Audio {
             && let Some(mut h) = backend.brief_handle.take()
         {
             h.stop(LOOP_STOP_TWEEN);
+        }
+    }
+
+    /// Play a chapter's cut-scene voice (`AUDIO/n.WAV`, RIFF PCM) and hold
+    /// the music until [`Self::stop_cutscene`]. Its length in seconds, or
+    /// `None` when it cannot be decoded; with no audio device the length is
+    /// still returned, so the scene can run its course in silence.
+    pub fn play_cutscene(&mut self, wav: Vec<u8>) -> Option<f64> {
+        let data = match StaticSoundData::from_cursor(Cursor::new(wav)) {
+            Ok(d) => d,
+            Err(e) => {
+                log::warn!("could not decode the cut-scene voice: {e}");
+                return None;
+            }
+        };
+        let secs = data.duration().as_secs_f64();
+        if self.silent {
+            return Some(secs);
+        }
+        self.stop_cutscene();
+        if let Some(b) = self.backend.as_mut() {
+            b.music.pause(STOP_TWEEN);
+            #[cfg(target_arch = "wasm32")]
+            if let Some(m) = &mut b.web_music {
+                m.set_paused(true);
+            }
+            match b.menu_sfx.play(data) {
+                Ok(h) => b.cutscene_handle = Some(h),
+                Err(e) => log::debug!("could not play the cut-scene voice: {e}"),
+            }
+        }
+        Some(secs)
+    }
+
+    /// Stop the cut-scene voice, if any, and let the music go on.
+    pub fn stop_cutscene(&mut self) {
+        let game_paused = self.game_paused;
+        if let Some(b) = self.backend.as_mut()
+            && let Some(mut h) = b.cutscene_handle.take()
+        {
+            h.stop(STOP_TWEEN);
+            if !game_paused {
+                b.music.resume(STOP_TWEEN);
+                #[cfg(target_arch = "wasm32")]
+                if let Some(m) = &mut b.web_music {
+                    m.set_paused(false);
+                }
+            }
         }
     }
 

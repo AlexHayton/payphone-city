@@ -27,6 +27,7 @@
 # expect: mission: arrow at 137
 # expect: mission: brief 1001 (mobile)
 # expect: STARTUP's sound 0 is due
+# expect: audio: voice 0 said
 # expect: pickups: crate 0 at (127,136) - kind 1 (pistol), 99
 # expect: pickups: loose 1 at (81,146) - kind 14 (kill frenzy), 16
 # expect: pickups: crate 88 at (182,31) - kind 1 (pistol), 99

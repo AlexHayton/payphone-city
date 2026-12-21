@@ -4,12 +4,12 @@ A living document. Tick boxes as work lands, add a dated line to the
 **progress log**, and record every non-obvious choice in the **decision log**
 (newest first). When a milestone's exit criterion is met, say so in the log.
 
-**Status (2026-12-12):**
+**Status (2026-12-20):**
 - **Complete:** M0–M3 (except a Safari check of the web build), M5 (living city), M6 (combat, police, services), and M6b (DOSBox-X measurements; boats, RC car, helicopter, and gang roles deferred to M7).
 - **Nearly complete:** M4 (vehicles — only `vehruler.c` cross-check and original train path-table comparison remain).
 - **In progress:**
   - **M7 (Mission VM & HUD):** HUD is complete; VM runs **all 129** used commands (**100%** of lines) and reads **all 50** declaration kinds (**100%** of lines). Gang roles are settled (2026-12-12). Next: partial-behaviour polish (Phase 5), mission-only specials, and full chapter playthrough scripts. Coverage means a handler exists, not that behaviour matches the original.
-  - **M8 (Front end, audio, saves):** Launcher menu, title/player/chapter menus, Esc pause menu with interactive satellite City Map and full keybinding/controls screen, front-end & in-game SFX (including footsteps and convertible radio bleed), clock-based radio, web audio unlock, SQLite career saves, and quicksave/quickload/mission-autosave checkpoints are done. Remaining: briefing stills (`CUT0-5` + `0-5.WAV`), mission-specific audio (`MISBRIEF`, mission `VOCALCOM`, phone ring/door SFX), cheats, language select, high-score table UI, attract demos (`.REP`), and Krishna spawn-rate timing.
+  - **M8 (Front end, audio, saves):** Launcher menu, title/player/chapter menus, Esc pause menu with interactive satellite City Map and full keybinding/controls screen, front-end & in-game SFX (including footsteps and convertible radio bleed), clock-based radio, web audio unlock, SQLite career saves, and quicksave/quickload/mission-autosave checkpoints are done. Remaining: cheats, language select, high-score table UI, attract demos (`.REP`), and Krishna spawn-rate timing.
   - **M12 (Polish & release):** Static web deploy (GitHub Pages + Vercel), cross-platform release workflow with macOS `.app`/`.dmg`, key rebinding, modern controls + mouse support, and twin-stick gamepad + rumble (`gilrs` + Web Gamepad API) are in place.
   - **Bundled campaign (Windy City):** First playable version of the original, freely licensed Chicago-inspired campaign (`campaigns/windy_city/`) is in place and launches directly from the launcher (`--game windy`).
 - **In progress (2026-12-21):** M11 London compatibility. All five campaign chapters pass the local checkpoint smoke test. Mission playthroughs remain open.
@@ -437,11 +437,14 @@ Ref, for the HUD and text: `gta_hud.c`, `gta_font.c`, `gta_text.c`, `gta_main.c:
 **M8: Front end, audio, saves.** Ref: `gta_front.c`, `gta_career.c`, `gta_audio.c` (radio and engine-pitch logic), `gta_sfx.c`, `gta_snd.h`.
 
 - [x] Title and menus in the original fonts; player and chapter select; launcher menu (`ppc-app/src/menu.rs`, `launcher.rs`, `pause.rs`, `map_view.rs`). High-score table UI still to do.
-- [ ] Briefing stills `CUT0-5` with `0-5.WAV`.
+- [x] Briefing stills `CUT0-5` with `0-5.WAV`: the chapters' cut-scenes (`docs/M6B_PROBES.md`, _Briefing stills_).
+  - Done 2026-12-20 (`ppc-app/src/cutscene.rs`): the still (`.RAT` through `CUTn.ACT`), the voice, and the `cutNM` subtitles in `CUTTEXT.FON`. It plays when a chapter is passed, before the result screen, and again from Space on the city map and the result screen once seen. It ends with the voice, or on Esc, Enter, a click or a tap.
+  - Lip-sync done 2026-12-20: the `CUTnmT.FON` overlays and the subtitle cues follow `cutscene/timeline.rs`, GTA8's sequence measured frame by frame.
+  - London's own scenes (`UK/CUT0-3`, `cut0e`) come with M11.
 - [x] Front-end audio: `LEVEL000` SFX (16-bit signed: entries 0–2 stereo, 3–15 mono, mapped from the original's front-end sound table) and looping `Track02.ogg` title theme. Done 2026-11-27.
-- [ ] In-game SFX banks (`LEVEL001`–`003`) with positional mix, roof-cover halving, engine pitch, skid, siren/horn, burning wrecks, `VOCALCOM`, `MISBRIEF`.
+- [x] In-game SFX banks (`LEVEL001`–`003`) with positional mix, roof-cover halving, engine pitch, skid, siren/horn, burning wrecks, `VOCALCOM`. (`MISBRIEF` is unused by the original: decision log, 2026-12-20.)
   - Done (2026-11-27 to 2026-12-02, all non-mission audio): weapons, explosions, punches, player footsteps, convertible car radio bleed, ped chitter-chatter, ped deaths/ignitions/burn-deaths (`0x11`, `0x18`, `0x19`), panic screams (`0x15..0x17` + lines `62..69`), carjack radio snippets (`0x7e..0x82`), on-foot Tab shout (`0x4c`/`0x4d`), impacts, wall/water/landing, door/start, pickups, respray, engine/skid/siren/player & AI horn patterns/wreck loops, and non-mission `VOCALCOM` lines (`BUSTED`/`WASTED`, extra life, frenzy start & cheers `7..10`, cop shouts `18..29`, driver street yells `30..50`).
-  - Waiting on M7 mission scripts: ringing phones (`0x1c`), scripted garage doors (`0x26`), mission-outcome `VOCALCOM` lines (`MISSION COMPLETE`/`FAILED`, `FRENZY PASSED`/`FAILED`), and `MISBRIEF`.
+  - Mission audio (done by 2026-12-20): ringing phones (`0x1c`), scripted garage doors (`0x26`), the spoken big cards (2500 `MISSION COMPLETE`, 2501 `MISSION FAILED`, 2504 `FRENZY FAILED`, as AmiGTA1's `big_show`), `FRENZY`/`FRENZY PASSED`, STEAL's line `0x11`, `STARTUP`'s line 0 and a kind-15 `IS_POWERUP_DONE`'s line 12. Spoken lines log `audio: voice N said` for `tools/scripts` checks.
 - [x] Radio: clock-based stations `(offset+elapsed) mod length` mapped to `Track02-11.ogg` through `CDAUDIO.DAT`; the police band only in police cars; on-foot ambience; a station key (`F5`); Radio vs Constant mode. Native streams via Kira; web streams via browser-native `<audio>` (`Blob` URL + `canPlayType('audio/ogg; codecs="vorbis"')` check with Kira fallback). Done 2026-11-28.
 - [x] Web audio starts on the first gesture (`Audio::unlock` on first key/pointer/touch event, 2026-11-27).
 - [ ] Close the M8 items in _Gaps beyond AmiGTA1_: cheats, language, high scores, pause and options, attract demos, complete speech and SFX.
@@ -591,7 +594,7 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
 - [ ] **High-score table**: layout from the research notes in `gta_career.h`; display, entry and save.
 - [x] **Pause menu and in-game options** (Esc pause menu with interactive satellite City Map, checkpoints/quicksave, full keybinding/controls presets, HUD filter, audio/options; `ppc-app/src/{pause,map_view,controls}.rs`).
 - [ ] **Attract mode**: decode `1/102/202.REP` and play them as front-end demos. If the format resists decoding, record our own demos. This links to the `.REP` stretch oracle.
-- [ ] Complete speech and SFX: every VOCALCOM line and its trigger, the MISBRIEF briefings, and the cop 0x13 call. The stolen-channel fade becomes a kira mixer bus.
+- [ ] Complete speech and SFX: every VOCALCOM line and its trigger, and the cop 0x13 call. The stolen-channel fade becomes a kira mixer bus. The ringing phone is a loop over the nearest of the original's four ringing-phone slots (AmiGTA1 `gta_snd.h:99-106`); ppc-sim plays a one-shot per ring.
 - [ ] **Hare Krishna line timing** (moved here from M6b by the owner, 2026-11-27). A line comes at the 100th passer-by created after the level starts or the last leader dies, so its timing is the passer-by spawner's rate. That rate changes with how the player moves: 27 to 86 per 10 s walking in the `arena`. Measure the original's rate against ppc-sim's (`docs/M6B_KRISHNA_TEST_PLAN.md` K5 and K7, `tools/dosprobe/gta8.py krishna`).
 - [ ] **Rescale the every-tick systems from 50 Hz to 46.667 Hz** (owner, 2026-12-10: staged, later). Milestone 7 moved the simulation from AmiGTA1's 50 Hz tick to `140/3 Hz` (`clock.rs`). The systems that step every tick still carry AmiGTA1's per-50 Hz values, so they run about 7% slow in real time against the original. These are: the player on foot, the punch, the peds, the traffic, fires and blasts, bombs, crate smashes and the cones, barrels, bins and barricades. Examples: the counter-punch knockdown, `KNOCKED_TICKS = 100`, is "about two seconds" measured in DOSBox-X but lasts 2.14 s. A bomb's `fuse = 250` is "five seconds" but lasts 5.36 s. The systems on the `23.333 Hz` DOS frame (driving, guns, the mission VM, the camera, trains and marks) are already right.
   - Rules: per-tick speeds ×15/14, accelerations ×(15/14)², tick counts ×14/15 (rounded), and per-tick chances and decay factors converted to the same rate per second. Put the conversions in `clock.rs` as `const fn`s and keep AmiGTA1's 50 Hz numbers visible as their arguments, so each value stays traceable to its source. About 490 named constants plus inline values in ~19,000 lines need classifying one by one.
@@ -619,6 +622,18 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
 - 2026-12-21 — London best scores use distinct high bits in the existing chapter key. Checkpoint metadata retains the original section number. The optional `DBY1` tail records an active drive-by permission. Old saves default to disabled.
 
 Newest first. 
+- **2026-12-20. The cut-scenes' lip-sync is a measured table, not driven by the voice.**
+  - GTA8 shows the same overlay sequence every time a scene plays: two replays of CUT0 in one session matched to within one capture, and two sessions matched. Mouth poses only loosely follow loudness (closed glyphs when quiet, every open glyph spread across loud and soft speech), so no rule from the WAV reproduces them.
+  - So `tools/dosprobe/analyze_cutscene.py` reads which glyph each overlay shows in a 30 ms burst capture, and writes `crates/ppc-app/src/cutscene/timeline.rs`. Composing the still with the table's glyphs rebuilds every captured frame of all six scenes exactly. The overlays are the `T` fonts (transparent ground), drawn in file order, later on top.
+- **2026-12-20. The `CUT0-5` stills are the chapters' endings, not briefings.**
+  - Measured in GTA8.EXE (`docs/M6B_PROBES.md`, _Briefing stills_): nothing plays before a chapter, and CUT0 plays after chapter 1 is passed, before the result screen. So ppc-app plays scene n when the nth chapter is passed (`cutscene::index_of`) and offers it again on Space once seen, as GTA8 does.
+  - The subtitles come up when GTA8 showed them, measured for all six scenes (`cutscene/timeline.rs`). Only a translation with more lines than were measured falls back to a spread fitted to CUT0.
+  - The still is drawn from the `.RAT` through its own `.ACT`, as GTA8 draws it, falling back to the `.RAW`, like the other front-end pictures. Only the RATs and ACTs go to the web build.
+- **2026-12-20. `MISBRIEF` is not played: the original never loads it.**
+  - None of the ten DOS executables (`GTA8.EXE`, `GTA24.EXE`, `GTAFX`, the London and 1961 builds) names it; their audio paths are only `LEVEL%03d`, `VOCALCOM` and the briefing WAVs (`%d.WAV`, `%de.WAV`). AmiGTA1 never mentions it either.
+  - Its files are dated 15 Aug 1996, a year before the rest: three samples, each at three rates. Leftover data. What the game says over a brief is the chatter from `LEVEL00x`, already played (`Audio::play_brief_chatter`).
+  - `is_play_file` keeps leaving it out of web builds.
+- **2026-12-20. The mission VM's "sound N" is `VOCALCOM` line N.** `docs/MISSION_VM.md`'s STEAL "sound 17" is AmiGTA1's `GTA_VOICE_POWERUP_DONE` (`0x11`), so `STARTUP`'s sound 0 and `IS_POWERUP_DONE`'s sound 12 are lines 0 and 12 by the same numbering. Not yet heard against the original.
 - **2026-12-12. The closing gunmen stay AmiGTA1's.**
   - The owner knows the closing kind (types 8, 24–26) to do what AmiGTA1 has: run in, a shot about every 9 s from afar, then about every 0.7 s close in. So it was not probed; the standing kind and the off-screen rule were.
   - The aim's order is measured; its size keeps AmiGTA1's rounding up, so that a miss passes by at least the miss.
@@ -960,6 +975,26 @@ Each entry: date, decision, why.
 ## Progress log
 
 - 2026-12-21 — M11. Tested London 1969 sections 1–4 and 1961 section 1 with local Director's Cut files. Run `cargo test -p ppc-sim --test data london_campaign_checkpoints -- --ignored --nocapture` with both packs installed. Missing packs are skipped. This checks startup and deterministic continuation after loading a checkpoint. It does not establish mission completion.
+
+- **2026-12-20. M8: the cut-scenes' lip-sync.**
+  - Probed: `briefing_lipsync.probe` (CUT0), `briefing_lipsync_twice.probe` (two replays in one session) and `briefing_lipsync1`–`5.probe` (with `analyze_cutscene.py career`'s unlocked career), a shot every 30 ms. See `docs/M6B_PROBES.md`, _Briefing stills_.
+  - `analyze_cutscene.py measure` finds each overlay's place and glyph per frame (overlapping ones, CUT0's mouth under its eyes, judged together); `emit` writes `ppc-app/src/cutscene/timeline.rs`.
+  - `Cutscene::draw` puts the overlays over the still (`Canvas::cut_overlay`) and cues the subtitles from the table.
+  - Tests: `an_overlay_shows_each_steps_glyph_until_the_next_step`, `every_scene_starts_each_overlay_at_zero_in_time_order_on_the_still`, the updated `cut0s_three_lines_come_when_gta8_showed_them`, and the data test, which checks every glyph named exists, one cue per FXT line, and the overlay textures load.
+
+- **2026-12-20. M8: the chapters' cut-scenes.**
+  - Probed in DOSBox-X: `briefing_first`, `briefing_replay`, `briefing_skip` and `briefing_pass` (with a `level_overlay.py` overlay that passes chapter 1 at once). See `docs/M6B_PROBES.md`, _Briefing stills_.
+  - `ppc-app/src/cutscene.rs` draws the still and the subtitles and times the scene by its WAV. `Canvas::still` draws the picture, and `Art` loads `CUTTEXT.FON`. `Audio::play_cutscene` and `stop_cutscene` play the voice on the menu track and hold the music.
+  - The pause menu's new `Cutscene` page runs after a fresh pass (`App::show_result(true)`), but not after loading a checkpoint. The result screen and the chapter menu replay a seen chapter's scene on Space.
+  - Web: `is_play_file` takes `CUT0-5.RAT/.ACT` and `AUDIO/0-5.WAV`, and `PLAY_FILES_VERSION` is 4.
+  - Tests: `the_six_scenes_load_draw_and_speak_for_their_voice` (data), `space_replays_a_seen_chapters_cut_scene_and_enter_ends_it`, `cut0s_three_lines_come_when_gta8_showed_them` and `a_wav_lasts_its_data_over_its_byte_rate`.
+
+- **2026-12-20. M8: the mission voices.**
+  - `MESSAGE_BRIEF` says the three spoken big cards (`SPOKEN_CARDS` in `mission/vm.rs`): 2500 `MISSION COMPLETE`, 2501 `MISSION FAILED`, 2504 `FRENZY FAILED`. Only 2504 was spoken before.
+  - `STARTUP`'s queued sound 0 and a kind-15 crate's `IS_POWERUP_DONE` timeout (sound 12) now speak `VOCALCOM` lines 0 and 12 (decision log).
+  - `World::say_voice` logs `audio: voice N said`; `mission_opening`, `mission_frenzy`, `mission_tank_frenzy` and `mission_job2_missed` check it.
+  - Tests: `the_mission_complete_and_failed_cards_are_spoken_and_others_are_not`, `startup_speaks_line_0_ten_frames_later`, `a_kind_15_crate_left_alone_speaks_line_12_and_others_do_not`.
+  - The garage door already plays at the level of every other one-shot (AmiGTA1: half volume, like everything but the explosion `0x27`); no change.
 
 - **2026-12-12. M7: gang roles, the gunmen's firing measured.**
   - **Measured in the original** (`docs/M6B_PROBES.md`, _Gang roles: how the gunmen fire_): new overlays `gang_fire_<type>` and `gang_fire_offscreen`, probes `gang_fire.probe` and `gang_fire_offscreen.probe`, and a frame reader, `tools/dosprobe/analyze_gunfire.py`, which follows each pistol bullet. A standing gunman fires at once, then a pair every 65 frames, the second shot 15 frames after the first: AmiGTA1's. At a man on foot the misses go two one way, one the other, then one true, at 8 px and at 4 px alike. AmiGTA1 instead alternates and aims true once in 12 or 7. A gunman 2.5 blocks off and outside the view still fires.

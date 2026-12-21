@@ -21,6 +21,7 @@
 # expect: mission: brief 1426 (frenzy)
 # expect: mission: FRENZY_SET
 # expect: mission: message 2504
+# expect: audio: voice 5 said
 # expect: mission: RESET_KF ends 2 frenzy process(es)
 # reject: FRENZY_CHECK 1000 met
 # reject: KF_PROCESS waits

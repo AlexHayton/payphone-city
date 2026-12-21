@@ -8,6 +8,7 @@ use ppc_render::atmosphere::EffectsQuality;
 
 use crate::career::{self, NAMES, WINDY_NAMES};
 use crate::controls::{Action, Bindings};
+use crate::cutscene::{self, Cutscene, CutsceneAudio};
 use crate::save::{CareerSave, SaveStore};
 use winit::keyboard::KeyCode;
 
@@ -74,6 +75,9 @@ pub struct Menu {
     sounds: Vec<MenuSfx>,
     pub quit: bool,
     error: String,
+    /// A seen chapter's cut-scene, replayed by Space on the city map.
+    cutscene: Option<Cutscene>,
+    cutscene_audio: Option<CutsceneAudio>,
 }
 
 fn resolve_dataset(source: &dyn AssetSource, preferred: Option<Dataset>) -> Dataset {
@@ -195,7 +199,14 @@ impl Menu {
             binding_error: String::new(),
             quit: false,
             error,
+            cutscene: None,
+            cutscene_audio: None,
         }
+    }
+
+    /// The cut-scene's voice to start or stop, once.
+    pub fn take_cutscene_audio(&mut self) -> Option<CutsceneAudio> {
+        self.cutscene_audio.take()
     }
 
     pub fn open_options(&mut self) {
@@ -267,6 +278,16 @@ impl Menu {
     }
 
     pub fn draw(&mut self, ui: &mut egui::Ui, status: &str) -> Option<u32> {
+        if let Some(scene) = self.cutscene.as_mut() {
+            let playing = scene.draw(ui, &mut self.art, self.source.as_ref());
+            if let Some(a) = scene.take_audio() {
+                self.cutscene_audio = Some(a);
+            }
+            if !playing {
+                self.cutscene = None;
+            }
+            return None;
+        }
         let launch = self.draw_inner(ui, status);
         if self.art.take_hover_tick() {
             self.sounds.push(MenuSfx::NavDown);
@@ -946,14 +967,37 @@ impl Menu {
                         }
                     }
                 }
-                if c.action(
-                    "MTEXT",
-                    key_label(self.touch_labels, "Esc: Cancel"),
-                    0.,
-                    450.,
-                    Min,
-                )
-                .clicked()
+                // GTA8 offers a chapter's scene again once it has played.
+                let section = self.chapters[self.chapter].0;
+                let replay = self.save.career.players[self.player]
+                    .seen
+                    .contains(&section)
+                    .then(|| cutscene::index_of(section))
+                    .flatten();
+                let space = ui.input(|i| i.key_pressed(Key::Space));
+                if let Some(index) = replay
+                    && (c
+                        .action(
+                            "MTEXT",
+                            key_label(self.touch_labels, "Space: Cut-scene"),
+                            320.,
+                            450.,
+                            Center,
+                        )
+                        .clicked()
+                        || space)
+                {
+                    self.sounds.push(MenuSfx::Confirm);
+                    self.cutscene = Cutscene::load(self.source.as_ref(), self.dataset, index);
+                } else if c
+                    .action(
+                        "MTEXT",
+                        key_label(self.touch_labels, "Esc: Cancel"),
+                        0.,
+                        450.,
+                        Min,
+                    )
+                    .clicked()
                     || esc
                 {
                     self.sounds.push(MenuSfx::Cancel);
@@ -1060,6 +1104,53 @@ mod tests {
             }
             launch
         }
+    }
+
+    #[test]
+    fn space_replays_a_seen_chapters_cut_scene_and_enter_ends_it() {
+        let mut source = ppc_assets::MemSource::new();
+        source.insert(
+            "GTADATA/MISSION.INI",
+            b"[1]\nFirst,1,NYC.CMP\n0\n-1\n-1\n[102]\nSecond,1,SANB.CMP\n0\n-1\n-1\n".to_vec(),
+        );
+        let fxt = ppc_formats::fxt::Fxt::from_entries(vec![ppc_formats::fxt::FxtEntry {
+            key: "cut00".into(),
+            text: b"A warning.".to_vec(),
+        }]);
+        source.insert("GTADATA/ENGLISH.FXT", fxt.encode());
+        source.insert("GTADATA/CUT0.RAT", vec![1; 640 * 480]);
+        source.insert("GTADATA/CUT0.ACT", vec![9; 768]);
+        // Two seconds of silence at 1000 bytes a second.
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\xe8\x03\0\0\xe8\x03\0\0\x01\0\x08\0data\xd0\x07\0\0".to_vec();
+        wav.resize(wav.len() + 2000, 128);
+        source.insert("GTADATA/AUDIO/0.WAV", wav);
+        let mut menu = Menu::with_store(Box::new(source), SaveStore::memory());
+        let press = keyboard();
+        press(&mut menu, Key::Enter);
+        press(&mut menu, Key::Enter);
+        assert!(menu.page == Page::Chapter);
+
+        press(&mut menu, Key::Space);
+        assert!(menu.cutscene.is_none(), "not seen yet");
+
+        menu.save.career.players[menu.player].seen = vec![1];
+        assert_eq!(press(&mut menu, Key::Space), None);
+        assert!(menu.cutscene.is_some());
+        assert!(matches!(
+            menu.take_cutscene_audio(),
+            Some(CutsceneAudio::Start(_))
+        ));
+        assert_eq!(
+            press(&mut menu, Key::Enter),
+            None,
+            "Enter ends it, no launch"
+        );
+        assert!(menu.cutscene.is_none());
+        assert!(matches!(
+            menu.take_cutscene_audio(),
+            Some(CutsceneAudio::Stop)
+        ));
+        assert!(menu.page == Page::Chapter);
     }
 
     #[test]

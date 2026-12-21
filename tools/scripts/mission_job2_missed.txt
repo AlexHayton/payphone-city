@@ -16,6 +16,7 @@
 # expect: mission: phone 72 rings for him
 # expect: mission: phone 72 rang out
 # expect: mission: message 2501
+# expect: audio: voice 2 said
 # expect: mission: brief 1008 (mobile)
 # expect: mission: RESET
 # expect: mission: brief 1440 (mobile)

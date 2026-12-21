@@ -161,8 +161,16 @@ const FRENZY_LINE_STEPS: usize = 16;
 /// The frenzy's clocks count script frames, 25 to a second shown (DOSBox-X:
 /// one second shown every 1067 ms at 23.333 frames a second).
 pub const KF_FRAMES_PER_SECOND: i32 = 25;
-/// `FRENZY FAILED!`: its big card also says so (the original's voice 5).
-const FRENZY_FAILED_KEY: i32 = 2504;
+/// The `POWERUP` kind whose `IS_POWERUP_DONE` speaks when it takes `p3`.
+const KIND_15_POWERUP: i32 = 15;
+/// The big cards that are also spoken, and their `VOCALCOM` line (AmiGTA1's
+/// `big_show`): 2501 `MISSION FAILED!`, 2500 `MISSION COMPLETE!` and 2504
+/// `FRENZY FAILED!`.
+const SPOKEN_CARDS: [(i32, u8); 3] = [
+    (2501, crate::audio::voice::MISSION_FAILED),
+    (2500, crate::audio::voice::MISSION_COMPLETE),
+    (2504, crate::audio::voice::FRENZY_FAILED),
+];
 
 /// A trigger record's state (record +0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1796,9 +1804,10 @@ impl Vm {
         while self.events.first().is_some_and(|&(d, _)| d == self.clock) {
             let (_, e) = self.events.remove(0);
             match e {
-                Event::StartupSound => self
-                    .log
-                    .push("mission: STARTUP's sound 0 is due (sound waits for M8)".into()),
+                Event::StartupSound => {
+                    self.log.push("mission: STARTUP's sound 0 is due".into());
+                    w.say_voice(crate::audio::voice::STARTUP);
+                }
                 Event::PhoneLockOver => {
                     self.phone_lock = false;
                     self.log.push("mission: the phones can ring again".into());
@@ -4194,7 +4203,7 @@ impl Vm {
             // and take p2. Still there: with p4 above 0 the state counts down,
             // and p3 is taken when it reaches 5, p4 frames after arriving
             // (that frame included); with none, p3 at once. A kind 15 also
-            // plays sound 12 then: the sound is M8's.
+            // plays sound 12 then (the voice's line 12).
             Op::IsPowerupDone => {
                 let Some(d) = self.powerup(p1) else {
                     return Step::Wait("IS_POWERUP_DONE of a declaration that is not a POWERUP");
@@ -4205,6 +4214,9 @@ impl Vm {
                     return self.paid(slot, w);
                 }
                 if p4 <= 0 || self.timeout_over(slot) {
+                    if self.decls[d].handle == KIND_15_POWERUP {
+                        w.say_voice(crate::audio::voice::BUSTED_WASTED);
+                    }
                     return self.failure(slot);
                 }
                 Step::Stay
@@ -4359,8 +4371,8 @@ impl Vm {
                 }
                 self.briefs.push(Brief::Big { key: p5 });
                 self.log.push(format!("mission: message {p5}"));
-                if p5 == FRENZY_FAILED_KEY {
-                    w.say_voice(crate::audio::voice::FRENZY_FAILED);
+                if let Some(&(_, line)) = SPOKEN_CARDS.iter().find(|&&(k, _)| k == p5) {
+                    w.say_voice(line);
                 }
                 self.success(slot)
             }
@@ -6448,6 +6460,53 @@ mod tests {
         frames(&mut v, &mut w, 1);
         assert_eq!(v.running(), vec![(0, 10, "DONOWT")]);
         assert_eq!(w.paid, vec![90]);
+    }
+
+    #[test]
+    fn a_kind_15_crate_left_alone_speaks_line_12_and_others_do_not() {
+        let script = |kind: i32| {
+            format!(
+                "3 (126,128,4) POWERUP {kind} 1\n-1\n0 POWERUP_ON 3 0 0 0 0\n\
+                 1 IS_POWERUP_DONE 3 10 20 0 90\n10 DONOWT 0 0 0 0 0\n\
+                 20 DONOWT 0 0 0 0 0\n-1\n"
+            )
+        };
+        let mut v = vm(&script(15));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.running(), vec![(0, 20, "DONOWT")]);
+        assert_eq!(w.voices, vec![crate::audio::voice::BUSTED_WASTED]);
+
+        let mut v = vm(&script(13));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 2);
+        assert_eq!(v.running(), vec![(0, 20, "DONOWT")]);
+        assert!(w.voices.is_empty(), "only kind 15 speaks");
+
+        // Taken: p2, and nothing said.
+        let mut v = vm(&script(15));
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 1);
+        w.crates.clear();
+        frames(&mut v, &mut w, 1);
+        assert_eq!(v.running(), vec![(0, 10, "DONOWT")]);
+        assert!(w.voices.is_empty());
+    }
+
+    #[test]
+    fn startup_speaks_line_0_ten_frames_later() {
+        let mut v = vm("1 1 (5,5,4) TRIGGER 100 0\n-1\n0 DONOWT 0 0 0 0 0\n\
+            100 STARTUP 1 0 0 0 0\n101 DONOWT 0 0 0 0 0\n-1\n");
+        let mut w = Fake {
+            block: Some((5, 5)),
+            ..Fake::default()
+        };
+        frames(&mut v, &mut w, 2);
+        assert!(w.voices.is_empty(), "queued, not yet due");
+        frames(&mut v, &mut w, 12);
+        assert_eq!(w.voices, vec![crate::audio::voice::STARTUP]);
+        frames(&mut v, &mut w, 20);
+        assert_eq!(w.voices.len(), 1, "once");
     }
 
     #[test]
@@ -10626,6 +10685,25 @@ mod tests {
         assert_eq!(w.endless_stopped, 1);
         assert_eq!(v.drain_briefs(), vec![Brief::Big { key: 4000 }]);
         assert_eq!(v.triggers[0].state, TriggerState::Disabled, "one go");
+    }
+
+    #[test]
+    fn the_mission_complete_and_failed_cards_are_spoken_and_others_are_not() {
+        use crate::audio::voice;
+        let mut v = vm(
+            "-1\n0 MESSAGE_BRIEF 0 0 0 0 2500\n1 MESSAGE_BRIEF 0 0 0 0 2501\n\
+            2 MESSAGE_BRIEF 0 0 0 0 2503\n3 MESSAGE_BRIEF 0 0 0 0 2504\n-1\n",
+        );
+        let mut w = Fake::default();
+        frames(&mut v, &mut w, 4);
+        assert_eq!(
+            w.voices,
+            vec![
+                voice::MISSION_COMPLETE,
+                voice::MISSION_FAILED,
+                voice::FRENZY_FAILED
+            ]
+        );
     }
 
     #[test]

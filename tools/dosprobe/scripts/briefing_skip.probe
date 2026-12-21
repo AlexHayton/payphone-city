@@ -1,0 +1,63 @@
+# Briefing stills (M8): what a key does during the replayed cut-scene.
+# Esc 4 s in, then Space again and Enter 4 s in, then Space and a
+# letter key 4 s in.
+3500 tap esc 80
++2000 tap enter 80
++1500 tap enter 80
++1500 shot briefing_skip_character
++100 tap delete 80
++100 down lshift
++100 tap h 80
++100 up lshift
++100 tap e 80
++100 tap a 80
++100 tap r 80
++100 tap t 80
++100 tap space 80
++100 tap o 80
++100 tap f 80
++100 tap space 80
++100 down lshift
++100 tap g 80
++100 up lshift
++100 tap o 80
++100 tap l 80
++100 tap d 80
++200 tap enter 80
++500 shot briefing_skip_entered
++1500 tap enter 80
++1500 shot briefing_skip_map
++100 tap space 80
++4000 shot briefing_skip_esc_before
++100 tap esc 80
++500 shot briefing_skip_esc_01
++500 shot briefing_skip_esc_02
++500 shot briefing_skip_esc_03
++500 shot briefing_skip_esc_04
++500 shot briefing_skip_esc_05
++500 shot briefing_skip_esc_06
++500 shot briefing_skip_esc_07
++500 shot briefing_skip_esc_08
++100 tap space 80
++4000 shot briefing_skip_enter_before
++100 tap enter 80
++500 shot briefing_skip_enter_01
++500 shot briefing_skip_enter_02
++500 shot briefing_skip_enter_03
++500 shot briefing_skip_enter_04
++500 shot briefing_skip_enter_05
++500 shot briefing_skip_enter_06
++500 shot briefing_skip_enter_07
++500 shot briefing_skip_enter_08
++100 tap space 80
++4000 shot briefing_skip_a_before
++100 tap a 80
++500 shot briefing_skip_a_01
++500 shot briefing_skip_a_02
++500 shot briefing_skip_a_03
++500 shot briefing_skip_a_04
++500 shot briefing_skip_a_05
++500 shot briefing_skip_a_06
++500 shot briefing_skip_a_07
++500 shot briefing_skip_a_08
++100 quit

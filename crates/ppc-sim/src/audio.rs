@@ -77,6 +77,9 @@ pub mod snd {
 
 /// Speech lines in `VOCALCOM`.
 pub mod voice {
+    /// What `STARTUP` says ten frames into a game ("sound 0" in
+    /// `docs/MISSION_VM.md`, whose sound numbers are this bank's lines).
+    pub const STARTUP: u8 = 0;
     pub const MISSION_COMPLETE: u8 = 1;
     pub const MISSION_FAILED: u8 = 2;
     pub const FRENZY: u8 = 3;
@@ -84,6 +87,8 @@ pub mod voice {
     pub const FRENZY_FAILED: u8 = 5;
     pub const LOST: u8 = 6;
     pub const EXTRA_LIFE: u8 = 0x0b;
+    /// Also what `IS_POWERUP_DONE` says on a kind-15 crate's timeout ("sound
+    /// 12").
     pub const BUSTED_WASTED: u8 = 0x0c;
     pub const POWERUP_DONE: u8 = 0x11;
 }
