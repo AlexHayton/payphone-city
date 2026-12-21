@@ -844,11 +844,12 @@ impl Traffic {
         }
         let c = &mut self.cars[i];
         if first {
-            // Shift toward the kerb on its right, or its left when the right
-            // block is road.
+            // Prefer the local driving side unless that block is road.
             let (bx, by) = c.block();
             let (rx, ry) = heading_step((c.lane_dir + 64) & 255);
-            c.pull_left = roads::drivable(map, bx + rx, by + ry, c.layer);
+            let side = if map.left_hand_traffic { -1 } else { 1 };
+            c.pull_left = map.left_hand_traffic
+                != roads::drivable(map, bx + side * rx, by + side * ry, c.layer);
         }
         c.pull = PULL_TICKS;
         first.then_some(c.serial)

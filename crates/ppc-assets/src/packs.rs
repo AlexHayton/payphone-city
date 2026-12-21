@@ -121,12 +121,23 @@ fn dataset_tag(ds: Dataset) -> &'static str {
 fn fxt_candidates(ds: Dataset) -> &'static [&'static str] {
     match ds {
         Dataset::WindyCity | Dataset::Gta => &["GTADATA/ENGLISH.FXT"],
-        Dataset::London69 | Dataset::London61 => &["GTADATA/UK/ENGUK.FXT", "GTADATA/ENGUK.FXT"],
+        Dataset::London69 => &["GTADATA/UK/ENGUK.FXT", "GTADATA/ENGUK.FXT"],
+        Dataset::London61 => &[
+            "GTADATA/UK/ENGUKE.FXT",
+            "GTADATA/UK/ENGE8.FXT",
+            "GTADATA/UK/ENGUK.FXT",
+            "GTADATA/ENGUK.FXT",
+        ],
     }
 }
 
 fn frontend_logo_exists(src: &dyn AssetSource, ds: Dataset) -> bool {
     let dir = ds.base_dir();
+    if ds == Dataset::London61
+        && (src.exists("GTADATA/UK/F_LOGOE0.RAT") || src.exists("GTADATA/UK/F_LOGOE0.RAW"))
+    {
+        return true;
+    }
     src.exists(&format!("{dir}/F_LOGO0.RAT")) || src.exists(&format!("{dir}/F_LOGO0.RAW"))
 }
 

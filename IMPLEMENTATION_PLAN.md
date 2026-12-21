@@ -12,7 +12,8 @@ A living document. Tick boxes as work lands, add a dated line to the
   - **M8 (Front end, audio, saves):** Launcher menu, title/player/chapter menus, Esc pause menu with interactive satellite City Map and full keybinding/controls screen, front-end & in-game SFX (including footsteps and convertible radio bleed), clock-based radio, web audio unlock, SQLite career saves, and quicksave/quickload/mission-autosave checkpoints are done. Remaining: cheats, language select, high-score table UI, attract demos (`.REP`), and Krishna spawn-rate timing.
   - **M12 (Polish & release):** Static web deploy (GitHub Pages + Vercel), cross-platform release workflow with macOS `.app`/`.dmg`, key rebinding, modern controls + mouse support, and twin-stick gamepad + rumble (`gilrs` + Web Gamepad API) are in place.
   - **Bundled campaign (Windy City):** First playable version of the original, freely licensed Chicago-inspired campaign (`campaigns/windy_city/`) is in place and launches directly from the launcher (`--game windy`).
-- **Not started:** M9 (FMV / SMK2), M10 (HD remaster layer), M11 (London 1969/1961 gameplay — datasets are detected and their maps/styles/missions parse in M1).
+- **In progress (2026-12-21):** M11 London compatibility. All five campaign chapters pass the local checkpoint smoke test. Mission playthroughs remain open.
+- **Not started:** M9 (FMV / SMK2), M10 (HD remaster layer).
 
 ## Goal
 
@@ -491,10 +492,14 @@ Ref, for the HUD and text: `gta_hud.c`, `gta_font.c`, `gta_text.c`, `gta_main.c:
 
 **M11: London 1969 and 1961**
 
-- [ ] Detection: `MISSUK.INI` means 69, `missuke.ini` means 61.
+- [x] Detection: `MISSUK.INI` means 69, `missuke.ini` means 61.
 - [ ] `Style001`/`Sty001` styles; London FXT key; `Track02-16`.
 - [ ] Investigate `UK.MAP`, `MC.MAP` (CMP-like headers), `AUDIO/*.PK` and `misse8.ini`.
-- [ ] Left-hand traffic.
+- [ ] Left-hand traffic. UK roads retain authored arrows and cars prefer the left kerb when pulling over. Check junctions, parking and pursuits in play.
+- [x] Chapter progression, separate London best scores and checkpoint replay smoke coverage.
+- [x] London chapter stills, voice and subtitles on completion and replay. Web imports use file set version 5.
+- [x] Measured all five 8-bit replays, including overlay positions, lip-sync and subtitle intervals. London 1961 reuses indexed CUT0 with AUDIO/0E.WAV. CUT0E.RAW remains a fallback.
+- [ ] Compare drive-by aim, weapons and ammo consumption with the original. Test complete jobs and presentation on native and web.
 - Exit: London 69 is playable; London 61 loads and plays.
 
 **M12: Polish and release**
@@ -615,6 +620,8 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
   - HD pack size on the web.
 
 ## Decision log
+
+- 2026-12-21 — London best scores use distinct high bits in the existing chapter key. Checkpoint metadata retains the original section number. The optional `DBY1` tail records an active drive-by permission. Old saves default to disabled.
 
 Newest first. 
 - **2026-12-20. The cut-scenes' lip-sync is a measured table, not driven by the voice.**
@@ -968,6 +975,10 @@ Each entry: date, decision, why.
 - **2026-11-20. Rust + wgpu (Metal native, WebGL2 web), one codebase.**
 
 ## Progress log
+
+- 2026-12-21 — M11. Added the measured London timelines and five replay probes. See the London cutscene measurements in docs/M6B_PROBES.md. The 24-bit executable did not reach replay in the timing probe.
+
+- 2026-12-21 — M11. Tested London 1969 sections 1–4 and 1961 section 1 with local Director's Cut files. Run `cargo test -p ppc-sim --test data london_campaign_checkpoints -- --ignored --nocapture` with both packs installed. Missing packs are skipped. This checks startup and deterministic continuation after loading a checkpoint. It does not establish mission completion.
 
 - **2026-12-20. M8: the cut-scenes' lip-sync.**
   - Probed: `briefing_lipsync.probe` (CUT0), `briefing_lipsync_twice.probe` (two replays in one session) and `briefing_lipsync1`–`5.probe` (with `analyze_cutscene.py career`'s unlocked career), a shot every 30 ms. See `docs/M6B_PROBES.md`, _Briefing stills_.

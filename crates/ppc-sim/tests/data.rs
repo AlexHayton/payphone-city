@@ -37,6 +37,49 @@ fn wander(world: &mut World, ticks: u32) -> (i32, u64) {
 
 #[test]
 #[ignore = "needs game data (cargo data-test)"]
+fn london_campaign_checkpoints() {
+    let src = data();
+    for (dataset, count) in [(Dataset::London69, 4), (Dataset::London61, 1)] {
+        if !src.exists(dataset.mission_ini()) {
+            println!("{dataset}: not installed");
+            continue;
+        }
+        let sections = level::sections(&src, dataset).unwrap();
+        let chapters: Vec<_> = sections
+            .iter()
+            .filter(|s| s.id < 1000 && s.map().is_some())
+            .collect();
+        assert_eq!(chapters.len(), count);
+        for (index, chapter) in chapters.into_iter().enumerate() {
+            assert_eq!(chapter.id as usize, index + 1);
+            let files = level::find(&src, dataset, chapter.id).unwrap();
+            let (map, _, style) = load_map(&src, &files.map, dataset).unwrap();
+            let mut world =
+                level_world(map, style.cars, chapter, false, SimView::GAME, None, true).unwrap();
+            assert!(world.start_mission());
+            wander(&mut world, 60);
+            for event in world.drain_log() {
+                assert!(
+                    !event.text.contains(" waits: "),
+                    "{dataset}: {}",
+                    event.text
+                );
+            }
+            let save = world.checkpoint().unwrap();
+            let expected = wander(&mut world, 60);
+            world.restore_checkpoint(&save).unwrap();
+            assert_eq!(
+                wander(&mut world, 60),
+                expected,
+                "{dataset} [{}]",
+                chapter.id
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs game data (cargo data-test)"]
 fn every_level_is_walkable() {
     let src = data();
     let mut levels = 0;

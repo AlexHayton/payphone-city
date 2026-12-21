@@ -89,6 +89,7 @@ pub fn load_fxt(src: &dyn AssetSource, dataset: Dataset) -> Option<Fxt> {
         Dataset::London69 => &["GTADATA/UK/ENGUK.FXT", "GTADATA/ENGLISH.FXT"],
         Dataset::London61 => &[
             "GTADATA/UK/ENGUKE.FXT",
+            "GTADATA/UK/ENGE8.FXT",
             "GTADATA/UK/ENGUK.FXT",
             "GTADATA/ENGLISH.FXT",
         ],

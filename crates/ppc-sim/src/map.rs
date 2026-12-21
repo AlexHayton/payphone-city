@@ -204,6 +204,7 @@ pub struct TramBody {
 /// The map plus the grids derived from it.
 #[derive(Debug, Clone)]
 pub struct SimMap {
+    pub(crate) left_hand_traffic: bool,
     edits: std::collections::BTreeMap<(i32, i32, i32), Block>,
     /// The cells of the block edits ([`SimMap::set_block`]), in order, so
     /// a renderer can build the city again where it changed.
@@ -277,6 +278,7 @@ impl SimMap {
         trunks.sort_unstable_by_key(|t| (t.layer, t.by, t.bx));
         let n = MAP_DIM * MAP_DIM * MAP_LAYERS;
         let mut map = SimMap {
+            left_hand_traffic: false,
             edits: Default::default(),
             edited: Vec::new(),
             cmp,

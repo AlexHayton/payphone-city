@@ -512,6 +512,9 @@ macro_rules! checkpoint_fields {
                     bytes.extend_from_slice(b"HYD1");
                     bincode::options().serialize_into(&mut bytes, &self.hydrants)?;
                 }
+                if self.mission.as_ref().is_some_and(|vm| vm.drive_by) {
+                    bytes.extend_from_slice(b"DBY1");
+                }
                 Ok(bytes)
             }
             pub fn restore_checkpoint(&mut self, mut input: &[u8]) -> bincode::Result<()> {
@@ -658,6 +661,12 @@ macro_rules! checkpoint_fields {
                 if let Some(mut hyd) = input.strip_prefix(b"HYD1") {
                     self.hydrants = codec.deserialize_from(&mut hyd)?;
                     input = hyd;
+                }
+                if let Some(rest) = input.strip_prefix(b"DBY1")
+                    && let Some(vm) = &mut self.mission
+                {
+                    vm.drive_by = true;
+                    input = rest;
                 }
                 if !input.is_empty() || self.traffic.n > self.traffic.cars.len()
                     || self.arms.weapon >= self.arms.ammo.len() {
@@ -862,6 +871,11 @@ impl World {
 
     /// Load crates, spray shops and bomb shops from a mission section.
     pub fn load_section(&mut self, section: &Section) {
+        // Road arrows already encode lane direction. Only ambiguous
+        // decisions such as kerb preference need a driving side.
+        self.map.left_hand_traffic = section
+            .map()
+            .is_some_and(|path| path.split('/').any(|part| part.eq_ignore_ascii_case("uk")));
         self.pickups = Pickups::from_section(section, &self.map);
         self.sprays.clear();
         self.bombshops.clear();
@@ -1359,9 +1373,24 @@ impl World {
     /// shot frightens the people around (AmiGTA1's main loop).
     fn trigger(&mut self, gun_step: bool) {
         self.shot = false;
-        let can = self.knocked == 0 && matches!(self.doing, Doing::OnFoot | Doing::Drowning(_));
+        // Provisional London rule: fire the selected small arm along the
+        // vehicle heading while the mission grants permission.
+        let drive_by = self.doing == Doing::Driving
+            && self.mission.as_ref().is_some_and(|vm| vm.drive_by)
+            && matches!(
+                self.arms.weapon,
+                weapons::weapon::PISTOL | weapons::weapon::MACHINE_GUN
+            )
+            && !self.driving_tank()
+            && !self.in_model_car();
+        let can = self.knocked == 0
+            && (drive_by || matches!(self.doing, Doing::OnFoot | Doing::Drowning(_)));
         let p = &self.player;
-        let (x, y, layer, angle) = (i64::from(p.x), i64::from(p.y), p.layer, p.angle);
+        let (x, y, layer, angle) = if drive_by && let Some(d) = &self.driven {
+            (d.veh.ox, d.veh.oy, d.layer, d.veh.angle())
+        } else {
+            (i64::from(p.x), i64::from(p.y), p.layer, p.angle)
+        };
         match self.arms.tick(can, gun_step) {
             None | Some(Trigger::Swing) => {}
             Some(Trigger::Blow) => match self.peds.punch(x, y, angle, layer) {
@@ -4944,6 +4973,9 @@ impl World {
         self.arms.sim_hash(&mut h);
         self.cannon.sim_hash(&mut h);
         h.bool(self.frenzy);
+        if self.mission.as_ref().is_some_and(|vm| vm.drive_by) {
+            h.bytes(b"DBY1");
+        }
         // Only while one is up, so hashes from before the clocks stand.
         if self.kf_clock != [-1; 2] {
             h.i32(self.kf_clock[0]);

@@ -21,6 +21,8 @@ use crate::menu::art::{Art, Canvas};
 
 #[rustfmt::skip]
 mod timeline;
+#[rustfmt::skip]
+mod london;
 
 /// What GTA8 shows over a scene's still, measured.
 pub struct Scene {
@@ -67,7 +69,9 @@ pub enum CutsceneAudio {
 }
 
 pub struct Cutscene {
-    index: usize,
+    timeline: Option<&'static Scene>,
+    hidden: &'static [u32],
+    subtitle_y: f32,
     /// `CUTn`.
     stem: String,
     lines: Vec<String>,
@@ -77,10 +81,13 @@ pub struct Cutscene {
     audio: Option<CutsceneAudio>,
 }
 
-/// The index of `section`'s scene, if it has one: `CUTn` belongs to the
-/// base game's nth chapter.
-pub fn index_of(section: u32) -> Option<usize> {
-    crate::menu::SECTIONS.iter().position(|&s| s == section)
+pub fn index_of(dataset: Dataset, section: u32) -> Option<usize> {
+    match dataset {
+        Dataset::Gta => crate::menu::SECTIONS.iter().position(|&s| s == section),
+        Dataset::London69 if (1..=4).contains(&section) => Some(section as usize - 1),
+        Dataset::London61 if section == 1 => Some(0),
+        _ => None,
+    }
 }
 
 /// The length in seconds of a RIFF PCM `.WAV`: its `data` chunk over the
@@ -110,11 +117,8 @@ pub fn wav_secs(wav: &[u8]) -> Option<f64> {
 /// When each of `n` subtitles of scene `index` comes up in a voice of
 /// `secs` seconds: when GTA8 showed them, or evenly spread when the count
 /// differs from what was measured.
-pub fn cue_secs(index: usize, n: usize, secs: f64) -> Vec<f64> {
-    if let Some(s) = timeline::SCENES
-        .get(index)
-        .filter(|s| s.subtitles_ms.len() == n)
-    {
+fn cue_secs(scene: Option<&Scene>, n: usize, secs: f64) -> Vec<f64> {
+    if let Some(s) = scene.filter(|s| s.subtitles_ms.len() == n) {
         return s
             .subtitles_ms
             .iter()
@@ -127,25 +131,54 @@ pub fn cue_secs(index: usize, n: usize, secs: f64) -> Vec<f64> {
 
 impl Cutscene {
     /// Chapter `index`'s scene: `None` when the game has none or its files
-    /// are missing. Only the base game's six are known; London's own
-    /// (`UK/CUT0-3`, `cut0e`) wait for its chapters (M11).
+    /// are missing. London uses separate stills and voices in the UK directory.
     pub fn load(src: &dyn AssetSource, dataset: Dataset, index: usize) -> Option<Self> {
-        if dataset != Dataset::Gta || index >= crate::menu::SECTIONS.len() {
-            return None;
-        }
-        let stem = format!("CUT{index}");
-        if src.read(&format!("GTADATA/{stem}.RAT")).is_err()
-            && src.read(&format!("GTADATA/{stem}.RAW")).is_err()
+        let id = match dataset {
+            Dataset::Gta if index < crate::menu::SECTIONS.len() => index.to_string(),
+            Dataset::London69 if index < 4 => index.to_string(),
+            Dataset::London61 if index == 0 => "0E".into(),
+            _ => return None,
+        };
+        let base = dataset.base_dir();
+        // GTA8_61 reuses the indexed CUT0 art but plays 0E.WAV.
+        let shared = dataset == Dataset::London61
+            && src.exists("GTADATA/UK/CUT0.RAT")
+            && src.exists("GTADATA/UK/CUT0.ACT");
+        let stem = if shared {
+            "CUT0".to_owned()
+        } else {
+            format!("CUT{id}")
+        };
+        if !src.exists(&format!("{base}/{stem}.RAT")) && !src.exists(&format!("{base}/{stem}.RAW"))
         {
             return None;
         }
-        let wav = src.read(&format!("GTADATA/AUDIO/{index}.WAV")).ok()?;
+        let wav = src.read(&format!("{base}/AUDIO/{id}.WAV")).ok()?;
         let secs = wav_secs(&wav)?;
-        let lines = crate::hud::load_fxt(src, dataset)
+        let mut lines = crate::hud::load_fxt(src, dataset)
             .map(|fxt| subtitles(&fxt, index))
             .unwrap_or_default();
+        let london_index = match dataset {
+            Dataset::London69 => Some(index),
+            Dataset::London61 if shared => Some(4),
+            _ => None,
+        };
+        let timeline = if dataset == Dataset::Gta {
+            timeline::SCENES.get(index)
+        } else {
+            london_index.map(|i| &london::SCENES[i])
+        };
+        if shared && lines.len() == 6 {
+            // Only four subtitle intervals appear in the 8-bit replay.
+            lines.truncate(4);
+        }
+        let hidden = london_index
+            .filter(|&i| london::SCENES[i].subtitles_ms.len() == lines.len())
+            .map_or(&[][..], |i| london::HIDDEN[i]);
         Some(Self {
-            index,
+            timeline,
+            hidden,
+            subtitle_y: if dataset == Dataset::Gta { 424. } else { 448. },
             stem,
             lines,
             secs,
@@ -180,15 +213,27 @@ impl Cutscene {
         let mut c = Canvas::new(ui, art, src);
         c.still(&self.stem);
         let ms = (t * 1000.) as u32;
-        for (k, o) in timeline::SCENES[self.index].overlays.iter().enumerate() {
+        let overlays = self.timeline.map_or(&[][..], |s| s.overlays);
+        for (k, o) in overlays.iter().enumerate() {
             if let Some(g) = o.glyph_at(ms) {
                 let font = format!("{}{k}", self.stem);
                 c.cut_overlay(&font, g, f32::from(o.x), f32::from(o.y));
             }
         }
-        let cues = cue_secs(self.index, self.lines.len(), self.secs);
-        if let Some(k) = cues.iter().rposition(|&cue| t >= cue) {
-            c.text("CUTTEXT", &self.lines[k], 320., 424., Align::Center);
+        let cues = cue_secs(self.timeline, self.lines.len(), self.secs);
+        if let Some(k) = cues.iter().rposition(|&cue| t >= cue)
+            && !self
+                .hidden
+                .iter()
+                .any(|&end| end <= ms && f64::from(end) / 1000. >= cues[k])
+        {
+            c.text(
+                "CUTTEXT",
+                &self.lines[k],
+                320.,
+                self.subtitle_y,
+                Align::Center,
+            );
         }
         ui.ctx().request_repaint();
         true
@@ -227,12 +272,12 @@ mod tests {
 
     #[test]
     fn cut0s_three_lines_come_when_gta8_showed_them() {
-        let cues = cue_secs(0, 3, 17.85);
+        let cues = cue_secs(timeline::SCENES.first(), 3, 17.85);
         for (got, want) in cues.iter().zip([3.03, 7.86, 11.76]) {
             assert!((got - want).abs() < 0.01, "{cues:?}");
         }
         // A fourth line has no cue measured: the lines are spread instead.
-        let spread = cue_secs(0, 4, 17.85);
+        let spread = cue_secs(timeline::SCENES.first(), 4, 17.85);
         assert_eq!(spread.len(), 4);
         assert!(
             (spread[0] - FIRST_LINE_SECS).abs() < 1e-9 && spread[3] < 17.85 - LAST_LINE_TAIL_SECS
@@ -329,9 +374,76 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires London data"]
+    fn london_stills_and_voices() {
+        let src = crate::DataPath::resolve(None).unwrap().open().unwrap();
+        for (dataset, count) in [(Dataset::London69, 4), (Dataset::London61, 1)] {
+            if !src.exists(dataset.mission_ini()) {
+                continue;
+            }
+            let mut art = Art::load(src.as_ref(), dataset);
+            assert!(art.has_font("CUTTEXT"));
+            let ctx = egui::Context::default();
+            for index in 0..count {
+                let mut scene = Cutscene::load(src.as_ref(), dataset, index).unwrap();
+                let expected = if dataset == Dataset::London61 {
+                    4
+                } else {
+                    [4, 7, 7, 10][index]
+                };
+                assert_eq!(scene.lines.len(), expected);
+                if dataset == Dataset::London61 {
+                    let bytes = src.read("GTADATA/UK/CUTTEXT.FON").unwrap();
+                    let font = ppc_formats::fon::Font::parse(&bytes).unwrap();
+                    let ink: Vec<usize> = scene
+                        .lines
+                        .iter()
+                        .map(|line| {
+                            line.bytes()
+                                .filter_map(|ch| font.glyph(ch))
+                                .map(|g| g.pixels.iter().filter(|&&v| v != 0).count())
+                                .sum()
+                        })
+                        .collect();
+                    assert_eq!(ink, [447, 1479, 1120, 965]);
+                }
+                let measured = scene.timeline.unwrap();
+                assert_eq!(measured.subtitles_ms.len(), expected);
+                assert!(!scene.hidden.is_empty());
+                let first = measured.overlays[0]
+                    .steps
+                    .iter()
+                    .find(|(_, g)| *g != NONE)
+                    .unwrap();
+                assert!(matches!(scene.take_audio(), Some(CutsceneAudio::Start(_))));
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    scene.started = Some(ui.input(|i| i.time) - (f64::from(first.0) + 1.) / 1000.);
+                    assert!(scene.draw(ui, &mut art, src.as_ref()));
+                });
+                output.textures_delta.clear();
+                assert!(art.loaded(&format!("still/{}", scene.stem)));
+                assert!(
+                    art.loaded(&format!("overlay/{}0/{}", scene.stem, first.1)),
+                    "{dataset} {index}"
+                );
+                scene.started = Some(-scene.secs - 1.);
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    assert!(!scene.draw(ui, &mut art, src.as_ref()));
+                });
+                output.textures_delta.clear();
+                assert!(matches!(scene.take_audio(), Some(CutsceneAudio::Stop)));
+            }
+        }
+    }
+
+    #[test]
     fn each_chapter_has_its_scene_in_section_order() {
-        assert_eq!(index_of(1), Some(0));
-        assert_eq!(index_of(203), Some(5));
-        assert_eq!(index_of(3), None);
+        assert_eq!(index_of(Dataset::Gta, 1), Some(0));
+        assert_eq!(index_of(Dataset::Gta, 203), Some(5));
+        assert_eq!(index_of(Dataset::Gta, 3), None);
+        assert_eq!(index_of(Dataset::London69, 4), Some(3));
+        assert_eq!(index_of(Dataset::London61, 1), Some(0));
+        assert_eq!(index_of(Dataset::London61, 2), None);
+        assert_eq!(index_of(Dataset::WindyCity, 1), None);
     }
 }
