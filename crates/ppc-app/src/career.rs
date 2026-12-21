@@ -60,6 +60,17 @@ pub struct Player {
     pub seen: Vec<u32>,
 }
 
+// The existing chapters table keys rows by slot and a u32. Keep the
+// original low section numbers for GTA and reserve high bits for packs.
+pub(crate) fn chapter_key(dataset: ppc_assets::Dataset, section: u32) -> u32 {
+    use ppc_assets::Dataset;
+    match dataset {
+        Dataset::London69 => 0x1000_0000 | section,
+        Dataset::London61 => 0x2000_0000 | section,
+        _ => section,
+    }
+}
+
 impl Player {
     pub fn new(slot: usize) -> Self {
         Self {
@@ -126,6 +137,19 @@ impl Career {
         }
     }
 
+    pub fn record_london(&mut self, dataset: ppc_assets::Dataset, section: u32, score: i64, passed: bool) {
+        let player = &mut self.players[self.current_slot];
+        let key = chapter_key(dataset, section);
+        let best = player.best.entry(key).or_insert(score);
+        *best = (*best).max(score);
+        if passed && !player.seen.contains(&key) {
+            player.seen.push(key);
+            if dataset == ppc_assets::Dataset::London69 && section < 4 {
+                player.best.entry(key + 1).or_insert(0);
+            }
+        }
+    }
+
     pub fn record_result(&mut self, level: usize, score: i64, passed: bool) {
         let player = &mut self.players[self.current_slot];
         let section = crate::menu::SECTIONS[level];
@@ -153,6 +177,20 @@ impl Career {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn london_progress_is_separate() {
+        use ppc_assets::Dataset::*;
+        let mut c = Career::from_original(None);
+        c.record_london(London69, 1, 42, true);
+        c.record_london(London61, 1, 99, true);
+        let p = &c.players[c.current_slot];
+        assert_eq!(p.best[&1], 0);
+        assert_eq!(p.best[&chapter_key(London69, 1)], 42);
+        assert_eq!(p.best[&chapter_key(London69, 2)], 0);
+        assert_eq!(p.best[&chapter_key(London61, 1)], 99);
+        assert!(!p.best.contains_key(&chapter_key(London61, 2)));
+    }
 
     #[test]
     fn game_over_records_the_selected_players_score_and_pass_unlocks_next_chapter() {

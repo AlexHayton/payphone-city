@@ -958,14 +958,8 @@ impl App {
         if let Some(src) = self.source.take() {
             self.audio.stop_music();
             self.config.show_menu = true;
-            if self.config.game != Dataset::WindyCity {
-                let detected = ppc_assets::Datasets::detect(src.as_ref());
-                self.config.game = if detected.has(Dataset::Gta) {
-                    Dataset::Gta
-                } else {
-                    detected.present.first().copied().unwrap_or(Dataset::Gta)
-                };
-            }
+            // Menu::resolve_dataset handles missing packs. Keep the active
+            // expansion when the same source also contains the base game.
             self.accept_data(src);
         }
     }
@@ -1270,11 +1264,12 @@ impl App {
                 && g.world.game_over
                 && self.config.show_menu
                 && let Some(save) = &mut self.playing_career
-                && let Some(level) = menu::SECTIONS
-                    .iter()
-                    .position(|&id| id == self.config.level)
             {
-                save.career.record_result(level, g.world.score.score, false);
+                if matches!(self.config.game, Dataset::London69 | Dataset::London61) {
+                    save.career.record_london(self.config.game, self.config.level, g.world.score.score, false);
+                } else if let Some(level) = menu::SECTIONS.iter().position(|&id| id == self.config.level) {
+                    save.career.record_result(level, g.world.score.score, false);
+                }
                 save.commit();
                 if !save.error.is_empty() {
                     self.status.clone_from(&save.error);
@@ -1593,7 +1588,7 @@ impl App {
                             .position(|s| *s == self.config.level)
                             .and_then(|i| menu::SECTIONS.get(i + 1))
                             .copied(),
-                        Dataset::WindyCity => level::sections(src.as_ref(), self.config.game)
+                        Dataset::WindyCity | Dataset::London69 | Dataset::London61 => level::sections(src.as_ref(), self.config.game)
                             .ok()
                             .and_then(|ss| {
                                 let ids: Vec<u32> = ss
@@ -1606,7 +1601,6 @@ impl App {
                                     .and_then(|i| ids.get(i + 1))
                                     .copied()
                             }),
-                        Dataset::London69 | Dataset::London61 => None,
                     };
                     if let Some(next) = next {
                         self.config.level = next;

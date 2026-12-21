@@ -147,6 +147,7 @@ impl Menu {
                             english
                                 .as_ref()
                                 .and_then(|f| f.string(&format!("mission{}", s.id)))
+                                .or_else(|| english.as_ref()?.string(&format!("miss{}", s.id)))
                                 .unwrap_or_else(|| s.name().to_owned()),
                         ));
                     }
@@ -568,7 +569,8 @@ impl Menu {
                 {
                     let mut y = 226.;
                     for (id, title) in &self.chapters {
-                        if let Some(score) = self.save.career.players[self.player].best.get(id) {
+                        let key = crate::career::chapter_key(self.dataset, *id);
+                        if let Some(score) = self.save.career.players[self.player].best.get(&key) {
                             c.text("MMISS", title, 414., y, Min);
                             c.text("MMISS", &score.to_string(), 612., y, Max);
                             y += 12.;
@@ -833,7 +835,18 @@ impl Menu {
                 }
                 self.chapter = rows[cycle(row, dy, rows.len())];
                 c.text("MTEXT", "Public Enemies", 532., 130., Center);
-                {
+                if matches!(self.dataset, Dataset::London69 | Dataset::London61) {
+                    let key = crate::career::chapter_key(self.dataset, self.chapters[self.chapter].0);
+                    let mut scores: Vec<_> = self.save.career.players.iter()
+                        .filter_map(|p| Some((*p.best.get(&key)?, &p.name)))
+                        .collect();
+                    scores.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+                    for (line, (score, name)) in scores.into_iter().take(3).enumerate() {
+                        let y = 154. + 12. * line as f32;
+                        c.text("MMISS", name, 440., y, Min);
+                        c.text("MMISS", &score.to_string(), 624., y, Max);
+                    }
+                } else {
                     let career = &self.save.career;
                     let index = SECTIONS
                         .iter()

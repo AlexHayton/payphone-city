@@ -178,6 +178,25 @@ mod tests {
     use ppc_assets::MemSource;
 
     #[test]
+    fn london_uses_all_fifteen_music_tracks_and_skips_missing_files() {
+        let mut src = MemSource::new();
+        let mut cue = String::new();
+        for n in 2..=16 {
+            cue.push_str(&format!("FILE \"Track{n:02}.ogg\" MP3\n  TRACK {n:02} AUDIO\n    INDEX 01 00:00:00\n"));
+            src.insert(&format!("MUSIC/LONDON/Track{n:02}.ogg"), vec![1]);
+        }
+        cue.push_str("FILE \"missing.ogg\" MP3\n  TRACK 17 AUDIO\n    INDEX 01 00:00:00\n");
+        src.insert("MUSIC/LONDON/CDAUDIO.DAT", cue.into_bytes());
+        for dataset in [Dataset::London69, Dataset::London61] {
+            let mut radio = Radio::new();
+            radio.load(&src, dataset);
+            assert_eq!(radio.stations.len(), 15);
+            assert_eq!(radio.stations[14].track, 16);
+            assert_eq!(radio.police_index, None);
+        }
+    }
+
+    #[test]
     fn cycles_music_stations_and_reserves_track03_for_police() {
         let mut src = MemSource::new();
         src.insert(

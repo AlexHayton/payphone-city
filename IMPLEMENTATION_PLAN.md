@@ -12,7 +12,8 @@ A living document. Tick boxes as work lands, add a dated line to the
   - **M8 (Front end, audio, saves):** Launcher menu, title/player/chapter menus, Esc pause menu with interactive satellite City Map and full keybinding/controls screen, front-end & in-game SFX (including footsteps and convertible radio bleed), clock-based radio, web audio unlock, SQLite career saves, and quicksave/quickload/mission-autosave checkpoints are done. Remaining: briefing stills (`CUT0-5` + `0-5.WAV`), mission-specific audio (`MISBRIEF`, mission `VOCALCOM`, phone ring/door SFX), cheats, language select, high-score table UI, attract demos (`.REP`), and Krishna spawn-rate timing.
   - **M12 (Polish & release):** Static web deploy (GitHub Pages + Vercel), cross-platform release workflow with macOS `.app`/`.dmg`, key rebinding, modern controls + mouse support, and twin-stick gamepad + rumble (`gilrs` + Web Gamepad API) are in place.
   - **Bundled campaign (Windy City):** First playable version of the original, freely licensed Chicago-inspired campaign (`campaigns/windy_city/`) is in place and launches directly from the launcher (`--game windy`).
-- **Not started:** M9 (FMV / SMK2), M10 (HD remaster layer), M11 (London 1969/1961 gameplay — datasets are detected and their maps/styles/missions parse in M1).
+- **In progress (2026-12-21):** M11 London compatibility. All five campaign chapters pass the local checkpoint smoke test. Mission playthroughs remain open.
+- **Not started:** M9 (FMV / SMK2), M10 (HD remaster layer).
 
 ## Goal
 
@@ -488,10 +489,12 @@ Ref, for the HUD and text: `gta_hud.c`, `gta_font.c`, `gta_text.c`, `gta_main.c:
 
 **M11: London 1969 and 1961**
 
-- [ ] Detection: `MISSUK.INI` means 69, `missuke.ini` means 61.
+- [x] Detection: `MISSUK.INI` means 69, `missuke.ini` means 61.
 - [ ] `Style001`/`Sty001` styles; London FXT key; `Track02-16`.
 - [ ] Investigate `UK.MAP`, `MC.MAP` (CMP-like headers), `AUDIO/*.PK` and `misse8.ini`.
-- [ ] Left-hand traffic.
+- [ ] Left-hand traffic. UK roads retain authored arrows and cars prefer the left kerb when pulling over. Check junctions, parking and pursuits in play.
+- [x] Chapter progression, separate London best scores and checkpoint replay smoke coverage.
+- [ ] Compare drive-by aim, weapons and ammo consumption with the original. Test complete jobs and presentation on native and web.
 - Exit: London 69 is playable; London 61 loads and plays.
 
 **M12: Polish and release**
@@ -612,6 +615,8 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
   - HD pack size on the web.
 
 ## Decision log
+
+- 2026-12-21 — London best scores use distinct high bits in the existing chapter key. Checkpoint metadata retains the original section number. The optional `DBY1` tail records an active drive-by permission. Old saves default to disabled.
 
 Newest first. 
 - **2026-12-12. The closing gunmen stay AmiGTA1's.**
@@ -953,6 +958,8 @@ Each entry: date, decision, why.
 - **2026-11-20. Rust + wgpu (Metal native, WebGL2 web), one codebase.**
 
 ## Progress log
+
+- 2026-12-21 — M11. Tested London 1969 sections 1–4 and 1961 section 1 with local Director's Cut files. Run `cargo test -p ppc-sim --test data london_campaign_checkpoints -- --ignored --nocapture` with both packs installed. Missing packs are skipped. This checks startup and deterministic continuation after loading a checkpoint. It does not establish mission completion.
 
 - **2026-12-12. M7: gang roles, the gunmen's firing measured.**
   - **Measured in the original** (`docs/M6B_PROBES.md`, _Gang roles: how the gunmen fire_): new overlays `gang_fire_<type>` and `gang_fire_offscreen`, probes `gang_fire.probe` and `gang_fire_offscreen.probe`, and a frame reader, `tools/dosprobe/analyze_gunfire.py`, which follows each pistol bullet. A standing gunman fires at once, then a pair every 65 frames, the second shot 15 frames after the first: AmiGTA1's. At a man on foot the misses go two one way, one the other, then one true, at 8 px and at 4 px alike. AmiGTA1 instead alternates and aims true once in 12 or 7. A gunman 2.5 blocks off and outside the view still fires.

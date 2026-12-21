@@ -254,8 +254,7 @@ impl Traffic {
     }
 
     /// The line car `c` steers along: its lane, or while it is pulled over,
-    /// the kerb in the same block, on its right (right-hand traffic) or,
-    /// where that is road, its left.
+    /// the kerb in the same block, chosen when the pull-over starts.
     fn lane_line(c: &Car) -> i64 {
         if c.pull == 0 {
             return c.lane_off;

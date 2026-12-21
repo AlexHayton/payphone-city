@@ -526,6 +526,9 @@ const FIRST_BRIEF_KEY: i32 = 1000;
 /// One section's script, running.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Vm {
+    // Optional DBY1 checkpoint tail keeps existing VM records readable.
+    #[serde(skip)]
+    pub(crate) drive_by: bool,
     pub section: u32,
     pub decls: Vec<Decl>,
     decl_labels: BTreeMap<i32, usize>,
@@ -668,6 +671,7 @@ impl Vm {
             started: false,
             arrow: None,
             red_arrow: None,
+            drive_by: false,
             drops: Vec::new(),
             objects: Vec::new(),
             doors: Vec::new(),
@@ -2439,6 +2443,7 @@ impl Vm {
         // The arrows go out (the red one too: not measured).
         self.arrow = None;
         self.red_arrow = None;
+        self.drive_by = false;
         // The drop-offs without the flag are taken away.
         // DOSBox-X showed unflagged `OBJECT` declarations survive `RESET`.
         let (decls, labels) = (&self.decls, &self.decl_labels);
@@ -2810,7 +2815,8 @@ impl Vm {
                 self.paid(slot, w)
             }
             LondonOp::PlayerDriveBy | LondonOp::PlayerDriveByOff => {
-                Step::Wait("a London command not measured yet")
+                self.drive_by = op == LondonOp::PlayerDriveBy;
+                self.paid(slot, w)
             }
         }
     }
@@ -9414,6 +9420,17 @@ mod tests {
         assert!(v.red_arrow.is_some(), "and left the red one");
         frames(&mut v, &mut w, 8);
         assert!(v.red_arrow.is_none(), "RED_ARROW_OFF took it");
+    }
+
+    #[test]
+    fn london_drive_by_switches_advance() {
+        for (op, enabled) in [("PLAYER_DRIVE_BY", true), ("PLAYER_DRIVE_BY_OFF", false)] {
+            let mut v = vm(&format!("-1\n0 {op} 0 0 0 0 0\n1 DONOWT 0 0 0 0 0\n-1\n"));
+            v.drive_by = !enabled;
+            frames(&mut v, &mut Fake::default(), 2);
+            assert_eq!(v.drive_by, enabled);
+            assert_eq!(on(&v), (1, "DONOWT"));
+        }
     }
 
     #[test]

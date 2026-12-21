@@ -353,3 +353,8 @@ turns out to be the 1961 deathmatch map. `ppc-tool mission <path> [--section N] 
 lists sections and tallies kinds and commands. Without multiplayer, the base
 game uses 129 commands. `ppc-tool mission coverage` reports each name against
 GTA8.EXE's tables and ppc-sim (`MISSION_OPCODES.md`).
+## London expansion files (Director's Cut)
+
+The four 1969 single-player sections reference `UK/UK.CMP`. The 1961 campaign references `UK/UKE.CMP`, and its multiplayer section references `UK/MC.CMP`. In the tested install `misse8.ini` and `missuke.ini` are byte-identical. The loader uses `missuke.ini`. Prefer `ENGUKE.FXT` for 1961, with `ENGE8.FXT` and then `ENGUK.FXT` as UK fallbacks.
+
+`UK.MAP` and `MC.MAP` share the first eight bytes of their CMP counterparts. The next four bytes differ between UK.MAP and UK.CMP. No campaign section references either MAP file. The two UK audio PK files share an eight-byte prefix and have different lengths. Their payloads remain unidentified.

@@ -393,7 +393,11 @@ impl CareerSave {
         let mut career = self.career.clone();
         let slot = career.current_slot;
         let m = &cp.meta;
-        if cp.passed
+        if matches!(dataset, ppc_assets::Dataset::London69 | ppc_assets::Dataset::London61)
+            && (cp.passed || m.kind == Kind::Auto)
+        {
+            career.record_london(dataset, m.section, m.score, cp.passed);
+        } else if cp.passed
             && dataset == ppc_assets::Dataset::Gta
             && let Some(i) = crate::menu::SECTIONS.iter().position(|id| *id == m.section)
         {
