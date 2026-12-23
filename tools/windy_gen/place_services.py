@@ -33,14 +33,15 @@ DECL_END = "# <<< END generated services <<<"
 FXT_BEGIN = "# >>> BEGIN generated service messages >>>"
 FXT_END = "# <<< END generated service messages <<<"
 
-# kind, x, y, road side. Each site is a 6x5 lot of plain pavement beside a road.
+# kind, x, y, road side, paint remap (0 = default, 2+ = style remap).
+# Each site is a 6x5 lot of plain pavement beside a road.
 SHOPS = [
-    ("spray", 112, 50, "N", "River North"),
-    ("spray", 136, 81, "S", "Wacker Drive"),
-    ("spray", 86, 211, "S", "Bronzeville"),
-    ("bomb", 156, 81, "S", "Lake Shore Drive"),
-    ("bomb", 94, 211, "S", "Bronzeville"),
-    ("bomb", 136, 50, "N", "Near North"),
+    ("spray", 112, 50, "N", "River North", 2),
+    ("spray", 136, 81, "S", "Wacker Drive", 3),
+    ("spray", 86, 211, "S", "Bronzeville", 4),
+    ("bomb", 156, 81, "S", "Lake Shore Drive", 0),
+    ("bomb", 94, 211, "S", "Bronzeville", 0),
+    ("bomb", 136, 50, "N", "Near North", 0),
 ]
 
 # Export dock on the south bank of the Sanitary & Ship Canal.
@@ -65,10 +66,10 @@ def zone(kind: str, x0: int, y0: int, x1: int, y1: int, **kw) -> str:
     return "\n".join(lines) + "\n"
 
 
-def shop_zones() -> tuple[list[str], list[tuple[str, int, int]]]:
+def shop_zones() -> tuple[list[str], list[tuple[str, int, int, int]]]:
     out: list[str] = []
-    bays: list[tuple[str, int, int]] = []
-    for kind, x, y, side, _ in SHOPS:
+    bays: list[tuple[str, int, int, int]] = []
+    for kind, x, y, side, _, color in SHOPS:
         wall = "spray_shop" if kind == "spray" else "bomb_shop"
         bay_lid = "respray_bay" if kind == "spray" else "bomb_bay"
         if side == "S":
@@ -77,7 +78,7 @@ def shop_zones() -> tuple[list[str], list[tuple[str, int, int]]]:
             by0, fy = y + 2, y + 1      # building rows y+2..y+4, forecourt y+1
         out.append(zone("building", x, by0, x + 5, by0 + 2, side=wall, floors=1, lid="roof_white_plain"))
         out.append(zone("pavement", x + 2, fy, x + 3, fy, lid=bay_lid))
-        bays.append((kind, x + 2, fy))
+        bays.append((kind, x + 2, fy, color))
     return out, bays
 
 
@@ -137,12 +138,12 @@ def decl(label: int, pos: list[int], kind: str, nums: list[int]) -> str:
     return (f"[[decl]]\nid = {label}\nflag = 1\npos = {pos}\nkind = \"{kind}\"\nnums = {nums}\n")
 
 
-def mission_block(bays: list[tuple[str, int, int]]) -> str:
+def mission_block(bays: list[tuple[str, int, int, int]]) -> str:
     parts = [DECL_BEGIN, ""]
     label = DECL_BASE + 20
-    for kind, bx, by in bays:
+    for kind, bx, by, color in bays:
         parts.append(decl(label, [bx, by, 3], "SPRAY" if kind == "spray" else "BOMBSHOP",
-                          [0] if kind == "spray" else [0]))
+                          [color] if kind == "spray" else [0]))
         label += 1
     crane, dummy, trig = DECL_BASE + 10, DECL_BASE + 11, DECL_BASE + 12
     cx, cy = CRANE_BLOCK

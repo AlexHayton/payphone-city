@@ -1,0 +1,452 @@
+# Job 6: Armored Intercept & Bascule Jump (DRIVE-BY, moving convoy, HUNTON & stunt jump)
+# Introduces Nadia Vance, London's PLAYER_DRIVE_BY / PLAYER_DRIVE_BY_OFF vehicular combat,
+# a moving armored convoy on Lake Shore Drive (CAR_ON + SENDTO + RED_ARROWCAR + CARWAIT_TRIG),
+# pursuing escort (HUNTON mode 1), and the 60-second Michigan Ave Bascule Bridge jump.
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 600+, command labels 6000+.
+
+[section]
+id = 1
+
+# Phone 6: Windy Pier
+[[decl]]
+id = 602
+flag = 1
+pos = [194, 75, 3]
+kind = "TELEPHONE"
+nums = [0, 512]
+
+[[decl]]
+id = 603
+flag = 1
+pos = [194, 75, 3]
+kind = "MPHONES"
+nums = [6010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 650
+flag = 1
+pos = [194, 75, 3]
+kind = "PHONE_TOGG"
+nums = [603, 20]
+
+# Fast Lakefront Muscle on Randolph St, facing East
+[[decl]]
+id = 604
+flag = 1
+pos = [160, 87, 3]
+kind = "FUTURECAR"
+nums = [31, 256]
+
+# Machine Gun crate beside the Muscle for drive-by ammo
+[[decl]]
+id = 608
+flag = 1
+pos = [160, 88, 3]
+kind = "POWERUP"
+nums = [2, 60]
+
+# Arrow target for the MG crate
+[[decl]]
+id = 613
+flag = 1
+pos = [10272, 5664, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Moving armored cash Boxtruck northbound on Lake Shore Drive
+[[decl]]
+id = 609
+flag = 1
+pos = [170, 113, 3]
+kind = "FUTURECAR"
+nums = [3, 512]
+
+# Escort Town Car that hunts the player (HUNTON)
+[[decl]]
+id = 610
+flag = 1
+pos = [170, 117, 3]
+kind = "FUTURECAR"
+nums = [18, 512]
+
+# Convoy destination on LSD at (170, 102)
+[[decl]]
+id = 611
+flag = 1
+pos = [10912, 6560, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Vault key briefcase (FUTURE adds +32 -> center of (170, 102))
+[[decl]]
+id = 612
+flag = 1
+pos = [10880, 6528, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Fires line 6040 once the armored truck (609) stops on screen
+[[decl]]
+id = 615
+flag = 1
+pos = [0, 0, 0]
+kind = "CARWAIT_TRIG"
+nums = [6040, 609]
+
+# Finish north of Michigan Ave Bascule Bridge at (153, 70)
+[[decl]]
+id = 605
+flag = 1
+pos = [9824, 4512, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Finish line, radius 4 (disabled in level.toml until armed)
+[[decl]]
+id = 606
+flag = 1
+pos = [153, 70, 3]
+kind = "TRIGGER"
+nums = [6060, 4]
+
+[[cmd]]
+id = 6010
+op = "MPHONE"
+nums = [602, 6011, 1, 0, 0]
+
+[[cmd]]
+id = 6011
+op = "DISABLE"
+nums = [603, 6012, 0, 0, 0]
+
+[[cmd]]
+id = 6012
+op = "DISABLE"
+nums = [650, 6020, 0, 0, 0]
+
+[[cmd]]
+id = 6020
+op = "BRIEF"
+nums = [0, 6021, 0, 0, 1501]
+
+[[cmd]]
+id = 6021
+op = "SURVIVE"
+nums = [0, 6022, 0, 190, 0]
+
+[[cmd]]
+id = 6022
+op = "BRIEF"
+nums = [0, 6023, 0, 0, 1502]
+
+[[cmd]]
+id = 6023
+op = "P_BRIEF"
+nums = [0, 6024, 0, 0, 1503]
+
+[[cmd]]
+id = 6024
+op = "PARKED_ON"
+nums = [604, 6025, 6025, 0, 0]
+
+[[cmd]]
+id = 6025
+op = "ARROWCAR"
+nums = [604, 6026, 0, 0, 0]
+
+[[cmd]]
+id = 6026
+op = "STEAL"
+nums = [604, 6027, 6090, 4200, 500]
+
+# Grab Machine Gun ammo before starting the drive-by chase
+[[cmd]]
+id = 6027
+op = "POWERUP_ON"
+nums = [608, 6028, 0, 0, 0]
+
+[[cmd]]
+id = 6028
+op = "ARROW"
+nums = [613, 6029, 0, 0, 0]
+
+[[cmd]]
+id = 6029
+op = "IS_POWERUP_DONE"
+nums = [608, 6030, 6029, 0, 500]
+
+# Enable drive-by shooting, launch moving armored truck & pursuing escort
+[[cmd]]
+id = 6030
+op = "PLAYER_DRIVE_BY"
+nums = [0, 6031, 0, 0, 0]
+
+[[cmd]]
+id = 6031
+op = "CAR_ON"
+nums = [609, 6032, 6032, 0, 0]
+
+[[cmd]]
+id = 6032
+op = "SENDTO"
+nums = [609, 6033, 0, 611, 0]
+
+[[cmd]]
+id = 6033
+op = "CAR_ON"
+nums = [610, 60331, 60331, 0, 0]
+
+[[cmd]]
+id = 60331
+op = "HUNTON"
+nums = [610, 6034, 1, 1, 0]
+
+[[cmd]]
+id = 6034
+op = "ARROW_OFF"
+nums = [0, 60341, 0, 0, 0]
+
+[[cmd]]
+id = 60341
+op = "RED_ARROWCAR"
+nums = [609, 6035, 0, 0, 0]
+
+[[cmd]]
+id = 6035
+op = "P_BRIEF"
+nums = [0, 6036, 0, 0, 1504]
+
+# Jump to 6040 if the armored truck is wrecked while moving
+[[cmd]]
+id = 6036
+op = "KICKSTART"
+nums = [6045, 6037, 0, 0, 0]
+
+[[cmd]]
+id = 6037
+op = "ENABLE"
+nums = [615, -2, 0, 0, 0]
+
+# Armored truck stopped or wrecked: drop vault key briefcase on LSD
+[[cmd]]
+id = 6040
+op = "DISABLE"
+nums = [615, 6041, 0, 0, 0]
+
+[[cmd]]
+id = 6041
+op = "KILL_SIDE_PROC"
+nums = [6036, 6042, 0, 0, 0]
+
+[[cmd]]
+id = 6042
+op = "RED_ARROW_OFF"
+nums = [0, 60421, 0, 0, 0]
+
+[[cmd]]
+id = 60421
+op = "HUNTOFF"
+nums = [610, 6043, 0, 0, 0]
+
+[[cmd]]
+id = 6043
+op = "DROP_ON"
+nums = [612, 60431, 0, 0, 0]
+
+[[cmd]]
+id = 60431
+op = "ARROW"
+nums = [612, 6044, 0, 0, 0]
+
+[[cmd]]
+id = 6044
+op = "P_BRIEF"
+nums = [0, 6048, 0, 0, 1505]
+
+# Wreck watcher for armored truck 609
+[[cmd]]
+id = 6045
+op = "DESTROY"
+nums = [609, 6040, 6045, 0, 0]
+
+[[cmd]]
+id = 6048
+op = "GOTO_DROPOFF"
+nums = [612, 6049, 6090, 0, 1000]
+
+[[cmd]]
+id = 6049
+op = "KILL_DROP"
+nums = [612, 6050, 6050, 0, 0]
+
+# Bascule Bridge 60-second sprint
+[[cmd]]
+id = 6050
+op = "INC_HEADS"
+nums = [3, 6051, 0, 0, 0]
+
+[[cmd]]
+id = 6051
+op = "MOBILE_BRIEF"
+nums = [0, 6052, 0, 0, 1506]
+
+[[cmd]]
+id = 6052
+op = "P_BRIEF_TIMED"
+nums = [0, 6053, 0, 60, 1507]
+
+[[cmd]]
+id = 6053
+op = "KICKSTART"
+nums = [6075, 6054, 0, 0, 0]
+
+[[cmd]]
+id = 6054
+op = "ARROW"
+nums = [605, 6055, 0, 0, 0]
+
+[[cmd]]
+id = 6055
+op = "ENABLE"
+nums = [606, -2, 0, 0, 0]
+
+# Finish across the Bascule Bridge
+[[cmd]]
+id = 6060
+op = "DISABLE"
+nums = [606, 6061, 0, 0, 0]
+
+[[cmd]]
+id = 6061
+op = "KILL_SIDE_PROC"
+nums = [6053, 6062, 0, 0, 0]
+
+[[cmd]]
+id = 6062
+op = "PLAYER_DRIVE_BY_OFF"
+nums = [0, 6063, 0, 0, 0]
+
+[[cmd]]
+id = 6063
+op = "ARROW_OFF"
+nums = [0, 6064, 0, 0, 0]
+
+[[cmd]]
+id = 6064
+op = "CANCEL_BRIEFING"
+nums = [0, 6065, 0, 0, 0]
+
+[[cmd]]
+id = 6065
+op = "BRIEF"
+nums = [0, 6066, 0, 0, 1508]
+
+[[cmd]]
+id = 6066
+op = "MESSAGE_BRIEF"
+nums = [0, 6067, 0, 0, 2500]
+
+# Unlock Phone 7 (18th District precinct)
+[[cmd]]
+id = 6067
+op = "ENABLE"
+nums = [706, 6068, 0, 0, 0]
+
+[[cmd]]
+id = 6068
+op = "ENABLE"
+nums = [750, 6069, 0, 0, 0]
+
+[[cmd]]
+id = 6069
+op = "ARROW"
+nums = [702, 6070, 0, 0, 0]
+
+[[cmd]]
+id = 6070
+op = "MISSION_END"
+nums = [0, -2, 0, 0, 30000]
+
+# 60-second clock ran out (1400 frames)
+[[cmd]]
+id = 6075
+op = "SURVIVE"
+nums = [0, 6090, 0, 1400, 0]
+
+# Shared fail cleanup: always turn off drive-by and unlock Phone 7
+[[cmd]]
+id = 6090
+op = "KILL_SIDE_PROC"
+nums = [6036, 6091, 0, 0, 0]
+
+[[cmd]]
+id = 6091
+op = "KILL_SIDE_PROC"
+nums = [6053, 6092, 0, 0, 0]
+
+[[cmd]]
+id = 6092
+op = "DISABLE"
+nums = [606, 6093, 0, 0, 0]
+
+[[cmd]]
+id = 6093
+op = "DISABLE"
+nums = [615, 6094, 0, 0, 0]
+
+[[cmd]]
+id = 6094
+op = "KILL_OBJ"
+nums = [612, 6095, 0, 0, 0]
+
+[[cmd]]
+id = 6095
+op = "PLAYER_DRIVE_BY_OFF"
+nums = [0, 6096, 0, 0, 0]
+
+[[cmd]]
+id = 6096
+op = "RED_ARROW_OFF"
+nums = [0, 6097, 0, 0, 0]
+
+[[cmd]]
+id = 6097
+op = "ARROW_OFF"
+nums = [0, 6098, 0, 0, 0]
+
+[[cmd]]
+id = 6098
+op = "CANCEL_BRIEFING"
+nums = [0, 6099, 0, 0, 0]
+
+[[cmd]]
+id = 6099
+op = "MESSAGE_BRIEF"
+nums = [0, 60991, 0, 0, 2501]
+
+[[cmd]]
+id = 60991
+op = "ENABLE"
+nums = [706, 60992, 0, 0, 0]
+
+[[cmd]]
+id = 60992
+op = "ENABLE"
+nums = [750, 60993, 0, 0, 0]
+
+[[cmd]]
+id = 60993
+op = "ARROW"
+nums = [702, -2, 0, 0, 0]
+
+[fxt]
+"1501" = "Nadia Vance. I audit the LaSalle vaults - tired of making billionaires richer. First National's next, but we need the transfer keys."
+"1502" = "They're heading north up Lake Shore Drive in an armored boxtruck with an escort. Grab the Muscle and MG on Randolph - drive-bys are live."
+"1503" = "JOB 6: ARMORED INTERCEPT - GRAB THE MUSCLE AND MG ON RANDOLPH!"
+"1504" = "DRIVE-BY LIVE! INTERCEPT THE ARMORED TRUCK ON LAKE SHORE DRIVE!"
+"1505" = "KEYS DROPPED! GRAB THE BRIEFCASE ON THE DRIVE!"
+"1506" = "Got the keys! The Michigan Ave bascule bridge goes up in 60 seconds - hit it flat out!"
+"1507" = "JUMP THE MICHIGAN AVE BRIDGE - 60 SECONDS!"
+"1508" = "Clear over the river! Keys secured. Next we need First National's vault blueprints from the 18th District precinct. Hit the phone there."

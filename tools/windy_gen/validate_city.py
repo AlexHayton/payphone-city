@@ -162,7 +162,7 @@ def main() -> int:
             elif val and val not in side_map:
                 missing_refs.append(f"{sk}={val}")
     for lp in data.get("el_loop", []):
-        for lk in ("lid", "platform_lid"):
+        for lk in ("lid", "corner_lid", "platform_lid"):
             if lp.get(lk) and lp[lk] not in lid_map:
                 missing_refs.append(f"el.{lk}={lp[lk]}")
         if lp.get("column_side") and lp["column_side"] not in side_map:

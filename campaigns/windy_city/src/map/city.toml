@@ -151529,7 +151529,7 @@ x0 = 112
 y0 = 72
 x1 = 112
 y1 = 72
-lid = "kerb_storm_grate"
+lid = "kerb_gutter"
 lid_rotation = 1
 
 [[zone]]
@@ -183177,6 +183177,14 @@ lid = "pavement_shadow_n"
 lid_rotation = 3
 
 [[zone]]
+kind = "alley"
+x0 = 63
+y0 = 211
+x1 = 63
+y1 = 211
+lid = "alley_grate"
+
+[[zone]]
 kind = "pavement"
 x0 = 83
 y0 = 211
@@ -201408,6 +201416,7 @@ y0 = 62
 x1 = 134
 y1 = 144
 lid = "el_track"
+corner_lid = "el_track_corner"
 platform_lid = "el_platform"
 column_side = "el_column"
 wide_curves = true
@@ -201959,14 +201968,6 @@ pixels = true
 rotation = 512
 
 [[object]]
-x = 2784
-y = 4334
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 0
-
-[[object]]
 x = 6880
 y = 11410
 z = 3
@@ -202047,6 +202048,14 @@ pixels = true
 rotation = 256
 
 [[object]]
+x = 7954
+y = 3360
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 768
+
+[[object]]
 x = 6112
 y = 4498
 z = 3
@@ -202069,6 +202078,14 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
+
+[[object]]
+x = 5600
+y = 11410
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 512
 
 [[object]]
 x = 5664
@@ -202191,14 +202208,6 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 7186
-y = 4192
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
 x = 5664
 y = 5486
 z = 3
@@ -202239,24 +202248,8 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 5522
-y = 4256
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
 x = 7954
 y = 1888
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
-x = 1682
-y = 7520
 z = 3
 kind = "hydrant"
 pixels = true
@@ -202279,22 +202272,6 @@ pixels = true
 rotation = 768
 
 [[object]]
-x = 6880
-y = 7442
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
-
-[[object]]
-x = 5522
-y = 11488
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
 x = 4846
 y = 8992
 z = 3
@@ -202305,6 +202282,14 @@ rotation = 256
 [[object]]
 x = 3168
 y = 8338
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 512
+
+[[object]]
+x = 5600
+y = 4498
 z = 3
 kind = "hydrant"
 pixels = true
@@ -202349,6 +202334,14 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
+
+[[object]]
+x = 7790
+y = 2912
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
 
 [[object]]
 x = 4704
@@ -202511,6 +202504,14 @@ pixels = true
 rotation = 256
 
 [[object]]
+x = 10016
+y = 11410
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 512
+
+[[object]]
 x = 9262
 y = 12384
 z = 3
@@ -202609,6 +202610,14 @@ rotation = 0
 [[object]]
 x = 8722
 y = 4192
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 768
+
+[[object]]
+x = 1682
+y = 8992
 z = 3
 kind = "hydrant"
 pixels = true
@@ -202735,6 +202744,14 @@ pixels = true
 rotation = 0
 
 [[object]]
+x = 6034
+y = 3296
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 768
+
+[[object]]
 x = 6880
 y = 6382
 z = 3
@@ -202815,14 +202832,6 @@ pixels = true
 rotation = 512
 
 [[object]]
-x = 8864
-y = 9234
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 8722
 y = 12384
 z = 3
@@ -202869,6 +202878,14 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 512
+
+[[object]]
+x = 8558
+y = 11488
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
 
 [[object]]
 x = 2784
@@ -202943,28 +202960,12 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 8480
-y = 3218
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 4078
 y = 2912
 z = 3
 kind = "hydrant"
 pixels = true
 rotation = 256
-
-[[object]]
-x = 6944
-y = 12690
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
 
 [[object]]
 x = 7954
@@ -202991,36 +202992,12 @@ pixels = true
 rotation = 256
 
 [[object]]
-x = 7022
-y = 4640
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 256
-
-[[object]]
 x = 3090
 y = 9824
 z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
-
-[[object]]
-x = 8722
-y = 11552
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
-x = 3232
-y = 4498
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
 
 [[object]]
 x = 5358
@@ -203047,28 +203024,12 @@ pixels = true
 rotation = 256
 
 [[object]]
-x = 8480
-y = 8338
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 2784
 y = 1298
 z = 3
 kind = "hydrant"
 pixels = true
 rotation = 512
-
-[[object]]
-x = 1682
-y = 7136
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
 
 [[object]]
 x = 7954
@@ -203101,6 +203062,14 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
+
+[[object]]
+x = 8416
+y = 3218
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 512
 
 [[object]]
 x = 6034
@@ -203141,6 +203110,14 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 256
+
+[[object]]
+x = 6112
+y = 11246
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 0
 
 [[object]]
 x = 6034
@@ -203207,6 +203184,14 @@ pixels = true
 rotation = 768
 
 [[object]]
+x = 6944
+y = 2030
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 0
+
+[[object]]
 x = 4846
 y = 6240
 z = 3
@@ -203221,14 +203206,6 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
-
-[[object]]
-x = 3168
-y = 9070
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 0
 
 [[object]]
 x = 9952
@@ -203273,6 +203250,14 @@ rotation = 0
 [[object]]
 x = 9184
 y = 5650
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 512
+
+[[object]]
+x = 6176
+y = 1298
 z = 3
 kind = "hydrant"
 pixels = true
@@ -203325,30 +203310,6 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
-
-[[object]]
-x = 5358
-y = 11104
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 256
-
-[[object]]
-x = 7712
-y = 3054
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 0
-
-[[object]]
-x = 6176
-y = 11410
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
 
 [[object]]
 x = 2784
@@ -203439,6 +203400,14 @@ pixels = true
 rotation = 768
 
 [[object]]
+x = 1682
+y = 9376
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 768
+
+[[object]]
 x = 4846
 y = 8480
 z = 3
@@ -203511,14 +203480,6 @@ pixels = true
 rotation = 768
 
 [[object]]
-x = 3680
-y = 11410
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 10400
 y = 1298
 z = 3
@@ -203553,6 +203514,54 @@ rotation = 512
 [[object]]
 x = 6432
 y = 3054
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 2656
+y = 13806
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 4704
+y = 13806
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 6496
+y = 9966
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 2336
+y = 1134
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 10400
+y = 13970
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 512
+
+[[object]]
+x = 2400
+y = 15086
 z = 3
 kind = "hydrant"
 pixels = true
@@ -203831,6 +203840,14 @@ pixels = true
 rotation = 0
 
 [[object]]
+x = 3552
+y = 13802
+z = 3
+kind = "bench"
+pixels = true
+rotation = 0
+
+[[object]]
 x = 2464
 y = 3050
 z = 3
@@ -203887,20 +203904,20 @@ pixels = true
 rotation = 256
 
 [[object]]
-x = 4320
-y = 12522
+x = 6240
+y = 3050
 z = 3
 kind = "bench"
 pixels = true
 rotation = 0
 
 [[object]]
-x = 5354
-y = 4576
+x = 4320
+y = 12522
 z = 3
 kind = "bench"
 pixels = true
-rotation = 256
+rotation = 0
 
 [[object]]
 x = 4000
@@ -203943,6 +203960,14 @@ pixels = true
 rotation = 256
 
 [[object]]
+x = 10272
+y = 11242
+z = 3
+kind = "bench"
+pixels = true
+rotation = 0
+
+[[object]]
 x = 5354
 y = 13088
 z = 3
@@ -203975,12 +204000,12 @@ pixels = true
 rotation = 512
 
 [[object]]
-x = 3094
-y = 4128
+x = 5354
+y = 11104
 z = 3
 kind = "bench"
 pixels = true
-rotation = 768
+rotation = 256
 
 [[object]]
 x = 4000
@@ -204021,6 +204046,14 @@ z = 3
 kind = "bench"
 pixels = true
 rotation = 768
+
+[[object]]
+x = 8554
+y = 3488
+z = 3
+kind = "bench"
+pixels = true
+rotation = 256
 
 [[object]]
 x = 6752
@@ -204127,14 +204160,6 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 1952
-y = 7446
-z = 3
-kind = "bench"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 3936
 y = 2026
 z = 3
@@ -204151,30 +204176,6 @@ pixels = true
 rotation = 768
 
 [[object]]
-x = 2922
-y = 8096
-z = 3
-kind = "bench"
-pixels = true
-rotation = 256
-
-[[object]]
-x = 8480
-y = 8170
-z = 3
-kind = "bench"
-pixels = true
-rotation = 0
-
-[[object]]
-x = 2592
-y = 6550
-z = 3
-kind = "bench"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 5216
 y = 2026
 z = 3
@@ -204189,14 +204190,6 @@ z = 3
 kind = "bench"
 pixels = true
 rotation = 768
-
-[[object]]
-x = 8992
-y = 9238
-z = 3
-kind = "bench"
-pixels = true
-rotation = 512
 
 [[object]]
 x = 6112
@@ -204423,14 +204416,6 @@ pixels = true
 rotation = 256
 
 [[object]]
-x = 6752
-y = 12694
-z = 3
-kind = "bench"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 8480
 y = 10134
 z = 3
@@ -204519,6 +204504,30 @@ pixels = true
 rotation = 256
 
 [[object]]
+x = 6944
+y = 13802
+z = 3
+kind = "bench"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 9430
+y = 11552
+z = 3
+kind = "bench"
+pixels = true
+rotation = 768
+
+[[object]]
+x = 3094
+y = 13280
+z = 3
+kind = "bench"
+pixels = true
+rotation = 768
+
+[[object]]
 x = 2926
 y = 5344
 z = 3
@@ -204693,6 +204702,22 @@ z = 3
 kind = "trashcan_lid"
 pixels = true
 rotation = 256
+
+[[object]]
+x = 7186
+y = 1952
+z = 3
+kind = "trashcan"
+pixels = true
+rotation = 768
+
+[[object]]
+x = 7186
+y = 1952
+z = 3
+kind = "trashcan_lid"
+pixels = true
+rotation = 768
 
 [[object]]
 x = 10656
@@ -204951,22 +204976,6 @@ pixels = true
 rotation = 256
 
 [[object]]
-x = 7456
-y = 2030
-z = 3
-kind = "trashcan"
-pixels = true
-rotation = 0
-
-[[object]]
-x = 7456
-y = 2030
-z = 3
-kind = "trashcan_lid"
-pixels = true
-rotation = 0
-
-[[object]]
 x = 7392
 y = 1134
 z = 3
@@ -205025,6 +205034,22 @@ rotation = 768
 [[object]]
 x = 7954
 y = 6048
+z = 3
+kind = "trashcan_lid"
+pixels = true
+rotation = 768
+
+[[object]]
+x = 6034
+y = 1376
+z = 3
+kind = "trashcan"
+pixels = true
+rotation = 768
+
+[[object]]
+x = 6034
+y = 1376
 z = 3
 kind = "trashcan_lid"
 pixels = true
@@ -205381,22 +205406,6 @@ z = 3
 kind = "trashcan_lid"
 pixels = true
 rotation = 768
-
-[[object]]
-x = 3872
-y = 4498
-z = 3
-kind = "trashcan"
-pixels = true
-rotation = 512
-
-[[object]]
-x = 3872
-y = 4498
-z = 3
-kind = "trashcan_lid"
-pixels = true
-rotation = 512
 
 [[object]]
 x = 77
@@ -205472,6 +205481,22 @@ rotation = 0
 [[object]]
 x = 6240
 y = 2656
+z = 3
+kind = "trashcan_lid"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 3232
+y = 9632
+z = 3
+kind = "trashcan"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 3232
+y = 9632
 z = 3
 kind = "trashcan_lid"
 pixels = true
@@ -205673,8 +205698,8 @@ kind = "crate"
 rotation = 0
 
 [[object]]
-x = 131
-y = 135
+x = 129
+y = 182
 z = 3
 kind = "barrel"
 rotation = 0
@@ -205920,6 +205945,13 @@ kind = "dumpster"
 rotation = 256
 
 [[object]]
+x = 56
+y = 212
+z = 3
+kind = "crate"
+rotation = 0
+
+[[object]]
 x = 117
 y = 212
 z = 3
@@ -205941,8 +205973,8 @@ kind = "dumpster"
 rotation = 768
 
 [[object]]
-x = 53
-y = 139
+x = 128
+y = 135
 z = 3
 kind = "barrel"
 rotation = 0
@@ -205994,20 +206026,6 @@ x = 100
 y = 168
 z = 3
 kind = "barrel"
-rotation = 0
-
-[[object]]
-x = 67
-y = 230
-z = 3
-kind = "crate"
-rotation = 0
-
-[[object]]
-x = 140
-y = 89
-z = 3
-kind = "dumpster"
 rotation = 0
 
 [[object]]
@@ -206154,6 +206172,22 @@ remap = 6
 rotation = 768
 
 [[object]]
+x = 162
+y = 180
+z = 3
+kind = "taxi"
+remap = 0
+rotation = 256
+
+[[object]]
+x = 33
+y = 140
+z = 3
+kind = "sedan"
+remap = 1
+rotation = 256
+
+[[object]]
 x = 43
 y = 136
 z = 3
@@ -206170,28 +206204,12 @@ remap = 8
 rotation = 512
 
 [[object]]
-x = 37
-y = 234
-z = 3
-kind = "sedan"
-remap = 9
-rotation = 512
-
-[[object]]
 x = 120
 y = 29
 z = 3
 kind = "muscle"
 remap = 3
 rotation = 768
-
-[[object]]
-x = 37
-y = 103
-z = 3
-kind = "taxi"
-remap = 0
-rotation = 256
 
 [[object]]
 x = 36
@@ -206208,14 +206226,6 @@ z = 3
 kind = "sedan"
 remap = 5
 rotation = 768
-
-[[object]]
-x = 40
-y = 126
-z = 3
-kind = "sedan"
-remap = 3
-rotation = 512
 
 [[object]]
 x = 28
@@ -206240,14 +206250,6 @@ z = 3
 kind = "taxi"
 remap = 0
 rotation = 0
-
-[[object]]
-x = 39
-y = 112
-z = 3
-kind = "muscle"
-remap = 6
-rotation = 256
 
 [[object]]
 x = 43

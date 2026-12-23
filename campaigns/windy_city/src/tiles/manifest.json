@@ -1052,6 +1052,11 @@
       "index": 132,
       "file": "lid_road_crosswalk_mid.png",
       "has_alpha": false
+    },
+    {
+      "index": 133,
+      "file": "lid_el_track_corner.png",
+      "has_alpha": true
     }
   ],
   "aux": [
@@ -1191,16 +1196,6 @@
       "frames": [
         3,
         4
-      ]
-    },
-    {
-      "name": "el_signal",
-      "which": "lid",
-      "tile": 6,
-      "speed": 8,
-      "frames": [
-        5,
-        6
       ]
     },
     {

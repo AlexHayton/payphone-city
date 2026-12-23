@@ -1,0 +1,530 @@
+# Job 4: Madhouse Shakedown (Outfit crew combat, friendly ally, COUNTER/DECCOUNT & dual arrows)
+# Introduces Rico "Knuckles" Delgado as an armed friendly ally (CHANGE_PED_TYPE 45, PED_WEAPON 2),
+# Machine Gun + Armour crates, multi-target COUNTER/DECCOUNT tracking with simultaneous yellow &
+# red arrows, a ringing Greektown burner phone (ANSWER), and a Civic Opera House payoff drop.
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 400+, command labels 4000+.
+
+[section]
+id = 1
+
+# Phone 4: Chicago Stadium lot
+[[decl]]
+id = 402
+flag = 1
+pos = [44, 121, 3]
+kind = "TELEPHONE"
+nums = [0, 256]
+
+# Phone 4b: Greektown burner booth
+[[decl]]
+id = 403
+flag = 1
+pos = [48, 136, 3]
+kind = "TELEPHONE"
+nums = [0, 256]
+
+[[decl]]
+id = 405
+flag = 1
+pos = [44, 121, 3]
+kind = "MPHONES"
+nums = [4010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 450
+flag = 1
+pos = [44, 121, 3]
+kind = "PHONE_TOGG"
+nums = [405, 20]
+
+# Machine Gun crate (kind 2, 60 rounds) in the Stadium lot
+[[decl]]
+id = 404
+flag = 1
+pos = [43, 120, 3]
+kind = "POWERUP"
+nums = [2, 60]
+
+# Arrow target for the MG crate at (43, 120)
+[[decl]]
+id = 414
+flag = 1
+pos = [2784, 7712, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Armour crate (kind 10) right beside the MG
+[[decl]]
+id = 415
+flag = 1
+pos = [43, 122, 3]
+kind = "POWERUP"
+nums = [10, 1]
+
+# Friendly ally Rico Delgado at (45, 120), street level (z = 192)
+[[decl]]
+id = 416
+flag = 1
+pos = [2912, 7712, 192]
+kind = "FUTUREPED"
+nums = [0, 256]
+
+# Rival supply Boxtruck #1 on Madison St eastbound lane
+[[decl]]
+id = 406
+flag = 1
+pos = [30, 115, 3]
+kind = "FUTURECAR"
+nums = [3, 256]
+
+# Rival supply Stepvan #2 on Madison St eastbound lane
+[[decl]]
+id = 409
+flag = 1
+pos = [38, 115, 3]
+kind = "FUTURECAR"
+nums = [29, 256]
+
+# Rival guard #1 beside Boxtruck #1 at (30, 113)
+[[decl]]
+id = 410
+flag = 1
+pos = [1952, 7264, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Rival guard #2 beside Stepvan #2 at (38, 113)
+[[decl]]
+id = 411
+flag = 1
+pos = [2464, 7264, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Tracks the 2 rival supply rigs (starts at 2)
+[[decl]]
+id = 420
+flag = 1
+pos = [0, 0, 0]
+kind = "COUNTER"
+nums = [2, 0]
+
+# Payoff briefcase at Civic Opera House (FUTURE adds +32 -> center of (84, 121))
+[[decl]]
+id = 412
+flag = 1
+pos = [5376, 7744, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Finish target at Civic Opera House (84, 121)
+[[decl]]
+id = 407
+flag = 1
+pos = [5408, 7776, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Finish line at Civic Opera House, radius 4 (disabled in level.toml until armed)
+[[decl]]
+id = 408
+flag = 1
+pos = [84, 121, 3]
+kind = "TRIGGER"
+nums = [4060, 4]
+
+[[cmd]]
+id = 4010
+op = "MPHONE"
+nums = [402, 4011, 1, 0, 0]
+
+[[cmd]]
+id = 4011
+op = "DISABLE"
+nums = [405, 4012, 0, 0, 0]
+
+[[cmd]]
+id = 4012
+op = "DISABLE"
+nums = [450, 4020, 0, 0, 0]
+
+[[cmd]]
+id = 4020
+op = "BRIEF"
+nums = [0, 4021, 0, 0, 1301]
+
+[[cmd]]
+id = 4021
+op = "SURVIVE"
+nums = [0, 4022, 0, 190, 0]
+
+[[cmd]]
+id = 4022
+op = "BRIEF"
+nums = [0, 4023, 0, 0, 1302]
+
+[[cmd]]
+id = 4023
+op = "SURVIVE"
+nums = [0, 4024, 0, 190, 0]
+
+[[cmd]]
+id = 4024
+op = "P_BRIEF"
+nums = [0, 4025, 0, 0, 1303]
+
+# Spawn Armour + Machine Gun crates
+[[cmd]]
+id = 4025
+op = "POWERUP_ON"
+nums = [415, 40251, 0, 0, 0]
+
+[[cmd]]
+id = 40251
+op = "POWERUP_ON"
+nums = [404, 40252, 0, 0, 0]
+
+[[cmd]]
+id = 40252
+op = "ARROW"
+nums = [414, 4026, 0, 0, 0]
+
+[[cmd]]
+id = 4026
+op = "IS_POWERUP_DONE"
+nums = [404, 4027, 4026, 0, 500]
+
+# Spawn Rico Delgado as friendly ally (type 45, Machine Gun) targeting rival guard 411
+[[cmd]]
+id = 40261
+op = "PED_ON"
+nums = [416, 40262, 40262, 5, 0]
+
+[[cmd]]
+id = 40262
+op = "REMAP_PED"
+nums = [416, 40263, 0, 5, 0]
+
+[[cmd]]
+id = 40263
+op = "PED_WEAPON"
+nums = [416, 40264, 0, 2, 0]
+
+[[cmd]]
+id = 40264
+op = "CHANGE_PED_TYPE"
+nums = [416, 4028, 0, 45, 411]
+
+# Spawn rival supply vans + guards on Madison St
+[[cmd]]
+id = 4027
+op = "PARKED_ON"
+nums = [406, 40271, 40271, 0, 0]
+
+[[cmd]]
+id = 40271
+op = "PARKED_ON"
+nums = [409, 40272, 40272, 0, 0]
+
+[[cmd]]
+id = 40272
+op = "PED_ON"
+nums = [410, 40273, 40273, 12, 0]
+
+[[cmd]]
+id = 40273
+op = "PED_WEAPON"
+nums = [410, 40274, 0, 1, 0]
+
+[[cmd]]
+id = 40274
+op = "CHANGE_PED_TYPE"
+nums = [410, 40275, 0, 22, 1]
+
+[[cmd]]
+id = 40275
+op = "PED_ON"
+nums = [411, 40276, 40276, 12, 0]
+
+[[cmd]]
+id = 40276
+op = "PED_WEAPON"
+nums = [411, 40277, 0, 2, 0]
+
+[[cmd]]
+id = 40277
+op = "CHANGE_PED_TYPE"
+nums = [411, 40261, 0, 22, 1]
+
+# Dual arrows: yellow on Boxtruck 406, red on Stepvan 409
+[[cmd]]
+id = 4028
+op = "ARROWCAR"
+nums = [406, 40281, 0, 0, 0]
+
+[[cmd]]
+id = 40281
+op = "RED_ARROWCAR"
+nums = [409, 40282, 0, 0, 0]
+
+[[cmd]]
+id = 40282
+op = "P_BRIEF_TIMED"
+nums = [0, 40283, 0, 180, 1304]
+
+# Clock + two target watchers
+[[cmd]]
+id = 40283
+op = "KICKSTART"
+nums = [4075, 40284, 0, 0, 0]
+
+[[cmd]]
+id = 40284
+op = "KICKSTART"
+nums = [4045, 40285, 0, 0, 0]
+
+[[cmd]]
+id = 40285
+op = "KICKSTART"
+nums = [4047, -2, 0, 0, 0]
+
+# Rig #1 watcher -> DECCOUNT 420
+[[cmd]]
+id = 4045
+op = "DESTROY"
+nums = [406, 4046, 4045, 0, 500]
+
+[[cmd]]
+id = 4046
+op = "DECCOUNT"
+nums = [420, 4030, -2, 0, 500]
+
+# Rig #2 watcher -> DECCOUNT 420
+[[cmd]]
+id = 4047
+op = "DESTROY"
+nums = [409, 4048, 4047, 0, 500]
+
+[[cmd]]
+id = 4048
+op = "DECCOUNT"
+nums = [420, 4030, -2, 0, 500]
+
+# Both rigs toasted: ring the Greektown payphone for the drop location
+[[cmd]]
+id = 4030
+op = "ARROW_OFF"
+nums = [0, 4031, 0, 0, 0]
+
+[[cmd]]
+id = 4031
+op = "RED_ARROW_OFF"
+nums = [0, 4032, 0, 0, 0]
+
+[[cmd]]
+id = 4032
+op = "MOBILE_BRIEF"
+nums = [0, 4033, 0, 0, 1305]
+
+[[cmd]]
+id = 4033
+op = "P_BRIEF"
+nums = [0, 4034, 0, 0, 1306]
+
+[[cmd]]
+id = 4034
+op = "ARROW"
+nums = [403, 40341, 0, 0, 0]
+
+[[cmd]]
+id = 40341
+op = "ANSWER"
+nums = [403, 4035, 4098, 35, 0]
+
+# Answered Greektown phone: drop payoff briefcase at Civic Opera House dock
+[[cmd]]
+id = 4035
+op = "CANCEL_BRIEFING"
+nums = [0, 4036, 0, 0, 0]
+
+[[cmd]]
+id = 4036
+op = "BRIEF"
+nums = [0, 4037, 0, 0, 1307]
+
+[[cmd]]
+id = 4037
+op = "INC_HEADS"
+nums = [2, 4038, 0, 0, 0]
+
+[[cmd]]
+id = 4038
+op = "DROP_ON"
+nums = [412, 4039, 0, 0, 0]
+
+[[cmd]]
+id = 4039
+op = "P_BRIEF"
+nums = [0, 4040, 0, 0, 1308]
+
+[[cmd]]
+id = 4040
+op = "ARROW"
+nums = [407, 4041, 0, 0, 0]
+
+[[cmd]]
+id = 4041
+op = "ENABLE"
+nums = [408, -2, 0, 0, 0]
+
+# Finish at Civic Opera House
+[[cmd]]
+id = 4060
+op = "DISABLE"
+nums = [408, 4061, 0, 0, 0]
+
+[[cmd]]
+id = 4061
+op = "KILL_SIDE_PROC"
+nums = [40283, 4062, 0, 0, 0]
+
+[[cmd]]
+id = 4062
+op = "KILL_SIDE_PROC"
+nums = [40284, 4063, 0, 0, 0]
+
+[[cmd]]
+id = 4063
+op = "KILL_SIDE_PROC"
+nums = [40285, 4064, 0, 0, 0]
+
+[[cmd]]
+id = 4064
+op = "KILL_OBJ"
+nums = [412, 4065, 0, 0, 0]
+
+[[cmd]]
+id = 4065
+op = "ARROW_OFF"
+nums = [0, 4066, 0, 0, 0]
+
+[[cmd]]
+id = 4066
+op = "RED_ARROW_OFF"
+nums = [0, 4067, 0, 0, 0]
+
+[[cmd]]
+id = 4067
+op = "CANCEL_BRIEFING"
+nums = [0, 4068, 0, 0, 0]
+
+[[cmd]]
+id = 4068
+op = "BRIEF"
+nums = [0, 4069, 0, 0, 1309]
+
+[[cmd]]
+id = 4069
+op = "MESSAGE_BRIEF"
+nums = [0, 4070, 0, 0, 2500]
+
+# Unlock Phone 5 (Rico at Fulton/Wacker)
+[[cmd]]
+id = 4070
+op = "ENABLE"
+nums = [503, 4071, 0, 0, 0]
+
+[[cmd]]
+id = 4071
+op = "ENABLE"
+nums = [550, 4072, 0, 0, 0]
+
+[[cmd]]
+id = 4072
+op = "ARROW"
+nums = [502, 4073, 0, 0, 0]
+
+[[cmd]]
+id = 4073
+op = "MISSION_END"
+nums = [0, -2, 0, 0, 15000]
+
+# Clock expired (180 seconds = 4200 frames)
+[[cmd]]
+id = 4075
+op = "SURVIVE"
+nums = [0, 4098, 0, 4200, 0]
+
+# Shared fail cleanup: still unlocks Phone 5
+[[cmd]]
+id = 4098
+op = "KILL_SIDE_PROC"
+nums = [40283, 40981, 0, 0, 0]
+
+[[cmd]]
+id = 40981
+op = "KILL_SIDE_PROC"
+nums = [40284, 40982, 0, 0, 0]
+
+[[cmd]]
+id = 40982
+op = "KILL_SIDE_PROC"
+nums = [40285, 40983, 0, 0, 0]
+
+[[cmd]]
+id = 40983
+op = "DISABLE"
+nums = [408, 40984, 0, 0, 0]
+
+[[cmd]]
+id = 40984
+op = "KILL_OBJ"
+nums = [412, 40985, 0, 0, 0]
+
+[[cmd]]
+id = 40985
+op = "RED_ARROW_OFF"
+nums = [0, 40986, 0, 0, 0]
+
+[[cmd]]
+id = 40986
+op = "ARROW_OFF"
+nums = [0, 40987, 0, 0, 0]
+
+[[cmd]]
+id = 40987
+op = "CANCEL_BRIEFING"
+nums = [0, 40988, 0, 0, 0]
+
+[[cmd]]
+id = 40988
+op = "MESSAGE_BRIEF"
+nums = [0, 40989, 0, 0, 2501]
+
+[[cmd]]
+id = 40989
+op = "ENABLE"
+nums = [503, 40990, 0, 0, 0]
+
+[[cmd]]
+id = 40990
+op = "ENABLE"
+nums = [550, 40991, 0, 0, 0]
+
+[[cmd]]
+id = 40991
+op = "ARROW"
+nums = [502, -2, 0, 0, 0]
+
+[fxt]
+"1301" = "Rico Delgado here. Uncle Timmy says you got steady hands, Chef. I run his heavy work out of the Stadium lot."
+"1302" = "Rivals just jacked two of our jersey vans off Madison - a boxtruck and a stepvan. Grab the MG and armour in the lot. I got your back."
+"1303" = "JOB 4: MADHOUSE SHAKEDOWN - GRAB THE MG IN THE STADIUM LOT!"
+"1304" = "WRECK BOTH HIJACKED RIGS ON MADISON (YELLOW & RED ARROWS)!"
+"1305" = "Both rigs torched! Cops are sweeping Madison - hit the Greektown payphone for the drop!"
+"1306" = "ANSWER THE PAYPHONE IN GREEKTOWN!"
+"1307" = "You're clean. Drop the receipts at the Civic Opera dock on Wacker - watch out, CPD flagged your plate."
+"1308" = "GET TO THE CIVIC OPERA DOCK ON WACKER!"
+"1309" = "Nice work, Chef. New problem: corrupt Vice Det. Callahan parked a wiretap van under Lower Wacker. Hit my phone by the Fulton ramp."

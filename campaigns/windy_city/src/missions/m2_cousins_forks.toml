@@ -1,0 +1,441 @@
+# Job 2: The Hare - Cousin's Forks (Cousin Mitchie, unarmed shakedown, first heat & Pay & Spray)
+# Introduces Cousin Mitchie as a live passenger (PED_BACK + IS_PED_IN_CAR), unarmed shakedown
+# (IS_PED_STUNNED with IS_GOAL_DEAD fallback), first 1-star police heat (INC_HEADS 1), and
+# real Pay & Spray repainting (CHECK_CAR color 2 = Loop Midnight Navy).
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 200+, command labels 2000+.
+
+[section]
+id = 1
+
+# Phone 2: outside Wabash Corner Diner (Wabash & Adams)
+[[decl]]
+id = 202
+flag = 1
+pos = [136, 141, 3]
+kind = "TELEPHONE"
+nums = [0, 512]
+
+[[decl]]
+id = 203
+flag = 1
+pos = [136, 141, 3]
+kind = "MPHONES"
+nums = [2010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 250
+flag = 1
+pos = [136, 141, 3]
+kind = "PHONE_TOGG"
+nums = [203, 20]
+
+# Mitchie's Wabash Sedan on Monroe St eastbound lane, facing East
+[[decl]]
+id = 204
+flag = 1
+pos = [136, 129, 3]
+kind = "FUTURECAR"
+nums = [22, 256]
+
+# Cousin Mitchie waiting on the Wabash sidewalk beside the diner (136, 139)
+[[decl]]
+id = 205
+flag = 1
+pos = [8736, 8928, 192]
+kind = "FUTUREPED"
+nums = [0, 768]
+
+# Health inspector's crooked bagman on Greektown sidewalk at (52, 141)
+[[decl]]
+id = 206
+flag = 1
+pos = [3360, 9064, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Finish line: return to The Hare on Kinzie in Mitchie's repainted sedan (204)
+[[decl]]
+id = 207
+flag = 1
+pos = [114, 67, 3]
+kind = "CORRECT_CAR_TRIG"
+nums = [2060, 4, 204]
+
+# Pickup trigger beside Mitchie on Wabash Ave (fires when driving sedan 204)
+[[decl]]
+id = 208
+flag = 1
+pos = [135, 139, 3]
+kind = "CORRECT_CAR_TRIG"
+nums = [2032, 3, 204]
+
+# Arrow target: River North Pay & Spray at (114, 51) (color 2 = Loop Midnight Navy)
+[[decl]]
+id = 209
+flag = 1
+pos = [7328, 3296, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Arrow target: The Hare at (114, 67)
+[[decl]]
+id = 210
+flag = 1
+pos = [7328, 4320, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+[[cmd]]
+id = 2010
+op = "MPHONE"
+nums = [202, 2011, 1, 0, 0]
+
+# Answered: silence this phone for good.
+[[cmd]]
+id = 2011
+op = "DISABLE"
+nums = [203, 2012, 0, 0, 0]
+
+[[cmd]]
+id = 2012
+op = "DISABLE"
+nums = [250, 2020, 0, 0, 0]
+
+[[cmd]]
+id = 2020
+op = "BRIEF"
+nums = [0, 2021, 0, 0, 1101]
+
+[[cmd]]
+id = 2021
+op = "SURVIVE"
+nums = [0, 2022, 0, 180, 0]
+
+[[cmd]]
+id = 2022
+op = "BRIEF"
+nums = [0, 2023, 0, 0, 1102]
+
+[[cmd]]
+id = 2023
+op = "SURVIVE"
+nums = [0, 2024, 0, 180, 0]
+
+[[cmd]]
+id = 2024
+op = "BRIEF"
+nums = [0, 2025, 0, 0, 1103]
+
+[[cmd]]
+id = 2025
+op = "P_BRIEF"
+nums = [0, 2026, 0, 0, 1104]
+
+[[cmd]]
+id = 2026
+op = "PARKED_ON"
+nums = [204, 2027, 2027, 0, 0]
+
+[[cmd]]
+id = 2027
+op = "ARROWCAR"
+nums = [204, 2028, 0, 0, 0]
+
+[[cmd]]
+id = 2028
+op = "STEAL"
+nums = [204, 2029, 2090, 4200, 500]
+
+# Watch Mitchie's sedan; wrecking it fails the job.
+[[cmd]]
+id = 2029
+op = "KICKSTART"
+nums = [2088, 2030, 0, 0, 0]
+
+# Spawn Cousin Mitchie outside the Wabash Diner and watch for his death until he boards.
+[[cmd]]
+id = 2030
+op = "PED_ON"
+nums = [205, 2031, 2090, 3, 0]
+
+[[cmd]]
+id = 2031
+op = "ARROWPED"
+nums = [205, 20311, 0, 0, 0]
+
+[[cmd]]
+id = 20311
+op = "KICKSTART"
+nums = [2086, 20312, 0, 0, 0]
+
+[[cmd]]
+id = 20312
+op = "P_BRIEF"
+nums = [0, 20313, 0, 0, 1105]
+
+[[cmd]]
+id = 20313
+op = "ENABLE"
+nums = [208, -2, 0, 0, 0]
+
+# Player pulled up to Mitchie in sedan 204: Mitchie walks over and gets in the back seat.
+[[cmd]]
+id = 2032
+op = "DISABLE"
+nums = [208, 2033, 0, 0, 0]
+
+[[cmd]]
+id = 2033
+op = "PED_BACK"
+nums = [204, 2034, 2090, 205, 0]
+
+[[cmd]]
+id = 2034
+op = "IS_PED_IN_CAR"
+nums = [205, 2035, 2034, -1, 0]
+
+# Mitchie is safely in the back seat; stop watching for his death on foot.
+[[cmd]]
+id = 2035
+op = "KILL_SIDE_PROC"
+nums = [20311, 2036, 0, 0, 0]
+
+[[cmd]]
+id = 2036
+op = "SPEECH_BRIEF"
+nums = [0, 20361, 0, 0, 1106]
+
+[[cmd]]
+id = 20361
+op = "PED_ON"
+nums = [206, 20362, 2090, 10, 0]
+
+[[cmd]]
+id = 20362
+op = "ARROWPED"
+nums = [206, 2037, 0, 0, 0]
+
+[[cmd]]
+id = 2037
+op = "P_BRIEF"
+nums = [0, 2038, 0, 0, 1107]
+
+# Unarmed shakedown: punch the bagman down (IS_PED_STUNNED), or fallback if killed.
+[[cmd]]
+id = 2038
+op = "IS_PED_STUNNED"
+nums = [206, 2040, 2039, 0, 500]
+
+[[cmd]]
+id = 2039
+op = "IS_GOAL_DEAD"
+nums = [206, 2041, 2038, 0, 0]
+
+[[cmd]]
+id = 2040
+op = "CHANGE_PED_TYPE"
+nums = [206, 20401, 0, 7, 1]
+
+[[cmd]]
+id = 20401
+op = "SPEECH_BRIEF"
+nums = [0, 2042, 0, 0, 1108]
+
+[[cmd]]
+id = 2041
+op = "SPEECH_BRIEF"
+nums = [0, 2042, 0, 0, 1109]
+
+# Witness calls CPD (first wanted star) -> hit River North Pay & Spray for Midnight Navy paint.
+[[cmd]]
+id = 2042
+op = "INC_HEADS"
+nums = [1, 2043, 0, 0, 0]
+
+[[cmd]]
+id = 2043
+op = "MOBILE_BRIEF"
+nums = [0, 2044, 0, 0, 1110]
+
+[[cmd]]
+id = 2044
+op = "P_BRIEF_TIMED"
+nums = [0, 2045, 0, 120, 1111]
+
+[[cmd]]
+id = 2045
+op = "KICKSTART"
+nums = [2075, 2046, 0, 0, 0]
+
+[[cmd]]
+id = 2046
+op = "ARROW"
+nums = [209, 2048, 0, 0, 0]
+
+# Wait until the player is driving sedan 204 painted Loop Midnight Navy (color 2).
+[[cmd]]
+id = 2048
+op = "CHECK_CAR"
+nums = [204, 2049, 2048, 2, 0]
+
+[[cmd]]
+id = 2049
+op = "P_BRIEF"
+nums = [0, 2050, 0, 0, 1112]
+
+[[cmd]]
+id = 2050
+op = "ARROW"
+nums = [210, 2051, 0, 0, 0]
+
+[[cmd]]
+id = 2051
+op = "ENABLE"
+nums = [207, -2, 0, 0, 0]
+
+# Success path: unlock Phone 3 (Uncle Timmy in Fulton Market).
+[[cmd]]
+id = 2060
+op = "DISABLE"
+nums = [207, 2061, 0, 0, 0]
+
+[[cmd]]
+id = 2061
+op = "KILL_SIDE_PROC"
+nums = [2045, 2062, 0, 0, 0]
+
+[[cmd]]
+id = 2062
+op = "KILL_SIDE_PROC"
+nums = [2029, 2063, 0, 0, 0]
+
+[[cmd]]
+id = 2063
+op = "ARROW_OFF"
+nums = [0, 2064, 0, 0, 0]
+
+[[cmd]]
+id = 2064
+op = "CANCEL_BRIEFING"
+nums = [0, 2065, 0, 0, 0]
+
+[[cmd]]
+id = 2065
+op = "BRIEF"
+nums = [0, 2066, 0, 0, 1113]
+
+[[cmd]]
+id = 2066
+op = "MESSAGE_BRIEF"
+nums = [0, 2067, 0, 0, 2500]
+
+[[cmd]]
+id = 2067
+op = "ENABLE"
+nums = [303, 2068, 0, 0, 0]
+
+[[cmd]]
+id = 2068
+op = "ENABLE"
+nums = [350, 2069, 0, 0, 0]
+
+[[cmd]]
+id = 2069
+op = "ARROW"
+nums = [302, 2070, 0, 0, 0]
+
+[[cmd]]
+id = 2070
+op = "MISSION_END"
+nums = [0, -2, 0, 0, 6000]
+
+# 120-second clock ran out (2800 frames).
+[[cmd]]
+id = 2075
+op = "SURVIVE"
+nums = [0, 2090, 0, 2800, 0]
+
+# Mitchie death watcher (before he boards).
+[[cmd]]
+id = 2086
+op = "DESTROY"
+nums = [205, 2090, 2086, 0, 0]
+
+# Sedan wreck watcher.
+[[cmd]]
+id = 2088
+op = "DESTROY"
+nums = [204, 2090, 2088, 0, 0]
+
+# Shared fail cleanup: still unlocks Phone 3.
+[[cmd]]
+id = 2090
+op = "KILL_SIDE_PROC"
+nums = [2029, 2091, 0, 0, 0]
+
+[[cmd]]
+id = 2091
+op = "KILL_SIDE_PROC"
+nums = [20311, 2092, 0, 0, 0]
+
+[[cmd]]
+id = 2092
+op = "KILL_SIDE_PROC"
+nums = [2045, 2093, 0, 0, 0]
+
+[[cmd]]
+id = 2093
+op = "DISABLE"
+nums = [207, 2094, 0, 0, 0]
+
+[[cmd]]
+id = 2094
+op = "DISABLE"
+nums = [208, 2095, 0, 0, 0]
+
+[[cmd]]
+id = 2095
+op = "ARROW_OFF"
+nums = [0, 2096, 0, 0, 0]
+
+[[cmd]]
+id = 2096
+op = "CANCEL_BRIEFING"
+nums = [0, 2097, 0, 0, 0]
+
+[[cmd]]
+id = 2097
+op = "MESSAGE_BRIEF"
+nums = [0, 2098, 0, 0, 2501]
+
+[[cmd]]
+id = 2098
+op = "ENABLE"
+nums = [303, 2099, 0, 0, 0]
+
+[[cmd]]
+id = 2099
+op = "ENABLE"
+nums = [350, 20991, 0, 0, 0]
+
+[[cmd]]
+id = 20991
+op = "ARROW"
+nums = [302, -2, 0, 0, 0]
+
+[fxt]
+"1101" = "Cousin! Mitchie here. Some crooked health inspector slapped a C-grade on The Hare over one cigarette butt in the pork jus."
+"1102" = "His bagman's in Greektown with our A-sticker. Grab my sedan on Monroe and scoop me off Wabash outside the diner."
+"1103" = "No guns, cousin - fists only. Knock him down and take our A-grade back."
+"1104" = "JOB 2: COUSIN'S FORKS - GRAB MITCHIE'S SEDAN ON MONROE!"
+"1105" = "PICK UP COUSIN MITCHIE OUTSIDE WABASH DINER!"
+"1106" = "Step on it! The bagman's eating gyros off Adams in Greektown. Deck him and grab that sticker!"
+"1107" = "GET OUT AND PUNCH THE BAGMAN DOWN IN GREEKTOWN!"
+"1108" = "Five-star hospitality, cousin! Got our A-sticker back!"
+"1109" = "Easy on the garnish, cousin! Well, he won't write any more citations."
+"1110" = "He called the cops! Hit River North Pay & Spray for Midnight Navy before we head back."
+"1111" = "HIT RIVER NORTH PAY & SPRAY FOR MIDNIGHT NAVY PAINT!"
+"1112" = "FRESH PAINT! DRIVE THE SEDAN BACK TO THE HARE!"
+"1113" = "A-grade's up! Uh oh - Uncle Timmy 'Caesar' is here. Micky hid his 300 grand in tomato cans and the vig is due. Hit his Fulton Market phone."

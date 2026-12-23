@@ -1,0 +1,506 @@
+# Job 7: Heist Prep - Trojan Cruiser (CORRECT_MOD_TRIG, MAKEOBJ/LOCATE/OBTAIN, EXPLODE & PED_POLICE)
+# Steal a CPD Cruiser (model 4) to infiltrate the 18th District courtyard (CORRECT_MOD_TRIG),
+# grab the First National vault blueprints on foot (MAKEOBJ + LOCATE + KILL_OBJ + OBTAIN),
+# answer the Rush & Division burner phone, and blast Callahan's Division St lockup
+# (EXPLODE + PLAIN_EXPL_BUILDING + uniformed Vice ambush).
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 700+, command labels 7000+.
+
+[section]
+id = 1
+
+# Phone 7: 18th District precinct
+[[decl]]
+id = 702
+flag = 1
+pos = [138, 46, 3]
+kind = "TELEPHONE"
+nums = [0, 256]
+
+# Phone 7b: Rush & Division burner booth
+[[decl]]
+id = 703
+flag = 1
+pos = [151, 35, 3]
+kind = "TELEPHONE"
+nums = [0, 512]
+
+[[decl]]
+id = 706
+flag = 1
+pos = [138, 46, 3]
+kind = "MPHONES"
+nums = [7010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 750
+flag = 1
+pos = [138, 46, 3]
+kind = "PHONE_TOGG"
+nums = [706, 20]
+
+# CPD Cruiser (model 4) parked on Chicago Ave westbound right outside the precinct
+[[decl]]
+id = 707
+flag = 1
+pos = [136, 48, 3]
+kind = "FUTURECAR"
+nums = [4, 768]
+
+# Fires line 7030 when driving ANY CPD Cruiser (model 4) into the courtyard (disabled in level.toml!)
+[[decl]]
+id = 712
+flag = 1
+pos = [140, 44, 3]
+kind = "CORRECT_MOD_TRIG"
+nums = [7030, 3, 4]
+
+# Vault blueprints briefcase (MAKEOBJ uses exact original pixels -> center of (140, 44))
+[[decl]]
+id = 713
+flag = 1
+pos = [8992, 2848, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Callahan's Division St evidence lockup block for EXPLODE / PLAIN_EXPL_BUILDING
+[[decl]]
+id = 714
+flag = 1
+pos = [108, 51, 3]
+kind = "DUMMY"
+nums = [0, 0]
+
+# Arrow target for Division St lockup
+[[decl]]
+id = 718
+flag = 1
+pos = [7072, 3168, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Diversion trigger on Division St (disabled in level.toml until armed)
+[[decl]]
+id = 719
+flag = 1
+pos = [110, 49, 3]
+kind = "TRIGGER"
+nums = [7042, 4]
+
+# Ambush cars at Division St
+[[decl]]
+id = 708
+flag = 1
+pos = [108, 49, 3]
+kind = "FUTURECAR"
+nums = [18, 256]
+
+[[decl]]
+id = 709
+flag = 1
+pos = [112, 49, 3]
+kind = "FUTURECAR"
+nums = [22, 768]
+
+# Callahan's uniformed Vice gunmen at (108, 48) and (112, 48) (street level, z = 192)
+[[decl]]
+id = 715
+flag = 1
+pos = [6944, 3104, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+[[decl]]
+id = 716
+flag = 1
+pos = [7200, 3104, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Finish target: Pilsen Warehouse Yard (47, 216)
+[[decl]]
+id = 710
+flag = 1
+pos = [3040, 13856, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Finish line, radius 4 (disabled in level.toml until armed)
+[[decl]]
+id = 711
+flag = 1
+pos = [47, 216, 3]
+kind = "TRIGGER"
+nums = [7060, 4]
+
+[[cmd]]
+id = 7010
+op = "MPHONE"
+nums = [702, 7011, 1, 0, 0]
+
+[[cmd]]
+id = 7011
+op = "DISABLE"
+nums = [706, 7012, 0, 0, 0]
+
+[[cmd]]
+id = 7012
+op = "DISABLE"
+nums = [750, 7020, 0, 0, 0]
+
+[[cmd]]
+id = 7020
+op = "BRIEF"
+nums = [0, 7021, 0, 0, 1601]
+
+[[cmd]]
+id = 7021
+op = "SURVIVE"
+nums = [0, 7022, 0, 190, 0]
+
+[[cmd]]
+id = 7022
+op = "BRIEF"
+nums = [0, 7023, 0, 0, 1602]
+
+[[cmd]]
+id = 7023
+op = "P_BRIEF"
+nums = [0, 7024, 0, 0, 1603]
+
+[[cmd]]
+id = 7024
+op = "PARKED_ON"
+nums = [707, 7025, 7025, 0, 0]
+
+[[cmd]]
+id = 7025
+op = "ARROWCAR"
+nums = [707, 70251, 0, 0, 0]
+
+[[cmd]]
+id = 70251
+op = "ENABLE"
+nums = [712, 7026, 0, 0, 0]
+
+[[cmd]]
+id = 7026
+op = "STEAL"
+nums = [707, 7027, 7090, 4200, 500]
+
+[[cmd]]
+id = 7027
+op = "ARROW"
+nums = [713, 7028, 0, 0, 0]
+
+[[cmd]]
+id = 7028
+op = "P_BRIEF"
+nums = [0, -2, 0, 0, 1604]
+
+# Entered 18th District courtyard in a CPD Cruiser: spawn blueprints briefcase!
+[[cmd]]
+id = 7030
+op = "DISABLE"
+nums = [712, 7031, 0, 0, 0]
+
+[[cmd]]
+id = 7031
+op = "MAKEOBJ"
+nums = [713, 7032, 0, 0, 0]
+
+[[cmd]]
+id = 7032
+op = "ARROW"
+nums = [713, 7033, 0, 0, 0]
+
+[[cmd]]
+id = 7033
+op = "P_BRIEF"
+nums = [0, 70331, 0, 0, 1605]
+
+[[cmd]]
+id = 70331
+op = "LOCATE"
+nums = [713, 7034, 7090, 0, 32]
+
+[[cmd]]
+id = 7034
+op = "KILL_OBJ"
+nums = [713, 7035, 0, 0, 0]
+
+[[cmd]]
+id = 7035
+op = "OBTAIN"
+nums = [713, 7036, 0, 0, 1000]
+
+[[cmd]]
+id = 7036
+op = "MOBILE_BRIEF"
+nums = [0, 7037, 0, 0, 1606]
+
+[[cmd]]
+id = 7037
+op = "P_BRIEF"
+nums = [0, 7038, 0, 0, 1607]
+
+[[cmd]]
+id = 7038
+op = "ARROW"
+nums = [703, 70381, 0, 0, 0]
+
+[[cmd]]
+id = 70381
+op = "ANSWER"
+nums = [703, 7039, 7090, 45, 0]
+
+# Diversion order: hit Callahan's Division St lockup
+[[cmd]]
+id = 7039
+op = "CANCEL_BRIEFING"
+nums = [0, 7040, 0, 0, 0]
+
+[[cmd]]
+id = 7040
+op = "BRIEF"
+nums = [0, 7041, 0, 0, 1608]
+
+[[cmd]]
+id = 7041
+op = "P_BRIEF"
+nums = [0, 70411, 0, 0, 1609]
+
+[[cmd]]
+id = 70411
+op = "ARROW"
+nums = [718, 70412, 0, 0, 0]
+
+[[cmd]]
+id = 70412
+op = "ENABLE"
+nums = [719, -2, 0, 0, 0]
+
+# Blast Callahan's lockup + ambush
+[[cmd]]
+id = 7042
+op = "DISABLE"
+nums = [719, 7043, 0, 0, 0]
+
+[[cmd]]
+id = 7043
+op = "EXPLODE"
+nums = [714, 7044, 0, 2, 500]
+
+[[cmd]]
+id = 7044
+op = "PLAIN_EXPL_BUILDING"
+nums = [714, 7045, 0, 1, 0]
+
+[[cmd]]
+id = 7045
+op = "PARKED_ON"
+nums = [708, 7046, 7046, 0, 0]
+
+[[cmd]]
+id = 7046
+op = "PARKED_ON"
+nums = [709, 7047, 7047, 0, 0]
+
+[[cmd]]
+id = 7047
+op = "PED_ON"
+nums = [715, 70471, 70471, 0, 0]
+
+[[cmd]]
+id = 70471
+op = "PED_POLICE"
+nums = [715, 70472, 0, 0, 0]
+
+[[cmd]]
+id = 70472
+op = "PED_WEAPON"
+nums = [715, 70473, 0, 2, 0]
+
+[[cmd]]
+id = 70473
+op = "CHANGE_PED_TYPE"
+nums = [715, 7048, 0, 22, 1]
+
+[[cmd]]
+id = 7048
+op = "PED_ON"
+nums = [716, 70481, 70481, 0, 0]
+
+[[cmd]]
+id = 70481
+op = "PED_POLICE"
+nums = [716, 70482, 0, 0, 0]
+
+[[cmd]]
+id = 70482
+op = "PED_WEAPON"
+nums = [716, 70483, 0, 2, 0]
+
+[[cmd]]
+id = 70483
+op = "CHANGE_PED_TYPE"
+nums = [716, 7049, 0, 22, 1]
+
+[[cmd]]
+id = 7049
+op = "INC_HEADS"
+nums = [3, 7050, 0, 0, 0]
+
+[[cmd]]
+id = 7050
+op = "MOBILE_BRIEF"
+nums = [0, 7051, 0, 0, 1610]
+
+[[cmd]]
+id = 7051
+op = "P_BRIEF_TIMED"
+nums = [0, 7052, 0, 120, 1611]
+
+[[cmd]]
+id = 7052
+op = "KICKSTART"
+nums = [7075, 7053, 0, 0, 0]
+
+[[cmd]]
+id = 7053
+op = "ARROW"
+nums = [710, 7054, 0, 0, 0]
+
+[[cmd]]
+id = 7054
+op = "ENABLE"
+nums = [711, -2, 0, 0, 0]
+
+# Finish at Pilsen Warehouse Yard
+[[cmd]]
+id = 7060
+op = "DISABLE"
+nums = [711, 7061, 0, 0, 0]
+
+[[cmd]]
+id = 7061
+op = "KILL_SIDE_PROC"
+nums = [7052, 7062, 0, 0, 0]
+
+[[cmd]]
+id = 7062
+op = "ARROW_OFF"
+nums = [0, 7063, 0, 0, 0]
+
+[[cmd]]
+id = 7063
+op = "CANCEL_BRIEFING"
+nums = [0, 7064, 0, 0, 0]
+
+[[cmd]]
+id = 7064
+op = "BRIEF"
+nums = [0, 7065, 0, 0, 1612]
+
+[[cmd]]
+id = 7065
+op = "MESSAGE_BRIEF"
+nums = [0, 7066, 0, 0, 2500]
+
+# Unlock Phone 8 (The LaSalle Street Bank Heist!)
+[[cmd]]
+id = 7066
+op = "ENABLE"
+nums = [803, 7067, 0, 0, 0]
+
+[[cmd]]
+id = 7067
+op = "ENABLE"
+nums = [850, 7068, 0, 0, 0]
+
+[[cmd]]
+id = 7068
+op = "ARROW"
+nums = [802, 7069, 0, 0, 0]
+
+[[cmd]]
+id = 7069
+op = "MISSION_END"
+nums = [0, -2, 0, 0, 50000]
+
+# 120-second clock ran out (2800 frames)
+[[cmd]]
+id = 7075
+op = "SURVIVE"
+nums = [0, 7090, 0, 2800, 0]
+
+# Shared fail cleanup: still unlocks Phone 8
+[[cmd]]
+id = 7090
+op = "KILL_SIDE_PROC"
+nums = [7052, 7091, 0, 0, 0]
+
+[[cmd]]
+id = 7091
+op = "DISABLE"
+nums = [711, 7092, 0, 0, 0]
+
+[[cmd]]
+id = 7092
+op = "DISABLE"
+nums = [712, 7093, 0, 0, 0]
+
+[[cmd]]
+id = 7093
+op = "DISABLE"
+nums = [719, 7094, 0, 0, 0]
+
+[[cmd]]
+id = 7094
+op = "KILL_OBJ"
+nums = [713, 7095, 0, 0, 0]
+
+[[cmd]]
+id = 7095
+op = "ARROW_OFF"
+nums = [0, 7096, 0, 0, 0]
+
+[[cmd]]
+id = 7096
+op = "CANCEL_BRIEFING"
+nums = [0, 7097, 0, 0, 0]
+
+[[cmd]]
+id = 7097
+op = "MESSAGE_BRIEF"
+nums = [0, 7098, 0, 0, 2501]
+
+[[cmd]]
+id = 7098
+op = "ENABLE"
+nums = [803, 7099, 0, 0, 0]
+
+[[cmd]]
+id = 7099
+op = "ENABLE"
+nums = [850, 70991, 0, 0, 0]
+
+[[cmd]]
+id = 70991
+op = "ARROW"
+nums = [802, -2, 0, 0, 0]
+
+[fxt]
+"1601" = "Nadia. First National's vault blueprints are in the 18th District courtyard. Walk in off the street and they'll cuff you."
+"1602" = "Boost a CPD squad car off Chicago Ave and drive right in. Once inside, hop out on foot and grab the plans."
+"1603" = "JOB 7: TROJAN CRUISER - BOOST A CPD CRUISER ON CHICAGO AVE!"
+"1604" = "DRIVE THE CRUISER INTO THE 18TH DISTRICT COURTYARD!"
+"1605" = "HOP OUT ON FOOT AND GRAB THE BLUEPRINTS!"
+"1606" = "Got the plans! Hit the Rush & Division phone - Callahan just caught on!"
+"1607" = "ANSWER THE PHONE AT RUSH & DIVISION!"
+"1608" = "Callahan's staging Vice on Division. Blow his evidence lockup to pull every cop north, then run to Pilsen!"
+"1609" = "BLOW CALLAHAN'S LOCKUP ON DIVISION ST!"
+"1610" = "Lockup's rubble! Callahan's Vice squad is on your tail - burn south to the Pilsen yard!"
+"1611" = "ESCAPE SOUTH TO THE PILSEN WAREHOUSE YARD!"
+"1612" = "Keys, blueprints, and Callahan chasing smoke. Tomorrow we hit First National on LaSalle. Answer Rico's phone in Bronzeville."

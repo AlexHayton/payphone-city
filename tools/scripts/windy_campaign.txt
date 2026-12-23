@@ -16,28 +16,28 @@
 # expect: mission: brief 1003 (phone)
 # expect: mission: pager 1004
 # expect: mission: car 104 parked
-# expect: mission: he has car 104
+# expect: mission: he has repo car 104
 # expect: score: mission +500
-# expect: mission: pager 1005
-# expect: mission: arrow at 108
-# expect: pickups: crate
-# expect: mission: pager 1006
-# expect: mission: arrow at 110
-# expect: pickups: crate
-# expect: mission: pedestrian 105 spawned
-# expect: mission: pedestrian 105 becomes type 8
-# expect: mission: pedestrian 106 spawned
-# expect: mission: pedestrian 106 becomes type 8
+# expect: mission: pager 1005, 180 seconds
+# expect: mission: drop-off 107 put down
+# expect: mission: arrow at 107
+# expect: mission: drop-off 107 reached
+# expect: mission: brief 1006 (mobile)
 # expect: mission: pager 1007
-# expect: mission: pager 1008
-# expect: mission: arrow at 112
-# expect: pickups: crate
+# expect: mission: drop-off 109 put down
+# expect: mission: arrow at 109
+# expect: mission: drop-off 109 reached
+# expect: mission: brief 1008 (speech)
 # expect: mission: pager 1009
+# expect: mission: drop-off 111 put down
+# expect: mission: arrow at 111
+# expect: mission: drop-off 111 reached
+# expect: mission: pager 1010
 # expect: mission: arrow at 113
 # expect: mission: door 115 opens
 # expect: mission: car parked at door 115
 # expect: mission: door 115 closes
-# expect: mission: brief 1010 (phone)
+# expect: mission: brief 1011 (phone)
 # expect: mission: arrow at 202
 # expect: mission: trigger 203 starts line 2010
 # expect: mission: phone 202 answered
@@ -48,14 +48,22 @@
 # expect: mission: car 204 parked
 # expect: mission: he has car 204
 # expect: mission: pedestrian 205 spawned
-# expect: mission: pedestrian 205 becomes type 8
 # expect: mission: pager 1105
-# expect: mission: pager 1106
-# expect: mission: arrow at 206
+# expect: mission: trigger 208 starts line 2032
+# expect: mission: pedestrian 205 goes to car 204
+# expect: mission: pedestrian 205 gets into car 204
+# expect: mission: brief 1106 (speech)
+# expect: mission: pedestrian 206 spawned
+# expect: mission: pager 1107
+# expect: mission: brief 1108 (speech)
+# expect: mission: pager 1111, 120 seconds
+# expect: mission: arrow at 209
+# expect: shop: respray_done
+# expect: mission: pager 1112
+# expect: mission: arrow at 210
 # expect: mission: trigger 207 starts line 2060
-# expect: mission: brief 1107 (phone)
+# expect: mission: brief 1113 (phone)
 # expect: mission: arrow at 302
-# expect: pickups: took police bribe - wanted level cleared
 # expect: mission: trigger 303 starts line 3010
 # expect: mission: phone 302 answered
 # expect: mission: brief 1201 (phone)
@@ -64,28 +72,49 @@
 # expect: mission: pager 1204
 # expect: mission: car 304 parked
 # expect: mission: he has car 304
-# expect: mission: pedestrian 305 spawned
-# expect: mission: pedestrian 305 becomes type 8
-# expect: mission: pager 1205
 # expect: mission: arrow at 306
-# expect: mission: trigger 307 starts line 3060
-# expect: mission: brief 1206 (phone)
+# expect: pickups: crate
+# expect: mission: car 307 parked, its driver in it
+# expect: mission: red arrow at car 307
+# expect: mission: pager 1205, 120 seconds
+# expect: mission: trigger 315 starts line 3040
+# expect: mission: pedestrian 310 spawned
+# expect: mission: pedestrian 310 carries weapon 1
+# expect: mission: pedestrian 310 becomes type 21
+# expect: mission: pedestrian 311 spawned
+# expect: mission: pedestrian 311 carries weapon 1
+# expect: mission: pedestrian 311 becomes type 21
+# expect: mission: drop-off 312 put down
+# expect: mission: pager 1206
+# expect: mission: drop-off 312 reached
+# expect: mission: pager 1207
+# expect: mission: arrow at 313
+# expect: mission: trigger 314 starts line 3060
+# expect: mission: brief 1208 (phone)
+# expect: pickups: took police bribe - wanted level cleared
 # expect: mission: arrow at 402
 # expect: mission: trigger 405 starts line 4010
 # expect: mission: phone 402 answered
 # expect: mission: brief 1301 (phone)
 # expect: mission: brief 1302 (phone)
 # expect: mission: pager 1303
+# expect: mission: arrow at 414
 # expect: mission: car 406 parked
-# expect: mission: he has car 406
-# expect: mission: pager 1304
+# expect: mission: car 409 parked
+# expect: mission: pedestrian 410 spawned
+# expect: mission: pedestrian 411 spawned
+# expect: mission: pedestrian 416 spawned
+# expect: mission: pedestrian 416 carries weapon 2
+# expect: mission: pedestrian 416 becomes type 45
+# expect: mission: arrow at car 406
+# expect: mission: red arrow at car 409
+# expect: mission: pager 1304, 180 seconds
+# expect: mission: brief 1305 (mobile)
+# expect: mission: pager 1306
 # expect: mission: arrow at 403
 # expect: mission: phone 403 answered
-# expect: mission: brief 1305 (phone)
-# expect: mission: pager 1306
-# expect: mission: arrow at 404
-# expect: mission: phone 404 answered
 # expect: mission: brief 1307 (phone)
+# expect: mission: drop-off 412 put down
 # expect: mission: pager 1308
 # expect: mission: arrow at 407
 # expect: mission: trigger 408 starts line 4060
@@ -100,16 +129,21 @@
 # expect: mission: he has car 504
 # expect: mission: pager 1404
 # expect: mission: arrow at 508
-# expect: pickups: crate
-# expect: mission: pedestrian 505 spawned
-# expect: mission: pedestrian 505 becomes type 8
-# expect: mission: pedestrian 506 spawned
-# expect: mission: pedestrian 506 becomes type 8
+# expect: shop: bomb fitted
+# expect: mission: trigger 512 starts line 5032
+# expect: mission: car 505 parked
 # expect: mission: pager 1405
-# expect: mission: pager 1406
+# expect: mission: arrow at 511
+# expect: mission: trigger 513 starts line 5040
+# expect: mission: pedestrian 506 spawned
+# expect: mission: pedestrian 506 wears police uniform
+# expect: mission: pedestrian 507 spawned
+# expect: mission: pedestrian 507 wears police uniform
+# expect: mission: brief 1406 (mobile)
+# expect: mission: pager 1407, 120 seconds
 # expect: mission: arrow at 509
 # expect: mission: trigger 510 starts line 5060
-# expect: mission: brief 1407 (phone)
+# expect: mission: brief 1408 (phone)
 # expect: mission: arrow at 602
 # expect: mission: trigger 603 starts line 6010
 # expect: mission: phone 602 answered
@@ -118,10 +152,21 @@
 # expect: mission: pager 1503
 # expect: mission: car 604 parked
 # expect: mission: he has car 604
+# expect: mission: arrow at 613
+# expect: mission: car 609 parked, its driver in it
+# expect: mission: car 609 sent to 611
+# expect: mission: car 610 hunts the player
+# expect: mission: red arrow at car 609
 # expect: mission: pager 1504
+# expect: mission: trigger 615 starts line 6040
+# expect: mission: drop-off 612 put down
+# expect: mission: pager 1505
+# expect: mission: drop-off 612 reached
+# expect: mission: brief 1506 (mobile)
+# expect: mission: pager 1507, 60 seconds
 # expect: mission: arrow at 605
 # expect: mission: trigger 606 starts line 6060
-# expect: mission: brief 1505 (phone)
+# expect: mission: brief 1508 (phone)
 # expect: mission: arrow at 702
 # expect: mission: trigger 706 starts line 7010
 # expect: mission: phone 702 answered
@@ -131,23 +176,27 @@
 # expect: mission: car 707 parked
 # expect: mission: he has car 707
 # expect: mission: pager 1604
+# expect: mission: trigger 712 starts line 7030
+# expect: mission: object 713 made
+# expect: mission: pager 1605
+# expect: mission: brief 1606 (mobile)
+# expect: mission: pager 1607
 # expect: mission: arrow at 703
 # expect: mission: phone 703 answered
-# expect: mission: brief 1605 (phone)
-# expect: mission: pager 1606
-# expect: mission: arrow at 704
-# expect: mission: phone 704 answered
-# expect: mission: brief 1607 (phone)
-# expect: mission: pager 1608
-# expect: mission: arrow at 705
-# expect: mission: phone 705 answered
+# expect: mission: brief 1608 (phone)
+# expect: mission: pager 1609
+# expect: mission: arrow at 718
+# expect: mission: trigger 719 starts line 7042
+# expect: mission: block (108,51) face 2 exploded
 # expect: mission: car 708 parked
 # expect: mission: car 709 parked
-# expect: mission: brief 1609 (phone)
-# expect: mission: pager 1610
+# expect: mission: pedestrian 715 wears police uniform
+# expect: mission: pedestrian 716 wears police uniform
+# expect: mission: brief 1610 (mobile)
+# expect: mission: pager 1611, 120 seconds
 # expect: mission: arrow at 710
 # expect: mission: trigger 711 starts line 7060
-# expect: mission: brief 1611 (phone)
+# expect: mission: brief 1612 (phone)
 # expect: mission: arrow at 802
 # expect: mission: trigger 803 starts line 8010
 # expect: mission: phone 802 answered
@@ -157,20 +206,35 @@
 # expect: mission: pager 1704
 # expect: mission: car 804 parked
 # expect: mission: he has car 804
-# expect: mission: car 806 parked
-# expect: mission: car 807 parked
+# expect: mission: pedestrian 805 spawned
 # expect: mission: pager 1705
-# expect: mission: car 805 parked
-# expect: mission: he has car 805
-# expect: mission: pedestrian 808 spawned
-# expect: mission: pedestrian 808 becomes type 8
-# expect: mission: pedestrian 809 spawned
-# expect: mission: pedestrian 809 becomes type 8
-# expect: mission: pager 1706
+# expect: mission: trigger 812 starts line 8032
+# expect: mission: pedestrian 805 goes to car 804
+# expect: mission: pedestrian 805 gets into car 804
+# expect: mission: brief 1706 (speech)
 # expect: mission: pager 1707
+# expect: mission: arrow at 818
+# expect: mission: trigger 813 starts line 8040
+# expect: mission: block (113,121) face 0 exploded
+# expect: mission: bank alarm at 814
+# expect: mission: bank robbery
+# expect: mission: pedestrian 808 wears police uniform
+# expect: mission: pedestrian 809 wears police uniform
+# expect: mission: pedestrian 806 spawned
+# expect: mission: pedestrian 806 becomes type 45
+# expect: mission: brief 1708 (mobile)
+# expect: mission: drop-off 815 put down
+# expect: mission: pager 1709
+# expect: mission: drop-off 815 reached
+# expect: mission: drop-off 816 put down
+# expect: mission: drop-off 816 reached
+# expect: mission: car 807 hunts the player
+# expect: mission: red arrow at car 807
+# expect: mission: brief 1710 (mobile)
+# expect: mission: pager 1711, 180 seconds
 # expect: mission: arrow at 810
 # expect: mission: trigger 811 starts line 8060
-# expect: mission: brief 1708 (phone)
+# expect: mission: brief 1712 (phone)
 # expect: mission: the chapter ends with result 1
 # reject: no free slot
 # reject: MPHONE waits
@@ -181,159 +245,198 @@
 # reject: MISSION_END waits
 # reject: PED_ON waits
 # reject: mission: message 2501
-# --- Job 1: Corner Hustle
-start 94 24
+# reject: player: wasted
+# --- Job 1: The Hare
+start 114 66
 wait 60
-goto 94 38
+goto 114 84
 wait 40
-goto 94 24
+goto 114 66
 wait 20
-goto 94 21
-wait 860
-goto 93 50
+goto 114 67
+wait 920
+goto 108 69
 wait 40
 enter
 wait 130
-goto 108 31
+goto 36 67
 wait 60
-goto 125 48
+goto 36 99
 wait 60
-goto 140 80
+goto 56 174
 wait 60
 goto 149 101
 wait 260
 goto 149 105
 wait 200
-# --- Job 2: Hot Cab
+# --- Job 2: Cousin's Forks
 wait 520
-goto 160 183
+goto 136 145
 wait 20
-goto 160 179
-wait 672
-goto 130 177
+goto 136 141
+wait 860
+goto 136 129
 wait 40
 enter
 wait 130
-goto 153 230
+goto 135 139 0
+wait 80
+goto 52 142
+wait 20
+enter
 wait 60
-# Job 2 leaves him one star. A bribe, driven into, takes it off, so the
-# cops are not after him while he stands at job 3's phone through its briefs.
-crate 0 2 9 0
-goto 153 232
+goto 52 141 128
+fire 30
+wait 60
+goto 52 142
 wait 20
 enter
 wait 130
-# --- Job 3: The El Train Tail
-wait 500
-goto 136 143
+goto 114 51
+wait 80
+goto 114 67
+wait 60
+# --- Job 3: Tomato Can Vig
+wait 520
+goto 45 71
 wait 20
-goto 136 139
-wait 746
-goto 123 120
+enter
+wait 60
+goto 45 67
+wait 920
+goto 48 69
 wait 40
 enter
 wait 130
+goto 49 67
+wait 60
+goto 100 67
+wait 600
 goto 100 66
 wait 60
+goto 114 69
+wait 60
+# Job 3 leaves him two stars. A bribe, driven into, takes them off before Job 4's phone.
+crate 1 0 9 0
+goto 115 69
+wait 20
 enter
 wait 130
-# --- Job 4: Three-Peat Bootlegs
+# --- Job 4: Madhouse Shakedown
 wait 520
 goto 44 125
 wait 20
 goto 44 121
-wait 550
-goto 30 143
-wait 40
+wait 850
+drive 0 43 120 0
+wait 60
 enter
-wait 130
-enter
-wait 130
+wait 60
+wreck 406
+wait 30
+wreck 409
+wait 60
 goto 48 136
 wait 60
-goto 48 146
-wait 60
-goto 30 143
-enter
-wait 130
 goto 84 121
 wait 60
-enter
-wait 130
-# --- Job 5: Lower Wacker Dead Drop
+# Job 4 leaves him two stars. Clear heat before Job 5.
+crate 0 1 9 0
+goto 84 122
+wait 20
+# --- Job 5: Lower Wacker Wiretap
 wait 520
 goto 74 86
 wait 20
 goto 74 82
-wait 528
+wait 520
 goto 100 87
 wait 40
 enter
 wait 130
-enter
-wait 130
-drive 0 69 112 0
+goto 158 84
 wait 60
+goto 69 112
+wait 20
+fire 4
+wait 10
+enter
+wait 40
+goto 64 112
+wait 260
 goto 36 172
 wait 60
-enter
-wait 130
-# --- Job 6: Bascule Bridge Gauntlet
+# Job 5 leaves him two stars. Clear heat before Job 6.
+crate 1 0 9 0
+goto 37 172
+wait 20
+# --- Job 6: Armored Intercept & Bascule Jump
 wait 520
 goto 194 79
 wait 20
 goto 194 75
-wait 454
+wait 520
 goto 160 87
 wait 40
 enter
 wait 130
+goto 160 88
+wait 60
+goto 170 102
+wait 800
+goto 170 102
+wait 60
 goto 153 70
 wait 60
+# Job 6 leaves him three stars. Clear heat before Job 7.
+crate 0 1 9 0
+goto 153 71
+wait 20
 enter
-wait 130
-# --- Job 7: Precinct Payphone Sting
+wait 60
+# --- Job 7: Heist Prep - Trojan Cruiser
 wait 520
 goto 138 50
 wait 20
 goto 138 46
-wait 436
-goto 110 49
+wait 520
+goto 136 48
 wait 40
 enter
 wait 130
+goto 140 44
+wait 40
 enter
-wait 130
+wait 60
+goto 140 44
+wait 60
 goto 151 35
 wait 60
-goto 91 175
-wait 60
-goto 58 208
-wait 60
 goto 110 49
-enter
-wait 130
+wait 60
 goto 47 216
 wait 60
-enter
-wait 130
-# --- Job 8: Lakefront Convoy Heist
+# Job 7 leaves him three stars. Clear heat before Job 8.
+crate 1 0 9 0
+goto 48 216
+wait 20
+# --- Job 8: The LaSalle Street Score (Bank Heist Finale)
 wait 520
 goto 127 202
 wait 20
 goto 127 198
-wait 826
+wait 880
 goto 100 197
 wait 40
 enter
 wait 130
-enter
-wait 130
-goto 170 185
-wait 40
-enter
-wait 130
+goto 104 196 64
+wait 100
+goto 110 121 0
+wait 60
+goto 112 123
+wait 60
+goto 112 124
+wait 60
 goto 61 211
 wait 60
-enter
-wait 130

@@ -20,30 +20,39 @@
 # reject: starts line 6010
 # reject: starts line 7010
 # reject: starts line 8010
-# reject: starts line 1060
+# reject: starts line 2032
 # reject: starts line 2060
+# reject: starts line 3040
 # reject: starts line 3060
+# reject: starts line 4030
 # reject: starts line 4060
+# reject: starts line 5032
+# reject: starts line 5040
 # reject: starts line 5060
+# reject: starts line 6040
 # reject: starts line 6060
+# reject: starts line 7030
+# reject: starts line 7042
 # reject: starts line 7060
+# reject: starts line 8032
+# reject: starts line 8040
 # reject: starts line 8060
 # reject: MISSION_END waits
 # reject: message 2500
 # reject: no free slot
-start 94 24
+start 114 66
 wait 60
-goto 94 38
+goto 114 84
 wait 40
-goto 94 24
+goto 114 66
 wait 60
-goto 160 182
+goto 136 144
 wait 40
-goto 160 180
-wait 60
 goto 136 142
+wait 60
+goto 45 70
 wait 40
-goto 136 140
+goto 45 68
 wait 60
 goto 44 124
 wait 40
@@ -65,11 +74,11 @@ goto 127 201
 wait 40
 goto 127 199
 wait 60
-goto 140 32
+goto 149 103
 wait 20
-goto 153 230
+goto 135 139
 wait 20
-goto 100 66
+goto 114 67
 wait 20
 goto 84 121
 wait 20
@@ -77,7 +86,13 @@ goto 36 172
 wait 20
 goto 153 70
 wait 20
+goto 140 44
+wait 20
+goto 110 49
+wait 20
 goto 47 216
+wait 20
+goto 110 121
 wait 20
 goto 61 211
 wait 20

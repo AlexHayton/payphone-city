@@ -1,0 +1,490 @@
+# Job 3: The Hare - Tomato Can Vig (Chicago Outfit & first gunfight)
+# Introduces Uncle Timmy "Caesar", Freddy "No-Tips", first pistol crate (POWERUP kind 1),
+# moving target intercept (CAR_ON + SENDTO + RED_ARROWCAR + CARWAIT_TRIG), GET_DRIVER_INFO
+# + PED_OUT_OF_CAR, first pistol shootout (PED_WEAPON 1, forgiving type 21), and briefcase delivery.
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 300+, command labels 3000+.
+
+[section]
+id = 1
+
+# Phone 3: Fulton Market (Ashland & Kinzie)
+[[decl]]
+id = 302
+flag = 1
+pos = [45, 67, 3]
+kind = "TELEPHONE"
+nums = [0, 256]
+
+[[decl]]
+id = 303
+flag = 1
+pos = [45, 67, 3]
+kind = "MPHONES"
+nums = [3010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 350
+flag = 1
+pos = [45, 67, 3]
+kind = "PHONE_TOGG"
+nums = [303, 20]
+
+# Lakefront Muscle coupe on Kinzie St eastbound lane, facing East
+[[decl]]
+id = 304
+flag = 1
+pos = [48, 69, 3]
+kind = "FUTURECAR"
+nums = [31, 256]
+
+# First pistol crate (kind 1 = Pistol, 30 rounds) right beside the Muscle
+[[decl]]
+id = 305
+flag = 1
+pos = [49, 67, 3]
+kind = "POWERUP"
+nums = [1, 30]
+
+# Arrow target for the pistol crate at block (49, 67)
+[[decl]]
+id = 306
+flag = 1
+pos = [3168, 4320, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Freddy's Gold Coast Town Car driving east along Kinzie St (straight run, no side streets)
+[[decl]]
+id = 307
+flag = 1
+pos = [94, 69, 3]
+kind = "FUTURECAR"
+nums = [18, 256]
+
+# Freddy's destination on Kinzie St outside Merchandise Mart (100, 69)
+[[decl]]
+id = 308
+flag = 1
+pos = [6432, 4448, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Dummy handle for Freddy bound via GET_DRIVER_INFO
+[[decl]]
+id = 309
+flag = 1
+pos = [0, 0, 0]
+kind = "DUMMY"
+nums = [0, 0]
+
+# Freddy's goon #1 on Mart sidewalk (100, 66)
+[[decl]]
+id = 310
+flag = 1
+pos = [6432, 4256, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Freddy's goon #2 on Mart sidewalk (103, 66)
+[[decl]]
+id = 311
+flag = 1
+pos = [6624, 4256, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Timmy's vig briefcase (FUTURE adds +32px -> center of block (100, 66))
+[[decl]]
+id = 312
+flag = 1
+pos = [6400, 4224, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Return target: The Hare on Kinzie (114, 67)
+[[decl]]
+id = 313
+flag = 1
+pos = [7328, 4320, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Finish line on Kinzie south side at The Hare, radius 4 (|72-66|=6, so safe on frame 1)
+[[decl]]
+id = 314
+flag = 1
+pos = [114, 72, 3]
+kind = "TRIGGER"
+nums = [3060, 4]
+
+# Fires line 3040 once Freddy's Town Car (307) stops on screen for ~2.7s
+[[decl]]
+id = 315
+flag = 1
+pos = [0, 0, 0]
+kind = "CARWAIT_TRIG"
+nums = [3040, 307]
+
+[[cmd]]
+id = 3010
+op = "MPHONE"
+nums = [302, 3011, 1, 0, 0]
+
+# Answered: silence this phone for good.
+[[cmd]]
+id = 3011
+op = "DISABLE"
+nums = [303, 3012, 0, 0, 0]
+
+[[cmd]]
+id = 3012
+op = "DISABLE"
+nums = [350, 3020, 0, 0, 0]
+
+[[cmd]]
+id = 3020
+op = "BRIEF"
+nums = [0, 3021, 0, 0, 1201]
+
+[[cmd]]
+id = 3021
+op = "SURVIVE"
+nums = [0, 3022, 0, 190, 0]
+
+[[cmd]]
+id = 3022
+op = "BRIEF"
+nums = [0, 3023, 0, 0, 1202]
+
+[[cmd]]
+id = 3023
+op = "SURVIVE"
+nums = [0, 3024, 0, 210, 0]
+
+[[cmd]]
+id = 3024
+op = "BRIEF"
+nums = [0, 3025, 0, 0, 1203]
+
+[[cmd]]
+id = 3025
+op = "P_BRIEF"
+nums = [0, 3026, 0, 0, 1204]
+
+[[cmd]]
+id = 3026
+op = "PARKED_ON"
+nums = [304, 3027, 3027, 0, 0]
+
+[[cmd]]
+id = 3027
+op = "ARROWCAR"
+nums = [304, 3028, 0, 0, 0]
+
+[[cmd]]
+id = 3028
+op = "STEAL"
+nums = [304, 3029, 3090, 4200, 500]
+
+# First pistol crate
+[[cmd]]
+id = 3029
+op = "POWERUP_ON"
+nums = [305, 3030, 0, 0, 0]
+
+[[cmd]]
+id = 3030
+op = "ARROW"
+nums = [306, 3031, 0, 0, 0]
+
+[[cmd]]
+id = 3031
+op = "IS_POWERUP_DONE"
+nums = [305, 3032, 3031, 0, 500]
+
+# Launch Freddy's moving Town Car east down Kinzie St
+[[cmd]]
+id = 3032
+op = "CAR_ON"
+nums = [307, 3033, 3033, 0, 0]
+
+[[cmd]]
+id = 3033
+op = "SENDTO"
+nums = [307, 3034, 0, 308, 0]
+
+[[cmd]]
+id = 3034
+op = "ARROW_OFF"
+nums = [0, 3035, 0, 0, 0]
+
+[[cmd]]
+id = 3035
+op = "RED_ARROWCAR"
+nums = [307, 3036, 0, 0, 0]
+
+[[cmd]]
+id = 3036
+op = "P_BRIEF_TIMED"
+nums = [0, 3037, 0, 120, 1205]
+
+# Starts the 120-second clock (2800 frames).
+[[cmd]]
+id = 3037
+op = "KICKSTART"
+nums = [3075, 3038, 0, 0, 0]
+
+# Also jump to 3040 if the player wrecks Freddy's car on the move.
+[[cmd]]
+id = 3038
+op = "KICKSTART"
+nums = [3045, 3039, 0, 0, 0]
+
+[[cmd]]
+id = 3039
+op = "ENABLE"
+nums = [315, -2, 0, 0, 0]
+
+# Freddy stopped or was wrecked: clear trigger/watcher, pull him out, ambush!
+[[cmd]]
+id = 3040
+op = "DISABLE"
+nums = [315, 30401, 0, 0, 0]
+
+[[cmd]]
+id = 30401
+op = "KILL_SIDE_PROC"
+nums = [3038, 30402, 0, 0, 0]
+
+[[cmd]]
+id = 30402
+op = "RED_ARROW_OFF"
+nums = [0, 30403, 0, 0, 0]
+
+[[cmd]]
+id = 30403
+op = "GET_DRIVER_INFO"
+nums = [307, 3041, 3042, 309, 0]
+
+[[cmd]]
+id = 3041
+op = "PED_OUT_OF_CAR"
+nums = [307, 30411, 3042, 0, 0]
+
+[[cmd]]
+id = 30411
+op = "CHANGE_PED_TYPE"
+nums = [309, 3042, 0, 7, 1]
+
+# Spawn two pistol goons (forgiving type 21 burst aim) and drop Timmy's briefcase.
+[[cmd]]
+id = 3042
+op = "PED_ON"
+nums = [310, 30421, 30421, 0, 0]
+
+[[cmd]]
+id = 30421
+op = "PED_WEAPON"
+nums = [310, 30422, 0, 1, 0]
+
+[[cmd]]
+id = 30422
+op = "CHANGE_PED_TYPE"
+nums = [310, 3043, 0, 21, 1]
+
+[[cmd]]
+id = 3043
+op = "PED_ON"
+nums = [311, 30431, 30431, 0, 0]
+
+[[cmd]]
+id = 30431
+op = "PED_WEAPON"
+nums = [311, 30432, 0, 1, 0]
+
+[[cmd]]
+id = 30432
+op = "CHANGE_PED_TYPE"
+nums = [311, 3044, 0, 21, 1]
+
+[[cmd]]
+id = 3044
+op = "DROP_ON"
+nums = [312, 30441, 0, 0, 0]
+
+[[cmd]]
+id = 30441
+op = "ARROW"
+nums = [312, 30442, 0, 0, 0]
+
+[[cmd]]
+id = 30442
+op = "P_BRIEF"
+nums = [0, 3052, 0, 0, 1206]
+
+# Child watcher for wrecking Freddy's Town Car 307.
+[[cmd]]
+id = 3045
+op = "DESTROY"
+nums = [307, 3040, 3045, 0, 0]
+
+[[cmd]]
+id = 3052
+op = "GOTO_DROPOFF"
+nums = [312, 3053, 3090, 0, 1000]
+
+[[cmd]]
+id = 3053
+op = "KILL_DROP"
+nums = [312, 3054, 3054, 0, 0]
+
+[[cmd]]
+id = 3054
+op = "INC_HEADS"
+nums = [2, 3055, 0, 0, 0]
+
+[[cmd]]
+id = 3055
+op = "P_BRIEF"
+nums = [0, 3056, 0, 0, 1207]
+
+[[cmd]]
+id = 3056
+op = "ARROW"
+nums = [313, 3057, 0, 0, 0]
+
+[[cmd]]
+id = 3057
+op = "ENABLE"
+nums = [314, -2, 0, 0, 0]
+
+# Finish at The Hare
+[[cmd]]
+id = 3060
+op = "DISABLE"
+nums = [314, 3061, 0, 0, 0]
+
+[[cmd]]
+id = 3061
+op = "KILL_SIDE_PROC"
+nums = [3037, 3062, 0, 0, 0]
+
+[[cmd]]
+id = 3062
+op = "ARROW_OFF"
+nums = [0, 3063, 0, 0, 0]
+
+[[cmd]]
+id = 3063
+op = "CANCEL_BRIEFING"
+nums = [0, 3064, 0, 0, 0]
+
+[[cmd]]
+id = 3064
+op = "BRIEF"
+nums = [0, 3065, 0, 0, 1208]
+
+[[cmd]]
+id = 3065
+op = "MESSAGE_BRIEF"
+nums = [0, 3066, 0, 0, 2500]
+
+# Unlock Phone 4 (Outfit bootlegs at Chicago Stadium)
+[[cmd]]
+id = 3066
+op = "ENABLE"
+nums = [405, 3067, 0, 0, 0]
+
+[[cmd]]
+id = 3067
+op = "ENABLE"
+nums = [450, 3068, 0, 0, 0]
+
+[[cmd]]
+id = 3068
+op = "ARROW"
+nums = [402, 3069, 0, 0, 0]
+
+[[cmd]]
+id = 3069
+op = "MISSION_END"
+nums = [0, -2, 0, 0, 10000]
+
+# The 120-second clock ran out.
+[[cmd]]
+id = 3075
+op = "SURVIVE"
+nums = [0, 3090, 0, 2800, 0]
+
+# Shared fail cleanup: still unlocks Phone 4.
+[[cmd]]
+id = 3090
+op = "KILL_SIDE_PROC"
+nums = [3037, 3091, 0, 0, 0]
+
+[[cmd]]
+id = 3091
+op = "KILL_SIDE_PROC"
+nums = [3038, 3092, 0, 0, 0]
+
+[[cmd]]
+id = 3092
+op = "DISABLE"
+nums = [314, 3093, 0, 0, 0]
+
+[[cmd]]
+id = 3093
+op = "DISABLE"
+nums = [315, 3094, 0, 0, 0]
+
+[[cmd]]
+id = 3094
+op = "KILL_OBJ"
+nums = [312, 3095, 0, 0, 0]
+
+[[cmd]]
+id = 3095
+op = "RED_ARROW_OFF"
+nums = [0, 3096, 0, 0, 0]
+
+[[cmd]]
+id = 3096
+op = "ARROW_OFF"
+nums = [0, 3097, 0, 0, 0]
+
+[[cmd]]
+id = 3097
+op = "CANCEL_BRIEFING"
+nums = [0, 3098, 0, 0, 0]
+
+[[cmd]]
+id = 3098
+op = "MESSAGE_BRIEF"
+nums = [0, 3099, 0, 0, 2501]
+
+[[cmd]]
+id = 3099
+op = "ENABLE"
+nums = [405, 30991, 0, 0, 0]
+
+[[cmd]]
+id = 30991
+op = "ENABLE"
+nums = [450, 30992, 0, 0, 0]
+
+[[cmd]]
+id = 30992
+op = "ARROW"
+nums = [402, -2, 0, 0, 0]
+
+[fxt]
+"1201" = "Uncle Timmy here. People call me Caesar. Micky owed me 300 grand and stuck Barmy with a rabbit sandwich shop."
+"1202" = "Want The Hare open Friday? Collect my vig. A bookie named Freddy 'No-Tips' ducked me - heading east on Kinzie in a Town Car."
+"1203" = "Left a Muscle on Kinzie east of Ashland with a 9mm crate beside it. First time packing heat, Chef."
+"1204" = "JOB 3: TOMATO CAN VIG - GRAB THE MUSCLE AND PISTOL ON KINZIE!"
+"1205" = "INTERCEPT FREDDY'S TOWN CAR ON KINZIE! STOP OR WRECK IT!"
+"1206" = "FREDDY'S BOYS ARE ARMED! DROP 'EM AND GRAB THE BRIEFCASE!"
+"1207" = "GOT THE VIG! SHAKE CPD AND RETURN TO THE HARE!"
+"1208" = "Clean work, Chef. The tomato-can tab is square for the month. My Outfit crew by Chicago Stadium has a job on Madison. Answer that phone."

@@ -1,0 +1,445 @@
+# Job 1: The Hare - 86'd Before Open (pure driving onboarding, no guns, no heat)
+# Introduces Chef Barmy, Sous-Chef Cyd, Cousin Mitchie, and "The Hare" (formerly
+# "Micky's Original Pork of River North"). Uses payphones, DO_REPO, DROP_ON briefcases,
+# P_BRIEF_TIMED, and parking a delivery truck inside the Gold Coast cold-storage garage.
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 100+, command labels 1000+.
+
+[section]
+id = 1
+
+# Phone 1: outside "The Original Beef of River North" (Kinzie & Clark)
+[[decl]]
+id = 102
+flag = 1
+pos = [114, 67, 3]
+kind = "TELEPHONE"
+nums = [0, 0]
+
+[[decl]]
+id = 103
+flag = 1
+pos = [114, 67, 3]
+kind = "MPHONES"
+nums = [1010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 150
+flag = 1
+pos = [114, 67, 3]
+kind = "PHONE_TOGG"
+nums = [103, 20]
+
+# Borrowed Loop Boxtruck on Kinzie St eastbound lane (6 blocks west of The Beef), facing East
+[[decl]]
+id = 104
+flag = 1
+pos = [108, 69, 3]
+kind = "FUTURECAR"
+nums = [3, 256]
+
+# Angry bakery driver who comes to reclaim the truck if you dawdle (DO_REPO)
+[[decl]]
+id = 105
+flag = 1
+pos = [6912, 4320, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Stop 1: Fulton Market prime ribeye crate (FUTURE adds +32px -> center of block (36, 67))
+[[decl]]
+id = 107
+flag = 1
+pos = [2304, 4288, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Stop 2: Randolph St Produce peppers & giardiniera (center of block (36, 99))
+[[decl]]
+id = 109
+flag = 1
+pos = [2304, 6336, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Stop 3: Maxwell Street Market fresh rolls (center of block (56, 174))
+[[decl]]
+id = 111
+flag = 1
+pos = [3584, 11136, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Finish: Gold Coast cold-storage garage door at block (149, 103)
+[[decl]]
+id = 113
+flag = 1
+pos = [9568, 6624, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# The garage's roller door (8 aux frames from the first)
+[[decl]]
+id = 115
+flag = 1
+pos = [149, 103, 3]
+kind = "DOOR"
+nums = [2, 15, 0]
+
+[[cmd]]
+id = 1010
+op = "MPHONE"
+nums = [102, 1011, 1, 0, 0]
+
+# Answered: silence this phone for good.
+[[cmd]]
+id = 1011
+op = "DISABLE"
+nums = [103, 1012, 0, 0, 0]
+
+[[cmd]]
+id = 1012
+op = "DISABLE"
+nums = [150, 1020, 0, 0, 0]
+
+[[cmd]]
+id = 1020
+op = "BRIEF"
+nums = [0, 1021, 0, 0, 1001]
+
+[[cmd]]
+id = 1021
+op = "SURVIVE"
+nums = [0, 1022, 0, 190, 0]
+
+[[cmd]]
+id = 1022
+op = "BRIEF"
+nums = [0, 1023, 0, 0, 1002]
+
+[[cmd]]
+id = 1023
+op = "SURVIVE"
+nums = [0, 1024, 0, 210, 0]
+
+[[cmd]]
+id = 1024
+op = "BRIEF"
+nums = [0, 1025, 0, 0, 1003]
+
+[[cmd]]
+id = 1025
+op = "P_BRIEF"
+nums = [0, 1026, 0, 0, 1004]
+
+[[cmd]]
+id = 1026
+op = "PARKED_ON"
+nums = [104, 1027, 1027, 0, 0]
+
+[[cmd]]
+id = 1027
+op = "SETUP_REPO"
+nums = [104, 1028, 0, 105, 0]
+
+[[cmd]]
+id = 1028
+op = "ARROWCAR"
+nums = [104, 1029, 0, 0, 0]
+
+# Grab the boxtruck before the bakery driver comes out to reclaim it (~77s).
+[[cmd]]
+id = 1029
+op = "DO_REPO"
+nums = [104, 1030, 1090, 1800, 500]
+
+# Watch the delivery truck; wrecking it fails the job.
+[[cmd]]
+id = 1030
+op = "KICKSTART"
+nums = [1088, 1031, 0, 0, 0]
+
+# Start the visible 180-second prep clock.
+[[cmd]]
+id = 1031
+op = "KICKSTART"
+nums = [1075, 1032, 0, 0, 0]
+
+[[cmd]]
+id = 1032
+op = "P_BRIEF_TIMED"
+nums = [0, 1033, 0, 180, 1005]
+
+# Stop 1: Fulton Market prime ribeye
+[[cmd]]
+id = 1033
+op = "DROP_ON"
+nums = [107, 1034, 0, 0, 0]
+
+[[cmd]]
+id = 1034
+op = "ARROW"
+nums = [107, 1035, 0, 0, 0]
+
+[[cmd]]
+id = 1035
+op = "GOTO_DROPOFF"
+nums = [107, 1036, 1090, 0, 500]
+
+[[cmd]]
+id = 1036
+op = "KILL_DROP"
+nums = [107, 1037, 1037, 0, 0]
+
+[[cmd]]
+id = 1037
+op = "MOBILE_BRIEF"
+nums = [0, 1038, 0, 0, 1006]
+
+[[cmd]]
+id = 1038
+op = "P_BRIEF"
+nums = [0, 1039, 0, 0, 1007]
+
+# Stop 2: Randolph St Produce Market
+[[cmd]]
+id = 1039
+op = "DROP_ON"
+nums = [109, 1040, 0, 0, 0]
+
+[[cmd]]
+id = 1040
+op = "ARROW"
+nums = [109, 1041, 0, 0, 0]
+
+[[cmd]]
+id = 1041
+op = "GOTO_DROPOFF"
+nums = [109, 1042, 1090, 0, 500]
+
+[[cmd]]
+id = 1042
+op = "KILL_DROP"
+nums = [109, 1043, 1043, 0, 0]
+
+[[cmd]]
+id = 1043
+op = "SPEECH_BRIEF"
+nums = [0, 1044, 0, 0, 1008]
+
+[[cmd]]
+id = 1044
+op = "P_BRIEF"
+nums = [0, 1045, 0, 0, 1009]
+
+# Stop 3: Maxwell Street Market
+[[cmd]]
+id = 1045
+op = "DROP_ON"
+nums = [111, 1046, 0, 0, 0]
+
+[[cmd]]
+id = 1046
+op = "ARROW"
+nums = [111, 1047, 0, 0, 0]
+
+[[cmd]]
+id = 1047
+op = "GOTO_DROPOFF"
+nums = [111, 1048, 1090, 0, 500]
+
+[[cmd]]
+id = 1048
+op = "KILL_DROP"
+nums = [111, 1049, 1049, 0, 0]
+
+# Garage delivery
+[[cmd]]
+id = 1049
+op = "P_BRIEF"
+nums = [0, 1050, 0, 0, 1010]
+
+[[cmd]]
+id = 1050
+op = "ARROW"
+nums = [113, 1051, 0, 0, 0]
+
+[[cmd]]
+id = 1051
+op = "DOOR_ON"
+nums = [115, 1052, 0, 0, 0]
+
+# Child process waits for the boxtruck to be parked in the cold-storage garage.
+[[cmd]]
+id = 1052
+op = "KICKSTART"
+nums = [1085, -2, 0, 0, 0]
+
+# Success path: stop timers/watchers and unlock Phone 2 outside the Wabash Diner.
+[[cmd]]
+id = 1060
+op = "KILL_SIDE_PROC"
+nums = [1031, 1061, 0, 0, 0]
+
+[[cmd]]
+id = 1061
+op = "KILL_SIDE_PROC"
+nums = [1030, 1062, 0, 0, 0]
+
+[[cmd]]
+id = 1062
+op = "ARROW_OFF"
+nums = [0, 1063, 0, 0, 0]
+
+[[cmd]]
+id = 1063
+op = "CANCEL_BRIEFING"
+nums = [0, 1064, 0, 0, 0]
+
+[[cmd]]
+id = 1064
+op = "BRIEF"
+nums = [0, 1065, 0, 0, 1011]
+
+[[cmd]]
+id = 1065
+op = "MESSAGE_BRIEF"
+nums = [0, 1066, 0, 0, 2500]
+
+[[cmd]]
+id = 1066
+op = "ENABLE"
+nums = [203, 1067, 0, 0, 0]
+
+[[cmd]]
+id = 1067
+op = "ENABLE"
+nums = [250, 1068, 0, 0, 0]
+
+[[cmd]]
+id = 1068
+op = "ARROW"
+nums = [202, 1069, 0, 0, 0]
+
+[[cmd]]
+id = 1069
+op = "MISSION_END"
+nums = [0, -2, 0, 0, 3000]
+
+# Prep clock ran out (180 seconds = 4200 frames at 23.333 Hz).
+[[cmd]]
+id = 1075
+op = "SURVIVE"
+nums = [0, 1076, 0, 4200, 0]
+
+[[cmd]]
+id = 1076
+op = "KILL_SIDE_PROC"
+nums = [1030, 1077, 0, 0, 0]
+
+[[cmd]]
+id = 1077
+op = "KILL_SIDE_PROC"
+nums = [1052, 1090, 0, 0, 0]
+
+# Garage watcher: waits for the truck to be parked in the cold-storage garage.
+[[cmd]]
+id = 1085
+op = "PARK"
+nums = [115, 1060, 0, 2, 0]
+
+# Truck wreck watcher.
+[[cmd]]
+id = 1088
+op = "DESTROY"
+nums = [104, 1089, 1088, 0, 0]
+
+[[cmd]]
+id = 1089
+op = "KILL_SIDE_PROC"
+nums = [1031, 10891, 0, 0, 0]
+
+[[cmd]]
+id = 10891
+op = "KILL_SIDE_PROC"
+nums = [1052, 1090, 0, 0, 0]
+
+# Shared fail cleanup: still unlocks Phone 2 so the player can keep going.
+[[cmd]]
+id = 1090
+op = "KILL_SIDE_PROC"
+nums = [1030, 1091, 0, 0, 0]
+
+[[cmd]]
+id = 1091
+op = "KILL_SIDE_PROC"
+nums = [1031, 1092, 0, 0, 0]
+
+[[cmd]]
+id = 1092
+op = "KILL_SIDE_PROC"
+nums = [1052, 1093, 0, 0, 0]
+
+[[cmd]]
+id = 1093
+op = "KILL_OBJ"
+nums = [107, 1094, 0, 0, 0]
+
+[[cmd]]
+id = 1094
+op = "KILL_OBJ"
+nums = [109, 1095, 0, 0, 0]
+
+[[cmd]]
+id = 1095
+op = "KILL_OBJ"
+nums = [111, 1096, 0, 0, 0]
+
+[[cmd]]
+id = 1096
+op = "DOOR_OFF"
+nums = [115, 1097, 0, 0, 0]
+
+[[cmd]]
+id = 1097
+op = "ARROW_OFF"
+nums = [0, 1098, 0, 0, 0]
+
+[[cmd]]
+id = 1098
+op = "CANCEL_BRIEFING"
+nums = [0, 1099, 0, 0, 0]
+
+[[cmd]]
+id = 1099
+op = "MESSAGE_BRIEF"
+nums = [0, 10991, 0, 0, 2501]
+
+[[cmd]]
+id = 10991
+op = "ENABLE"
+nums = [203, 10992, 0, 0, 0]
+
+[[cmd]]
+id = 10992
+op = "ENABLE"
+nums = [250, 10993, 0, 0, 0]
+
+[[cmd]]
+id = 10993
+op = "ARROW"
+nums = [202, -2, 0, 0, 0]
+
+[fxt]
+"1001" = "Barmy here, at The Hare - used to be Micky's Pork. The walk-in died, the printer jammed, and Cousin Mitchie lost our van."
+"1002" = "I borrowed a bakery boxtruck on Kinzie, six blocks west. Boost it before the driver comes back. We open in three hours."
+"1003" = "Get that truck and hit the markets. Move, Chef!"
+"1004" = "JOB 1: THE HARE - BOOST THE BOXTRUCK ON KINZIE!"
+"1005" = "STOP 1/3: FULTON MARKET - GRAB THE PORK SHOULDER!"
+"1006" = "Cyd: Pork's loaded, Chef. We're out of giardiniera - get down to Randolph St Produce!"
+"1007" = "STOP 2/3: RANDOLPH ST PRODUCE - PICK UP GIARDINIERA!"
+"1008" = "The brioche caught fire and Mitchie doused it in olive oil! Hit Maxwell St Market for hoagie rolls!"
+"1009" = "STOP 3/3: MAXWELL ST MARKET - GRAB HOAGIE ROLLS!"
+"1010" = "ALL PREP ON BOARD! PARK IN THE COLD-STORAGE GARAGE!"
+"1011" = "Nice work, Chef. Dinner service is saved. Bad news: Mitchie's freaking out on the Wabash Diner payphone about a health inspector."

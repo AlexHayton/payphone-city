@@ -1,0 +1,619 @@
+# Job 8: The LaSalle Street Score (GRAND FINALE BANK HEIST!)
+# Full crew heist on First National Bank (Clark & LaSalle): PED_BACK crew pickup (Rico),
+# optional Rocket Launcher crate, EXPL_NO_FIRE vault breach, BANK_ALARM_ON / BANK_ALARM_OFF,
+# BANK_ROBBERY (4 stars), friendly ally Rico (type 45) vs uniformed Bank SWAT (PED_POLICE),
+# 2 Vault Cash Briefcases (DROP_ON / GOTO_DROPOFF), Callahan's pursuing Town Car (HUNTON +
+# RED_ARROWCAR + PLAYER_DRIVE_BY), and getaway delivery to Pilsen Yard (END 1).
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 800+, command labels 8000+.
+
+[section]
+id = 1
+
+# Phone 8: Bronzeville Blues Club
+[[decl]]
+id = 802
+flag = 1
+pos = [127, 198, 3]
+kind = "TELEPHONE"
+nums = [0, 512]
+
+[[decl]]
+id = 803
+flag = 1
+pos = [127, 198, 3]
+kind = "MPHONES"
+nums = [8010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 850
+flag = 1
+pos = [127, 198, 3]
+kind = "PHONE_TOGG"
+nums = [803, 20]
+
+# 4-door Gold Coast Town Car getaway on Cermak Rd, facing East
+[[decl]]
+id = 804
+flag = 1
+pos = [100, 197, 3]
+kind = "FUTURECAR"
+nums = [18, 256]
+
+# Rico Delgado waiting on Cermak north sidewalk (104, 195), street level z = 192
+[[decl]]
+id = 805
+flag = 1
+pos = [6688, 12512, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Pull up to Rico in getaway Town Car 804
+[[decl]]
+id = 812
+flag = 1
+pos = [104, 196, 3]
+kind = "CORRECT_CAR_TRIG"
+nums = [8032, 3, 804]
+
+# Optional Rocket Launcher crate on Cermak (kind 3, 10 rockets)
+[[decl]]
+id = 817
+flag = 1
+pos = [108, 195, 3]
+kind = "POWERUP"
+nums = [3, 10]
+
+# Pull up to First National Bank on Clark St in getaway car 804
+[[decl]]
+id = 813
+flag = 1
+pos = [110, 121, 3]
+kind = "CORRECT_CAR_TRIG"
+nums = [8040, 4, 804]
+
+# First National Bank vault wall (EXPL_NO_FIRE + BANK_ALARM_ON / BANK_ALARM_OFF)
+[[decl]]
+id = 814
+flag = 1
+pos = [113, 121, 3]
+kind = "DUMMY"
+nums = [0, 0]
+
+# Arrow target: First National Bank plaza entrance (110, 121)
+[[decl]]
+id = 818
+flag = 1
+pos = [7072, 7776, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Rico on foot covering First National plaza (112, 120), ally AI 45
+[[decl]]
+id = 806
+flag = 1
+pos = [7200, 7712, 192]
+kind = "FUTUREPED"
+nums = [0, 768]
+
+# Uniformed Bank SWAT #1 (112, 124) & #2 (111, 118), street level z = 192
+[[decl]]
+id = 808
+flag = 1
+pos = [7200, 7968, 192]
+kind = "FUTUREPED"
+nums = [0, 0]
+
+[[decl]]
+id = 809
+flag = 1
+pos = [7136, 7584, 192]
+kind = "FUTUREPED"
+nums = [0, 512]
+
+# Vault Cash Bag #1 (FUTURE adds +32 -> center of (112, 123))
+[[decl]]
+id = 815
+flag = 1
+pos = [7168, 7872, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Vault Cash Bag #2 (FUTURE adds +32 -> center of (112, 124))
+[[decl]]
+id = 816
+flag = 1
+pos = [7168, 7936, 192]
+kind = "FUTURE"
+nums = [0, 0]
+
+# Det. Callahan's pursuing Town Car on Clark & Madison
+[[decl]]
+id = 807
+flag = 1
+pos = [110, 115, 3]
+kind = "FUTURECAR"
+nums = [18, 512]
+
+# Finish target: Pilsen Outfit Warehouse Yard (61, 211)
+[[decl]]
+id = 810
+flag = 1
+pos = [3936, 13536, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Finish line: must deliver getaway Town Car 804 loaded with vault cash!
+[[decl]]
+id = 811
+flag = 1
+pos = [61, 211, 3]
+kind = "CORRECT_CAR_TRIG"
+nums = [8060, 4, 804]
+
+[[cmd]]
+id = 8010
+op = "MPHONE"
+nums = [802, 8011, 1, 0, 0]
+
+[[cmd]]
+id = 8011
+op = "DISABLE"
+nums = [803, 8012, 0, 0, 0]
+
+[[cmd]]
+id = 8012
+op = "DISABLE"
+nums = [850, 8020, 0, 0, 0]
+
+[[cmd]]
+id = 8020
+op = "BRIEF"
+nums = [0, 8021, 0, 0, 1701]
+
+[[cmd]]
+id = 8021
+op = "SURVIVE"
+nums = [0, 8022, 0, 190, 0]
+
+[[cmd]]
+id = 8022
+op = "BRIEF"
+nums = [0, 8023, 0, 0, 1702]
+
+[[cmd]]
+id = 8023
+op = "SURVIVE"
+nums = [0, 8024, 0, 190, 0]
+
+[[cmd]]
+id = 8024
+op = "BRIEF"
+nums = [0, 8025, 0, 0, 1703]
+
+[[cmd]]
+id = 8025
+op = "P_BRIEF"
+nums = [0, 8026, 0, 0, 1704]
+
+[[cmd]]
+id = 8026
+op = "PARKED_ON"
+nums = [804, 8027, 8027, 0, 0]
+
+[[cmd]]
+id = 8027
+op = "ARROWCAR"
+nums = [804, 8028, 0, 0, 0]
+
+[[cmd]]
+id = 8028
+op = "STEAL"
+nums = [804, 8029, 8090, 4200, 1000]
+
+# Watch getaway car 804: wrecking it fails the heist
+[[cmd]]
+id = 8029
+op = "KICKSTART"
+nums = [8088, 8030, 0, 0, 0]
+
+# Optional Rocket Launcher crate + spawn Rico on Cermak
+[[cmd]]
+id = 8030
+op = "POWERUP_ON"
+nums = [817, 80301, 0, 0, 0]
+
+[[cmd]]
+id = 80301
+op = "PED_ON"
+nums = [805, 80302, 8090, 5, 0]
+
+[[cmd]]
+id = 80302
+op = "ARROWPED"
+nums = [805, 80303, 0, 0, 0]
+
+[[cmd]]
+id = 80303
+op = "P_BRIEF"
+nums = [0, 8031, 0, 0, 1705]
+
+[[cmd]]
+id = 8031
+op = "ENABLE"
+nums = [812, -2, 0, 0, 0]
+
+# Rico hops into the back seat of Town Car 804!
+[[cmd]]
+id = 8032
+op = "DISABLE"
+nums = [812, 8033, 0, 0, 0]
+
+[[cmd]]
+id = 8033
+op = "PED_BACK"
+nums = [804, 8034, 8090, 805, 0]
+
+[[cmd]]
+id = 8034
+op = "IS_PED_IN_CAR"
+nums = [805, 8035, 8034, -1, 0]
+
+[[cmd]]
+id = 8035
+op = "SPEECH_BRIEF"
+nums = [0, 8036, 0, 0, 1706]
+
+[[cmd]]
+id = 8036
+op = "P_BRIEF"
+nums = [0, 8037, 0, 0, 1707]
+
+[[cmd]]
+id = 8037
+op = "ARROW"
+nums = [818, 8038, 0, 0, 0]
+
+[[cmd]]
+id = 8038
+op = "ENABLE"
+nums = [813, -2, 0, 0, 0]
+
+# Breach First National Bank!
+[[cmd]]
+id = 8040
+op = "DISABLE"
+nums = [813, 8041, 0, 0, 0]
+
+[[cmd]]
+id = 8041
+op = "EXPL_NO_FIRE"
+nums = [814, 8042, 0, 0, 0]
+
+[[cmd]]
+id = 8042
+op = "BANK_ALARM_ON"
+nums = [0, 8043, 0, 814, 0]
+
+[[cmd]]
+id = 8043
+op = "BANK_ROBBERY"
+nums = [0, 8045, 0, 0, 5000]
+
+# Spawn Rico covering the plaza (friendly ally AI 45 targeting Bank SWAT 808) + two uniformed Bank SWAT guards
+[[cmd]]
+id = 8044
+op = "PED_ON"
+nums = [806, 80441, 80441, 5, 0]
+
+[[cmd]]
+id = 80441
+op = "REMAP_PED"
+nums = [806, 80442, 0, 5, 0]
+
+[[cmd]]
+id = 80442
+op = "PED_WEAPON"
+nums = [806, 80443, 0, 2, 0]
+
+[[cmd]]
+id = 80443
+op = "CHANGE_PED_TYPE"
+nums = [806, 8047, 0, 45, 808]
+
+[[cmd]]
+id = 8045
+op = "PED_ON"
+nums = [808, 80451, 80451, 0, 0]
+
+[[cmd]]
+id = 80451
+op = "PED_POLICE"
+nums = [808, 80452, 0, 0, 0]
+
+[[cmd]]
+id = 80452
+op = "PED_WEAPON"
+nums = [808, 80453, 0, 2, 0]
+
+[[cmd]]
+id = 80453
+op = "CHANGE_PED_TYPE"
+nums = [808, 8046, 0, 22, 1]
+
+[[cmd]]
+id = 8046
+op = "PED_ON"
+nums = [809, 80461, 80461, 0, 0]
+
+[[cmd]]
+id = 80461
+op = "PED_POLICE"
+nums = [809, 80462, 0, 0, 0]
+
+[[cmd]]
+id = 80462
+op = "PED_WEAPON"
+nums = [809, 80463, 0, 2, 0]
+
+[[cmd]]
+id = 80463
+op = "CHANGE_PED_TYPE"
+nums = [809, 8044, 0, 22, 1]
+
+[[cmd]]
+id = 8047
+op = "MOBILE_BRIEF"
+nums = [0, 8048, 0, 0, 1708]
+
+# Vault Cash Bag #1
+[[cmd]]
+id = 8048
+op = "DROP_ON"
+nums = [815, 80481, 0, 0, 0]
+
+[[cmd]]
+id = 80481
+op = "ARROW"
+nums = [815, 80482, 0, 0, 0]
+
+[[cmd]]
+id = 80482
+op = "P_BRIEF"
+nums = [0, 80483, 0, 0, 1709]
+
+[[cmd]]
+id = 80483
+op = "GOTO_DROPOFF"
+nums = [815, 8049, 8090, 0, 5000]
+
+[[cmd]]
+id = 8049
+op = "KILL_DROP"
+nums = [815, 8050, 8050, 0, 0]
+
+# Vault Cash Bag #2
+[[cmd]]
+id = 8050
+op = "DROP_ON"
+nums = [816, 8051, 0, 0, 0]
+
+[[cmd]]
+id = 8051
+op = "ARROW"
+nums = [816, 80511, 0, 0, 0]
+
+[[cmd]]
+id = 80511
+op = "GOTO_DROPOFF"
+nums = [816, 8052, 8090, 0, 5000]
+
+[[cmd]]
+id = 8052
+op = "KILL_DROP"
+nums = [816, 8053, 8053, 0, 0]
+
+# Det. Callahan's final pursuit + drive-by getaway to Pilsen Yard!
+[[cmd]]
+id = 8053
+op = "CAR_ON"
+nums = [807, 8054, 8054, 0, 0]
+
+[[cmd]]
+id = 8054
+op = "HUNTON"
+nums = [807, 8055, 1, 1, 0]
+
+[[cmd]]
+id = 8055
+op = "RED_ARROWCAR"
+nums = [807, 8056, 0, 0, 0]
+
+[[cmd]]
+id = 8056
+op = "PLAYER_DRIVE_BY"
+nums = [0, 8057, 0, 0, 0]
+
+[[cmd]]
+id = 8057
+op = "MOBILE_BRIEF"
+nums = [0, 8058, 0, 0, 1710]
+
+[[cmd]]
+id = 8058
+op = "P_BRIEF_TIMED"
+nums = [0, 8059, 0, 180, 1711]
+
+[[cmd]]
+id = 8059
+op = "KICKSTART"
+nums = [8075, 80591, 0, 0, 0]
+
+[[cmd]]
+id = 80591
+op = "ARROW"
+nums = [810, 80592, 0, 0, 0]
+
+[[cmd]]
+id = 80592
+op = "ENABLE"
+nums = [811, -2, 0, 0, 0]
+
+# Grand Finale Finish at Pilsen Warehouse Yard!
+[[cmd]]
+id = 8060
+op = "DISABLE"
+nums = [811, 8061, 0, 0, 0]
+
+[[cmd]]
+id = 8061
+op = "KILL_SIDE_PROC"
+nums = [8059, 8062, 0, 0, 0]
+
+[[cmd]]
+id = 8062
+op = "KILL_SIDE_PROC"
+nums = [8029, 8063, 0, 0, 0]
+
+[[cmd]]
+id = 8063
+op = "BANK_ALARM_OFF"
+nums = [814, 8064, 0, 0, 0]
+
+[[cmd]]
+id = 8064
+op = "RED_ARROW_OFF"
+nums = [0, 8065, 0, 0, 0]
+
+[[cmd]]
+id = 8065
+op = "PLAYER_DRIVE_BY_OFF"
+nums = [0, 8066, 0, 0, 0]
+
+[[cmd]]
+id = 8066
+op = "DROP_WANTED_LEVEL"
+nums = [0, 8067, 0, 0, 0]
+
+[[cmd]]
+id = 8067
+op = "ARROW_OFF"
+nums = [0, 8068, 0, 0, 0]
+
+[[cmd]]
+id = 8068
+op = "CANCEL_BRIEFING"
+nums = [0, 8069, 0, 0, 0]
+
+[[cmd]]
+id = 8069
+op = "BRIEF"
+nums = [0, 8070, 0, 0, 1712]
+
+[[cmd]]
+id = 8070
+op = "MESSAGE_BRIEF"
+nums = [0, 8071, 0, 0, 2500]
+
+[[cmd]]
+id = 8071
+op = "MISSION_END"
+nums = [0, 8072, 0, 0, 100000]
+
+[[cmd]]
+id = 8072
+op = "END"
+nums = [1, 0, 0, 0, 0]
+
+# 180-second clock ran out (4200 frames)
+[[cmd]]
+id = 8075
+op = "SURVIVE"
+nums = [0, 8090, 0, 4200, 0]
+
+# Getaway car wreck watcher
+[[cmd]]
+id = 8088
+op = "DESTROY"
+nums = [804, 8090, 8088, 0, 0]
+
+# Shared fail cleanup
+[[cmd]]
+id = 8090
+op = "KILL_SIDE_PROC"
+nums = [8029, 8091, 0, 0, 0]
+
+[[cmd]]
+id = 8091
+op = "KILL_SIDE_PROC"
+nums = [8059, 8092, 0, 0, 0]
+
+[[cmd]]
+id = 8092
+op = "DISABLE"
+nums = [811, 8093, 0, 0, 0]
+
+[[cmd]]
+id = 8093
+op = "DISABLE"
+nums = [812, 8094, 0, 0, 0]
+
+[[cmd]]
+id = 8094
+op = "DISABLE"
+nums = [813, 8095, 0, 0, 0]
+
+[[cmd]]
+id = 8095
+op = "BANK_ALARM_OFF"
+nums = [814, 8096, 0, 0, 0]
+
+[[cmd]]
+id = 8096
+op = "KILL_OBJ"
+nums = [815, 8097, 0, 0, 0]
+
+[[cmd]]
+id = 8097
+op = "KILL_OBJ"
+nums = [816, 8098, 0, 0, 0]
+
+[[cmd]]
+id = 8098
+op = "PLAYER_DRIVE_BY_OFF"
+nums = [0, 8099, 0, 0, 0]
+
+[[cmd]]
+id = 8099
+op = "RED_ARROW_OFF"
+nums = [0, 80991, 0, 0, 0]
+
+[[cmd]]
+id = 80991
+op = "ARROW_OFF"
+nums = [0, 80992, 0, 0, 0]
+
+[[cmd]]
+id = 80992
+op = "CANCEL_BRIEFING"
+nums = [0, 80993, 0, 0, 0]
+
+[[cmd]]
+id = 80993
+op = "MESSAGE_BRIEF"
+nums = [0, -2, 0, 0, 2501]
+
+[fxt]
+"1701" = "Nadia. This is it, Chef - First National Bank on Clark and LaSalle. Half a million in bearer bonds behind a vault we already own."
+"1702" = "Getaway Town Car's staged west on Cermak, plus a rocket crate if you want fireworks. Scoop Rico off the curb heading north."
+"1703" = "Hit the vault, grab both bags, and haul to the Pilsen Yard. Mitchie's on lookout radio."
+"1704" = "JOB 8: THE LASALLE SCORE - GRAB THE TOWN CAR ON CERMAK!"
+"1705" = "SCOOP UP RICO DELGADO ON CERMAK!"
+"1706" = "Locked and loaded! Pull up to First National on Clark - Nadia synced the vault timer."
+"1707" = "DRIVE TO FIRST NATIONAL BANK ON CLARK & LASALLE!"
+"1708" = "Mitchie: VAULT'S OPEN! Grab both cash bags while Rico lays down cover!"
+"1709" = "GRAB BOTH VAULT CASH BAGS FROM THE PLAZA!"
+"1710" = "Nadia: Callahan's right behind you on Clark! Shoot out the window and run for Pilsen!"
+"1711" = "ESCAPE TO PILSEN WAREHOUSE YARD IN THE TOWN CAR!"
+"1712" = "Half a million from First National, Callahan eating dust, and two new walk-ins for The Hare. Chicago's yours now, Chef."

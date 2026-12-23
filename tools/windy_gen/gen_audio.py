@@ -212,6 +212,25 @@ def _synth_loop(rate: int, dur: float, base_hz: float, kind: str, seed: int) -> 
             lp = lp + 0.08 * (wn - lp)
             s = 0.4 * math.sin(p) + 0.35 * lp + clack
             out.append(max(-0.95, min(0.95, s * 0.7)))
+        elif kind == "bank_alarm":
+            # Seamless-looping electromechanical bank vault bell (~14 Hz clapper strikes)
+            exact_dur = n / rate
+            strikes = max(1, round(14.0 * exact_dur))
+            phase_in_strike = (i * strikes / n) % 1.0
+            strike_env = math.exp(-5.2 * phase_in_strike) * min(1.0, phase_in_strike * 90.0)
+            partials = (
+                (1180.0, 0.50),
+                (2410.0, 0.30),
+                (3760.0, 0.16),
+                (5120.0, 0.10),
+            )
+            s = 0.0
+            for pf, amp in partials:
+                c = round(pf * exact_dur)
+                s += amp * math.sin(2.0 * math.pi * c * i / n)
+            # Subtle metallic clapper transient at start of each strike
+            clink = (1.0 - phase_in_strike / 0.08) * 0.25 * rng.uniform(-1.0, 1.0) if phase_in_strike < 0.08 else 0.0
+            out.append(max(-0.95, min(0.95, (s * strike_env + clink) * 0.72)))
         else:
             # Fire crackle
             wn = rng.uniform(-1.0, 1.0)
@@ -412,7 +431,7 @@ def generate_level001(*, overwrite: bool = False) -> list[str]:
         0x43: ("cpd_siren_wail", 11025),
         0x44: ("el_train_rumble", 11025),
         0x45: ("el_station_bell", 22050),
-        0x46: ("el_door_hiss", 11025),
+        0x46: ("bank_alarm", 11025),
         0x47: ("footstep_concrete_l", 11025),
         0x48: ("footstep_concrete_r", 11025),
         0x49: ("pager_chirp_a", 22050),
@@ -483,8 +502,10 @@ def generate_level001(*, overwrite: bool = False) -> list[str]:
             samples = _synth_tone_sweep(rate, 0.35, 110, 145, "saw", 0.45)
         elif idx == 0x27:
             samples = _synth_noise_burst(rate, 0.65, 0.22, 27, 0.98, 85.0)
-        elif idx in (0x29, 0x2A, 0x46):
+        elif idx in (0x29, 0x2A):
             samples = _synth_noise_burst(rate, 0.28, 0.72, 500 + idx, 0.7, 0.0)
+        elif idx == 0x46:
+            samples = _synth_loop(rate, 1.0, 1180.0, "bank_alarm", idx)
         elif idx == 0x2B:
             samples = _synth_tone_sweep(rate, 0.09, 1900, 720, "sine", 0.65)
         elif 0x2D <= idx <= 0x39:

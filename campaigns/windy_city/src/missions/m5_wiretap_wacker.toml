@@ -1,0 +1,409 @@
+# Job 5: Lower Wacker Wiretap (Bomb Shop, CARBOMB_TRIG, CARDESTROY_TRIG & PED_POLICE)
+# Showcases the Lake Shore Drive Bomb Shop (9023), underground car-bomb demolition inside
+# Lower Wacker (layer 1, z = 320), chain-reaction EXPLODE_CAR on Det. Callahan's wiretap
+# Stepvan, and uniformed Vice gunmen (PED_POLICE + PED_WEAPON 2).
+# Packed with level.toml and the other jobs into section [1] of GTADATA/MISSION.INI.
+# Declaration ids are 500+, command labels 5000+.
+
+[section]
+id = 1
+
+# Phone 5: Fulton / Lower Wacker ramp
+[[decl]]
+id = 502
+flag = 1
+pos = [74, 82, 3]
+kind = "TELEPHONE"
+nums = [0, 512]
+
+[[decl]]
+id = 503
+flag = 1
+pos = [74, 82, 3]
+kind = "MPHONES"
+nums = [5010, 5]
+
+# Re-arms the phone's trigger if the player walks away before answering.
+[[decl]]
+id = 550
+flag = 1
+pos = [74, 82, 3]
+kind = "PHONE_TOGG"
+nums = [503, 20]
+
+# Wabash Sedan on Lake St eastbound lane
+[[decl]]
+id = 504
+flag = 1
+pos = [100, 87, 3]
+kind = "FUTURECAR"
+nums = [22, 256]
+
+# Callahan's Federal wiretap Stepvan parked underground on Lower Wacker (layer 1)
+[[decl]]
+id = 505
+flag = 1
+pos = [69, 112, 1]
+kind = "FUTURECAR"
+nums = [29, 0]
+
+# Uniformed Vice gunman #1 on Lower Wacker (layer 1, z = 320)
+[[decl]]
+id = 506
+flag = 1
+pos = [4256, 7136, 320]
+kind = "FUTUREPED"
+nums = [0, 256]
+
+# Uniformed Vice gunman #2 on Lower Wacker (layer 1, z = 320)
+[[decl]]
+id = 507
+flag = 1
+pos = [4256, 7264, 320]
+kind = "FUTUREPED"
+nums = [0, 256]
+
+# Arrow target: Lake Shore Drive Bomb Shop (9023) at (158, 84)
+[[decl]]
+id = 508
+flag = 1
+pos = [10144, 5408, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Arrow target: Callahan's wiretap bay on Lower Wacker (69, 112), layer 1
+[[decl]]
+id = 511
+flag = 1
+pos = [4448, 7200, 320]
+kind = "TARGET"
+nums = [0, 0]
+
+# Fires line 5032 as soon as the Bomb Shop fits a bomb to sedan 504 (nums = [car, line])
+[[decl]]
+id = 512
+flag = 1
+pos = [0, 0, 0]
+kind = "CARBOMB_TRIG"
+nums = [504, 5032]
+
+# Fires line 5040 once rigged sedan 504 blows up on Lower Wacker near (69, 112)
+[[decl]]
+id = 513
+flag = 1
+pos = [69, 112, 1]
+kind = "CARDESTROY_TRIG"
+nums = [5040, 4, 504]
+
+# Finish target: Western Ave Scrapyard (36, 172)
+[[decl]]
+id = 509
+flag = 1
+pos = [2336, 11040, 192]
+kind = "TARGET"
+nums = [0, 0]
+
+# Finish line at Scrapyard, radius 4 (disabled in level.toml until armed)
+[[decl]]
+id = 510
+flag = 1
+pos = [36, 172, 3]
+kind = "TRIGGER"
+nums = [5060, 4]
+
+[[cmd]]
+id = 5010
+op = "MPHONE"
+nums = [502, 5011, 1, 0, 0]
+
+[[cmd]]
+id = 5011
+op = "DISABLE"
+nums = [503, 5012, 0, 0, 0]
+
+[[cmd]]
+id = 5012
+op = "DISABLE"
+nums = [550, 5020, 0, 0, 0]
+
+[[cmd]]
+id = 5020
+op = "BRIEF"
+nums = [0, 5021, 0, 0, 1401]
+
+[[cmd]]
+id = 5021
+op = "SURVIVE"
+nums = [0, 5022, 0, 190, 0]
+
+[[cmd]]
+id = 5022
+op = "BRIEF"
+nums = [0, 5023, 0, 0, 1402]
+
+[[cmd]]
+id = 5023
+op = "P_BRIEF"
+nums = [0, 5024, 0, 0, 1403]
+
+[[cmd]]
+id = 5024
+op = "PARKED_ON"
+nums = [504, 5025, 5025, 0, 0]
+
+[[cmd]]
+id = 5025
+op = "ARROWCAR"
+nums = [504, 5026, 0, 0, 0]
+
+# Pays $5000 on steal so the player always has Bomb Shop cash
+[[cmd]]
+id = 5026
+op = "STEAL"
+nums = [504, 5028, 5090, 4200, 5000]
+
+[[cmd]]
+id = 5028
+op = "P_BRIEF"
+nums = [0, 5029, 0, 0, 1404]
+
+[[cmd]]
+id = 5029
+op = "ARROW"
+nums = [508, 5030, 0, 0, 0]
+
+[[cmd]]
+id = 5030
+op = "ENABLE"
+nums = [512, -2, 0, 0, 0]
+
+# Bomb Shop fitted a bomb to sedan 504
+[[cmd]]
+id = 5032
+op = "DISABLE"
+nums = [512, 5033, 0, 0, 0]
+
+[[cmd]]
+id = 5033
+op = "ARMEDMESS"
+nums = [0, 5034, 0, 0, 0]
+
+[[cmd]]
+id = 5034
+op = "PARKED_ON"
+nums = [505, 5035, 5035, 0, 0]
+
+[[cmd]]
+id = 5035
+op = "P_BRIEF"
+nums = [0, 5036, 0, 0, 1405]
+
+[[cmd]]
+id = 5036
+op = "ARROW"
+nums = [511, 5037, 0, 0, 0]
+
+[[cmd]]
+id = 5037
+op = "ENABLE"
+nums = [513, -2, 0, 0, 0]
+
+# Rigged sedan detonated on Lower Wacker: blow Callahan's wiretap van & ambush with Vice!
+[[cmd]]
+id = 5040
+op = "DISABLE"
+nums = [513, 5041, 0, 0, 0]
+
+[[cmd]]
+id = 5041
+op = "EXPLODE_CAR"
+nums = [505, 5042, 0, 0, 0]
+
+[[cmd]]
+id = 5042
+op = "PED_ON"
+nums = [506, 50421, 50421, 0, 0]
+
+[[cmd]]
+id = 50421
+op = "PED_POLICE"
+nums = [506, 50422, 0, 0, 0]
+
+[[cmd]]
+id = 50422
+op = "PED_WEAPON"
+nums = [506, 50423, 0, 2, 0]
+
+[[cmd]]
+id = 50423
+op = "CHANGE_PED_TYPE"
+nums = [506, 5043, 0, 8, 1]
+
+[[cmd]]
+id = 5043
+op = "PED_ON"
+nums = [507, 50431, 50431, 0, 0]
+
+[[cmd]]
+id = 50431
+op = "PED_POLICE"
+nums = [507, 50432, 0, 0, 0]
+
+[[cmd]]
+id = 50432
+op = "PED_WEAPON"
+nums = [507, 50433, 0, 2, 0]
+
+[[cmd]]
+id = 50433
+op = "CHANGE_PED_TYPE"
+nums = [507, 5044, 0, 8, 1]
+
+[[cmd]]
+id = 5044
+op = "INC_HEADS"
+nums = [2, 5045, 0, 0, 0]
+
+[[cmd]]
+id = 5045
+op = "MOBILE_BRIEF"
+nums = [0, 5046, 0, 0, 1406]
+
+[[cmd]]
+id = 5046
+op = "P_BRIEF_TIMED"
+nums = [0, 5047, 0, 120, 1407]
+
+[[cmd]]
+id = 5047
+op = "KICKSTART"
+nums = [5075, 5048, 0, 0, 0]
+
+[[cmd]]
+id = 5048
+op = "ARROW"
+nums = [509, 5049, 0, 0, 0]
+
+[[cmd]]
+id = 5049
+op = "ENABLE"
+nums = [510, -2, 0, 0, 0]
+
+# Finish at Western Ave Scrapyard
+[[cmd]]
+id = 5060
+op = "DISABLE"
+nums = [510, 5061, 0, 0, 0]
+
+[[cmd]]
+id = 5061
+op = "KILL_SIDE_PROC"
+nums = [5047, 5062, 0, 0, 0]
+
+[[cmd]]
+id = 5062
+op = "ARROW_OFF"
+nums = [0, 5063, 0, 0, 0]
+
+[[cmd]]
+id = 5063
+op = "CANCEL_BRIEFING"
+nums = [0, 5064, 0, 0, 0]
+
+[[cmd]]
+id = 5064
+op = "BRIEF"
+nums = [0, 5065, 0, 0, 1408]
+
+[[cmd]]
+id = 5065
+op = "MESSAGE_BRIEF"
+nums = [0, 5066, 0, 0, 2500]
+
+# Unlock Phone 6 (Nadia Vance at Windy Pier)
+[[cmd]]
+id = 5066
+op = "ENABLE"
+nums = [603, 5067, 0, 0, 0]
+
+[[cmd]]
+id = 5067
+op = "ENABLE"
+nums = [650, 5068, 0, 0, 0]
+
+[[cmd]]
+id = 5068
+op = "ARROW"
+nums = [602, 5069, 0, 0, 0]
+
+[[cmd]]
+id = 5069
+op = "MISSION_END"
+nums = [0, -2, 0, 0, 25000]
+
+# 120-second clock ran out (2800 frames)
+[[cmd]]
+id = 5075
+op = "SURVIVE"
+nums = [0, 5090, 0, 2800, 0]
+
+# Shared fail cleanup: still unlocks Phone 6
+[[cmd]]
+id = 5090
+op = "KILL_SIDE_PROC"
+nums = [5047, 5091, 0, 0, 0]
+
+[[cmd]]
+id = 5091
+op = "DISABLE"
+nums = [510, 5092, 0, 0, 0]
+
+[[cmd]]
+id = 5092
+op = "DISABLE"
+nums = [512, 5093, 0, 0, 0]
+
+[[cmd]]
+id = 5093
+op = "DISABLE"
+nums = [513, 5094, 0, 0, 0]
+
+[[cmd]]
+id = 5094
+op = "ARROW_OFF"
+nums = [0, 5095, 0, 0, 0]
+
+[[cmd]]
+id = 5095
+op = "CANCEL_BRIEFING"
+nums = [0, 5096, 0, 0, 0]
+
+[[cmd]]
+id = 5096
+op = "MESSAGE_BRIEF"
+nums = [0, 5097, 0, 0, 2501]
+
+[[cmd]]
+id = 5097
+op = "ENABLE"
+nums = [603, 5098, 0, 0, 0]
+
+[[cmd]]
+id = 5098
+op = "ENABLE"
+nums = [650, 5099, 0, 0, 0]
+
+[[cmd]]
+id = 5099
+op = "ARROW"
+nums = [602, -2, 0, 0, 0]
+
+[fxt]
+"1401" = "Rico again. Vice Det. Callahan parked a wiretap van under Lower Wacker with tapes of Timmy, Micky's cans, and Barmy."
+"1402" = "Those tapes can't hit court. Grab the Lake St sedan, rig it at the LSD Bomb Shop, and park it beside Callahan's van."
+"1403" = "JOB 5: LOWER WACKER WIRETAP - GRAB THE SEDAN ON LAKE ST!"
+"1404" = "RIG THE SEDAN AT THE LAKE SHORE DRIVE BOMB SHOP!"
+"1405" = "BOMB FITTED! PARK BY CALLAHAN'S VAN ON LOWER WACKER, HIT FIRE, AND BAIL!"
+"1406" = "Wiretap van's confetti! Callahan's Vice squad is swarming the tunnel - run to the Western Ave Scrapyard!"
+"1407" = "ESCAPE TO THE WESTERN AVE SCRAPYARD!"
+"1408" = "Clean blast, Chef. Not one tape survived. Nadia Vance has an inside line on First National Bank. Answer her phone on Windy Pier."

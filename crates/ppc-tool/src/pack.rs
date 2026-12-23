@@ -1637,12 +1637,33 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
             horn: spec.horn,
             sound_function: spec.sound_fn,
             fast_change: 0,
-            doors: vec![CarDoor {
-                rpy: -(w / 2 - 2),
-                rpx: 4,
-                object: 9,
-                delta: 6,
-            }],
+            doors: {
+                let mut doors = vec![CarDoor {
+                    rpy: -(w / 2 - 2),
+                    rpx: 4,
+                    object: 9,
+                    delta: 6,
+                }];
+                if matches!(
+                    name,
+                    "sedan"
+                        | "taxi"
+                        | "towncar"
+                        | "cpd"
+                        | "fedvan"
+                        | "boxtruck"
+                        | "bus"
+                        | "ambulance"
+                ) {
+                    doors.push(CarDoor {
+                        rpy: -(w / 2 - 2),
+                        rpx: -10,
+                        object: 9,
+                        delta: 7,
+                    });
+                }
+                doors
+            },
         });
     }
 
@@ -2874,6 +2895,8 @@ struct ElLoopSpec {
     x1: u8,
     y1: u8,
     lid: String,
+    #[serde(default)]
+    corner_lid: Option<String>,
     platform_lid: Option<String>,
     column_side: Option<String>,
     #[serde(default)]
@@ -3378,6 +3401,11 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
     // Elevated "El" closed loops at z=4 (transparent lid) + z=5 (RAILWAY | hint)
     for lp in &spec.el_loop {
         let track_lid = tiles.lid_id(&lp.lid)?;
+        let corner_lid = lp
+            .corner_lid
+            .as_deref()
+            .map(|n| tiles.lid_id(n))
+            .transpose()?;
         let plat_lid = lp
             .platform_lid
             .as_deref()
@@ -3416,12 +3444,30 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                 0
             };
 
+            let (lid_tile, track_rot): (u8, u8) = if x == lp.x0 && y == lp.y0 {
+                (corner_lid.unwrap_or(track_lid), 0)
+            } else if x == lp.x1 && y == lp.y0 {
+                (corner_lid.unwrap_or(track_lid), 1)
+            } else if x == lp.x1 && y == lp.y1 {
+                (corner_lid.unwrap_or(track_lid), 2)
+            } else if x == lp.x0 && y == lp.y1 {
+                (corner_lid.unwrap_or(track_lid), 3)
+            } else if x == lp.x0 {
+                (track_lid, 0)
+            } else if y == lp.y0 {
+                (track_lid, 1)
+            } else if x == lp.x1 {
+                (track_lid, 2)
+            } else {
+                (track_lid, 3)
+            };
+
             let c = &mut grid[idx(x, y)];
             // Track lid sits on z=4 (top at z=5*64=320px) as a transparent flat lid
             // so the street underneath at z=3 remains visible and drivable.
             c[4] = Block {
-                type_map: 0x80, // FLAT, AIR
-                faces: [0, 0, 0, 0, track_lid],
+                type_map: 0x80 | (u16::from(track_rot & 3) << 14), // FLAT, AIR
+                faces: [0, 0, 0, 0, lid_tile],
                 ..Block::default()
             };
             c[5] = Block {
@@ -3458,6 +3504,12 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                     Some("N") => (-2..=2).map(|dx| (dx, -1)).collect(),
                     _ => (-2..=2).map(|dx| (dx, 1)).collect(),
                 };
+                let plat_rot: u8 = match st.platform_side.as_deref() {
+                    Some("W") => 0,
+                    Some("N") => 1,
+                    Some("E") => 2,
+                    _ => 3,
+                };
                 for (dx, dy) in offsets {
                     let px = (i32::from(st.x) + dx).clamp(0, 255) as u8;
                     let py = (i32::from(st.y) + dy).clamp(0, 255) as u8;
@@ -3467,7 +3519,7 @@ fn pack_map(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                     }
                     let c = &mut grid[idx(px, py)];
                     c[4] = Block {
-                        type_map: 0x50,
+                        type_map: 0x50 | (u16::from(plat_rot & 3) << 14),
                         faces: [viaduct, viaduct, viaduct, viaduct, plid],
                         ..Block::default()
                     };
@@ -4124,6 +4176,49 @@ mod tests {
         assert!(
             count_kind(0x66) > 0,
             "expected startup fire hydrants (kind 0x66)"
+        );
+    }
+
+    #[test]
+    fn packed_windy_city_el_tracks_rotate_and_have_no_signals() {
+        let Some(dist) = find_windy_city_dir() else {
+            return;
+        };
+        let cmp = ppc_formats::cmp::Cmp::parse(
+            &fs::read(dist.join("GTADATA/WINDY.CMP")).expect("read WINDY.CMP"),
+        )
+        .expect("parse WINDY.CMP");
+        let style = ppc_formats::style::Style::parse(
+            &fs::read(dist.join("GTADATA/STYLE001.G24")).expect("read STYLE001.G24"),
+        )
+        .expect("parse STYLE001.G24");
+
+        // Straight runs: West=0, North=1, East=2, South=3.
+        assert_eq!(cmp.block(92, 100, 4).unwrap().lid_rotation(), 0);
+        assert_eq!(cmp.block(110, 62, 4).unwrap().lid_rotation(), 1);
+        assert_eq!(cmp.block(134, 100, 4).unwrap().lid_rotation(), 2);
+        assert_eq!(cmp.block(110, 144, 4).unwrap().lid_rotation(), 3);
+
+        // Corners use el_track_corner (manifest index 133 -> tile id 134) rotated 0, 1, 2, 3 clockwise.
+        for (x, y, rot) in [(92, 62, 0), (134, 62, 1), (134, 144, 2), (92, 144, 3)] {
+            let b = cmp.block(x, y, 4).unwrap();
+            assert_eq!(
+                b.faces[4], 134,
+                "corner ({x},{y}) should use el_track_corner"
+            );
+            assert_eq!(b.lid_rotation(), rot, "corner ({x},{y}) rotation");
+        }
+
+        // South-side platform at Clark/Kinzie (118, 63) rotates yellow edge north (3).
+        assert_eq!(cmp.block(118, 63, 4).unwrap().lid_rotation(), 3);
+
+        // No animation targets lid tile 7 (el_track, manifest index 6).
+        assert!(
+            style
+                .animations
+                .iter()
+                .all(|a| !(a.which == 1 && a.tile == 7)),
+            "el_track (lid 7) must not have a signal animation"
         );
     }
 

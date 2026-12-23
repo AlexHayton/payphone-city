@@ -14,7 +14,7 @@ settings = [100, 1, 1, 1, 1, 0]
 [[decl]]
 id = 1
 flag = 1
-pos = [94, 23, 3]
+pos = [114, 66, 3]
 kind = "PLAYER"
 nums = [0, 0]
 
@@ -61,21 +61,21 @@ id = 9020
 flag = 1
 pos = [114, 51, 3]
 kind = "SPRAY"
-nums = [0]
+nums = [2]
 
 [[decl]]
 id = 9021
 flag = 1
 pos = [138, 84, 3]
 kind = "SPRAY"
-nums = [0]
+nums = [3]
 
 [[decl]]
 id = 9022
 flag = 1
 pos = [88, 214, 3]
 kind = "SPRAY"
-nums = [0]
+nums = [4]
 
 [[decl]]
 id = 9023
@@ -124,110 +124,115 @@ nums = [9100, 14]
 [[cmd]]
 id = 1
 op = "DISABLE"
-nums = [114, 2, 0, 0, 0]
+nums = [207, 2, 0, 0, 0]
 
 [[cmd]]
 id = 2
 op = "DISABLE"
-nums = [207, 3, 0, 0, 0]
+nums = [314, 3, 0, 0, 0]
 
 [[cmd]]
 id = 3
 op = "DISABLE"
-nums = [307, 4, 0, 0, 0]
+nums = [408, 4, 0, 0, 0]
 
 [[cmd]]
 id = 4
 op = "DISABLE"
-nums = [408, 5, 0, 0, 0]
+nums = [510, 5, 0, 0, 0]
 
 [[cmd]]
 id = 5
 op = "DISABLE"
-nums = [510, 6, 0, 0, 0]
+nums = [606, 6, 0, 0, 0]
 
 [[cmd]]
 id = 6
 op = "DISABLE"
-nums = [606, 7, 0, 0, 0]
+nums = [711, 7, 0, 0, 0]
 
 [[cmd]]
 id = 7
 op = "DISABLE"
-nums = [711, 8, 0, 0, 0]
+nums = [712, 8, 0, 0, 0]
 
 [[cmd]]
 id = 8
 op = "DISABLE"
-nums = [811, 9, 0, 0, 0]
+nums = [719, 9, 0, 0, 0]
 
 [[cmd]]
 id = 9
 op = "DISABLE"
-nums = [203, 10, 0, 0, 0]
+nums = [811, 10, 0, 0, 0]
 
 [[cmd]]
 id = 10
 op = "DISABLE"
-nums = [250, 11, 0, 0, 0]
+nums = [203, 11, 0, 0, 0]
 
 [[cmd]]
 id = 11
 op = "DISABLE"
-nums = [303, 12, 0, 0, 0]
+nums = [250, 12, 0, 0, 0]
 
 [[cmd]]
 id = 12
 op = "DISABLE"
-nums = [350, 13, 0, 0, 0]
+nums = [303, 13, 0, 0, 0]
 
 [[cmd]]
 id = 13
 op = "DISABLE"
-nums = [405, 14, 0, 0, 0]
+nums = [350, 14, 0, 0, 0]
 
 [[cmd]]
 id = 14
 op = "DISABLE"
-nums = [450, 15, 0, 0, 0]
+nums = [405, 15, 0, 0, 0]
 
 [[cmd]]
 id = 15
 op = "DISABLE"
-nums = [503, 16, 0, 0, 0]
+nums = [450, 16, 0, 0, 0]
 
 [[cmd]]
 id = 16
 op = "DISABLE"
-nums = [550, 17, 0, 0, 0]
+nums = [503, 17, 0, 0, 0]
 
 [[cmd]]
 id = 17
 op = "DISABLE"
-nums = [603, 18, 0, 0, 0]
+nums = [550, 18, 0, 0, 0]
 
 [[cmd]]
 id = 18
 op = "DISABLE"
-nums = [650, 19, 0, 0, 0]
+nums = [603, 19, 0, 0, 0]
 
 [[cmd]]
 id = 19
 op = "DISABLE"
-nums = [706, 20, 0, 0, 0]
+nums = [650, 20, 0, 0, 0]
 
 [[cmd]]
 id = 20
 op = "DISABLE"
-nums = [750, 21, 0, 0, 0]
+nums = [706, 21, 0, 0, 0]
 
 [[cmd]]
 id = 21
 op = "DISABLE"
-nums = [803, 22, 0, 0, 0]
+nums = [750, 22, 0, 0, 0]
 
 [[cmd]]
 id = 22
+op = "DISABLE"
+nums = [803, 23, 0, 0, 0]
+
+[[cmd]]
+id = 23
 op = "DISABLE"
 nums = [850, 100, 0, 0, 0]
 
@@ -286,6 +291,8 @@ nums = [9010, 9100, 9100, 9011, 0]
 "no_modelcar_respray" = "NO REMOTE CARS HERE"
 "no_tank_respray" = "WE DON'T DO TANKS"
 "no_emerg_respray" = "NO EMERGENCY VEHICLES"
+"bomb_on" = "BOMB ARMED"
+"bomb_off" = "BOMB DISARMED"
 "crane0" = "LEAVE THE CAR FOR EXPORT"
 "crane1" = "THE HOLD IS FULL"
 "crane2" = "THE CRANE IS BUSY"
