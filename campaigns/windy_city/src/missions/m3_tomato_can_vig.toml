@@ -31,11 +31,11 @@ pos = [45, 67, 3]
 kind = "PHONE_TOGG"
 nums = [303, 20]
 
-# Lakefront Muscle coupe on Kinzie St eastbound lane, facing East
+# Lakefront Muscle coupe on Kinzie St eastbound lane (off-screen east of Phone 302), facing East
 [[decl]]
 id = 304
 flag = 1
-pos = [48, 69, 3]
+pos = [60, 69, 3]
 kind = "FUTURECAR"
 nums = [31, 256]
 
@@ -43,15 +43,15 @@ nums = [31, 256]
 [[decl]]
 id = 305
 flag = 1
-pos = [49, 67, 3]
+pos = [61, 67, 3]
 kind = "POWERUP"
 nums = [1, 30]
 
-# Arrow target for the pistol crate at block (49, 67)
+# Arrow target for the pistol crate at block (61, 67)
 [[decl]]
 id = 306
 flag = 1
-pos = [3168, 4320, 192]
+pos = [3936, 4320, 192]
 kind = "TARGET"
 nums = [0, 0]
 
@@ -480,11 +480,11 @@ op = "ARROW"
 nums = [402, -2, 0, 0, 0]
 
 [fxt]
-"1201" = "Uncle Timmy here. People call me Caesar. Micky owed me 300 grand and stuck Barmy with a rabbit sandwich shop."
+"1201" = "Uncle Timmy here. People call me Caesar. I bankrolled Micky's 300 grand and got stuck with Barmy's rabbit sandwich shop."
 "1202" = "Want The Hare open Friday? Collect my vig. A bookie named Freddy 'No-Tips' ducked me - heading east on Kinzie in a Town Car."
-"1203" = "Left a Muscle on Kinzie east of Ashland with a 9mm crate beside it. First time packing heat, Chef."
+"1203" = "Left a Muscle down on Kinzie with a 9mm crate beside it. First time packing heat, kid."
 "1204" = "JOB 3: TOMATO CAN VIG - GRAB THE MUSCLE AND PISTOL ON KINZIE!"
 "1205" = "INTERCEPT FREDDY'S TOWN CAR ON KINZIE! STOP OR WRECK IT!"
 "1206" = "FREDDY'S BOYS ARE ARMED! DROP 'EM AND GRAB THE BRIEFCASE!"
 "1207" = "GOT THE VIG! SHAKE CPD AND RETURN TO THE HARE!"
-"1208" = "Clean work, Chef. The tomato-can tab is square for the month. My Outfit crew by Chicago Stadium has a job on Madison. Answer that phone."
+"1208" = "Clean work, kid. The restaurant's tab is square for the month. My Outfit crew by Chicago Stadium needs a wheelman on Madison. Answer that phone."

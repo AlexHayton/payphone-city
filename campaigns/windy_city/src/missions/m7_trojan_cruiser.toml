@@ -40,11 +40,11 @@ pos = [138, 46, 3]
 kind = "PHONE_TOGG"
 nums = [706, 20]
 
-# CPD Cruiser (model 4) parked on Chicago Ave westbound right outside the precinct
+# CPD Cruiser (model 4) parked on Chicago Ave westbound (off-screen west of precinct)
 [[decl]]
 id = 707
 flag = 1
-pos = [136, 48, 3]
+pos = [120, 48, 3]
 kind = "FUTURECAR"
 nums = [4, 768]
 
@@ -88,20 +88,20 @@ pos = [110, 49, 3]
 kind = "TRIGGER"
 nums = [7042, 4]
 
-# Ambush cars at Division St
+# Ambush cars staged off-screen along Division St
 [[decl]]
 id = 708
 flag = 1
-pos = [108, 49, 3]
+pos = [96, 49, 3]
 kind = "FUTURECAR"
 nums = [18, 256]
 
 [[decl]]
 id = 709
 flag = 1
-pos = [112, 49, 3]
+pos = [126, 49, 3]
 kind = "FUTURECAR"
-nums = [22, 768]
+nums = [22, 256]
 
 # Callahan's uniformed Vice gunmen at (108, 48) and (112, 48) (street level, z = 192)
 [[decl]]

@@ -4781,7 +4781,24 @@ impl World {
             .iter()
             .position(|c| c.model == model_id)
             .unwrap_or(0);
-        if let Some(ci) = self.traffic.car_at(&self.cars, x, y, z, 24) {
+        let target = self
+            .traffic
+            .cars
+            .iter()
+            .take(self.traffic.n)
+            .enumerate()
+            .filter(|(_, c)| {
+                !c.done
+                    && c.layer == z
+                    && c.mission
+                    && !c.wrecked
+                    && ((c.x - x) >> FP).abs() <= 24
+                    && ((c.y - y) >> FP).abs() <= 24
+            })
+            .min_by_key(|(_, c)| ((c.x - x) >> FP).abs() + ((c.y - y) >> FP).abs())
+            .map(|(i, _)| i)
+            .or_else(|| self.traffic.car_at(&self.cars, x, y, z, 24));
+        if let Some(ci) = target {
             self.traffic.cars[ci].damage = cars::WRECKED;
             self.traffic.cars[ci].fuse = 1;
             self.say(format!(

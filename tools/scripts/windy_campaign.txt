@@ -255,7 +255,7 @@ goto 114 66
 wait 20
 goto 114 67
 wait 920
-goto 108 69
+goto 96 69
 wait 40
 enter
 wait 130
@@ -304,11 +304,11 @@ enter
 wait 60
 goto 45 67
 wait 920
-goto 48 69
+goto 60 69
 wait 40
 enter
 wait 130
-goto 49 67
+goto 61 67
 wait 60
 goto 100 67
 wait 600
@@ -400,7 +400,7 @@ goto 138 50
 wait 20
 goto 138 46
 wait 520
-goto 136 48
+goto 120 48
 wait 40
 enter
 wait 130
@@ -418,8 +418,10 @@ goto 47 216
 wait 60
 # Job 7 leaves him three stars. Clear heat before Job 8.
 crate 1 0 9 0
-goto 48 216
+drive 0 48 216 0
 wait 20
+enter
+wait 60
 # --- Job 8: The LaSalle Street Score (Bank Heist Finale)
 wait 520
 goto 127 202

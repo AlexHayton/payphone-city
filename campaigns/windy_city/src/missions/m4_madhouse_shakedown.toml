@@ -79,11 +79,11 @@ pos = [30, 115, 3]
 kind = "FUTURECAR"
 nums = [3, 256]
 
-# Rival supply Stepvan #2 on Madison St eastbound lane
+# Rival supply Stepvan #2 on Madison St eastbound lane (off-screen east of Stadium lot)
 [[decl]]
 id = 409
 flag = 1
-pos = [38, 115, 3]
+pos = [57, 115, 3]
 kind = "FUTURECAR"
 nums = [29, 256]
 
@@ -95,11 +95,11 @@ pos = [1952, 7264, 192]
 kind = "FUTUREPED"
 nums = [0, 512]
 
-# Rival guard #2 beside Stepvan #2 at (38, 113)
+# Rival guard #2 beside Stepvan #2 at (57, 113)
 [[decl]]
 id = 411
 flag = 1
-pos = [2464, 7264, 192]
+pos = [3680, 7264, 192]
 kind = "FUTUREPED"
 nums = [0, 512]
 
@@ -519,7 +519,7 @@ op = "ARROW"
 nums = [502, -2, 0, 0, 0]
 
 [fxt]
-"1301" = "Rico Delgado here. Uncle Timmy says you got steady hands, Chef. I run his heavy work out of the Stadium lot."
+"1301" = "Rico Delgado here. Uncle Timmy says you're a sharp driver. I run his heavy work out of the Stadium lot."
 "1302" = "Rivals just jacked two of our jersey vans off Madison - a boxtruck and a stepvan. Grab the MG and armour in the lot. I got your back."
 "1303" = "JOB 4: MADHOUSE SHAKEDOWN - GRAB THE MG IN THE STADIUM LOT!"
 "1304" = "WRECK BOTH HIJACKED RIGS ON MADISON (YELLOW & RED ARROWS)!"
@@ -527,4 +527,4 @@ nums = [502, -2, 0, 0, 0]
 "1306" = "ANSWER THE PAYPHONE IN GREEKTOWN!"
 "1307" = "You're clean. Drop the receipts at the Civic Opera dock on Wacker - watch out, CPD flagged your plate."
 "1308" = "GET TO THE CIVIC OPERA DOCK ON WACKER!"
-"1309" = "Nice work, Chef. New problem: corrupt Vice Det. Callahan parked a wiretap van under Lower Wacker. Hit my phone by the Fulton ramp."
+"1309" = "Nice work, wheelman. New problem: corrupt Vice Det. Callahan parked a wiretap van under Lower Wacker. Hit my phone by the Fulton ramp."

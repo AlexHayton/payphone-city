@@ -128,13 +128,13 @@ pos = [7168, 7936, 192]
 kind = "FUTURE"
 nums = [0, 0]
 
-# Det. Callahan's pursuing Town Car on Clark & Madison
+# Det. Callahan's pursuing Town Car southbound on Clark St (off-screen north of bank)
 [[decl]]
 id = 807
 flag = 1
-pos = [110, 115, 3]
+pos = [110, 110, 3]
 kind = "FUTURECAR"
-nums = [18, 512]
+nums = [18, 0]
 
 # Finish target: Pilsen Outfit Warehouse Yard (61, 211)
 [[decl]]
@@ -605,7 +605,7 @@ op = "MESSAGE_BRIEF"
 nums = [0, -2, 0, 0, 2501]
 
 [fxt]
-"1701" = "Nadia. This is it, Chef - First National Bank on Clark and LaSalle. Half a million in bearer bonds behind a vault we already own."
+"1701" = "Nadia. This is it, wheelman - First National Bank on Clark and LaSalle. Half a million in bearer bonds behind a vault we already own."
 "1702" = "Getaway Town Car's staged west on Cermak, plus a rocket crate if you want fireworks. Scoop Rico off the curb heading north."
 "1703" = "Hit the vault, grab both bags, and haul to the Pilsen Yard. Mitchie's on lookout radio."
 "1704" = "JOB 8: THE LASALLE SCORE - GRAB THE TOWN CAR ON CERMAK!"
@@ -616,4 +616,4 @@ nums = [0, -2, 0, 0, 2501]
 "1709" = "GRAB BOTH VAULT CASH BAGS FROM THE PLAZA!"
 "1710" = "Nadia: Callahan's right behind you on Clark! Shoot out the window and run for Pilsen!"
 "1711" = "ESCAPE TO PILSEN WAREHOUSE YARD IN THE TOWN CAR!"
-"1712" = "Half a million from First National, Callahan eating dust, and two new walk-ins for The Hare. Chicago's yours now, Chef."
+"1712" = "Half a million from First National, Callahan eating dust, and two new walk-ins for The Hare. Not bad for a delivery driver."

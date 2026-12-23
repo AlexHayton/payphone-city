@@ -31,11 +31,11 @@ pos = [114, 67, 3]
 kind = "PHONE_TOGG"
 nums = [103, 20]
 
-# Borrowed Loop Boxtruck on Kinzie St eastbound lane (6 blocks west of The Beef), facing East
+# Borrowed Loop Boxtruck on Kinzie St eastbound lane (off-screen west of The Hare), facing East
 [[decl]]
 id = 104
 flag = 1
-pos = [108, 69, 3]
+pos = [96, 69, 3]
 kind = "FUTURECAR"
 nums = [3, 256]
 
@@ -43,7 +43,7 @@ nums = [3, 256]
 [[decl]]
 id = 105
 flag = 1
-pos = [6912, 4320, 192]
+pos = [6176, 4320, 192]
 kind = "FUTUREPED"
 nums = [0, 512]
 
@@ -432,14 +432,14 @@ op = "ARROW"
 nums = [202, -2, 0, 0, 0]
 
 [fxt]
-"1001" = "Barmy here, at The Hare - used to be Micky's Pork. The walk-in died, the printer jammed, and Cousin Mitchie lost our van."
-"1002" = "I borrowed a bakery boxtruck on Kinzie, six blocks west. Boost it before the driver comes back. We open in three hours."
-"1003" = "Get that truck and hit the markets. Move, Chef!"
+"1001" = "Barmy here, at The Hare - used to be Micky's Pork. The walk-in died, the printer jammed, and Mitchie lost our delivery van."
+"1002" = "I borrowed a bakery boxtruck down on Kinzie. Boost it before the driver comes back - we open in three hours."
+"1003" = "You're the only driver I trust. Get that truck and hit the markets!"
 "1004" = "JOB 1: THE HARE - BOOST THE BOXTRUCK ON KINZIE!"
 "1005" = "STOP 1/3: FULTON MARKET - GRAB THE PORK SHOULDER!"
-"1006" = "Cyd: Pork's loaded, Chef. We're out of giardiniera - get down to Randolph St Produce!"
+"1006" = "Cyd: Pork's loaded. We're out of giardiniera - burn down to Randolph St Produce!"
 "1007" = "STOP 2/3: RANDOLPH ST PRODUCE - PICK UP GIARDINIERA!"
 "1008" = "The brioche caught fire and Mitchie doused it in olive oil! Hit Maxwell St Market for hoagie rolls!"
 "1009" = "STOP 3/3: MAXWELL ST MARKET - GRAB HOAGIE ROLLS!"
 "1010" = "ALL PREP ON BOARD! PARK IN THE COLD-STORAGE GARAGE!"
-"1011" = "Nice work, Chef. Dinner service is saved. Bad news: Mitchie's freaking out on the Wabash Diner payphone about a health inspector."
+"1011" = "Nice driving. Dinner service is saved. Bad news: Mitchie's freaking out on the Wabash Diner payphone about a health inspector."
