@@ -342,6 +342,11 @@ pub fn far_side_around(
 /// outside the doorway on the door flank (`|rpx| / 2`, or width/2 + offset
 /// when `rpx` is zero or on a bike).
 pub fn door_point(ci: &CarInfo, cx: i64, cy: i64, face: i32) -> (i64, i64) {
+    flank_point(ci, cx, cy, face, door_side(ci))
+}
+
+/// Mirror the driver's door position when firing through the opposite window.
+pub(crate) fn flank_point(ci: &CarInfo, cx: i64, cy: i64, face: i32, side: i64) -> (i64, i64) {
     let (fx, fy) = (i64::from(sin(face)), -i64::from(cos(face)));
     let (rx, ry) = (i64::from(cos(face)), i64::from(sin(face)));
     let along = ci.doors.first().map_or(0, |d| i64::from(d.rpy) / 2);
@@ -353,7 +358,7 @@ pub fn door_point(ci: &CarInfo, cx: i64, cy: i64, face: i32) -> (i64, i64) {
         Some(d) => i64::from(d.rpx.abs()) / 2,
         None => i64::from(ci.width >> 1) / 2 + if ci.vtype == CLASS_BIKE { 3 } else { 4 },
     };
-    let across = door_side(ci) * out;
+    let across = side * out;
     (
         cx + (fx * along + rx * across) * 4,
         cy + (fy * along + ry * across) * 4,

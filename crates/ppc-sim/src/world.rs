@@ -1114,7 +1114,7 @@ impl World {
             self.drive(pedals, dos_frame);
         }
         self.model_car_tick(dos_frame);
-        self.trigger(dos_frame);
+        self.trigger(dos_frame, b, twin_stick.and_then(|ts| ts.aim_angle));
         self.cannon_tick(dos_frame);
         // The DOS camera and weapons share the 23.333 Hz game-frame cadence.
         if dos_frame {
@@ -1367,27 +1367,47 @@ impl World {
         }
     }
 
-    /// The fire key's tick: a punch in the air runs every tick (`50 Hz`),
-    /// while gun cooldowns and triggers step on the `23.333 Hz` weapon clock
-    /// (`gun_step`). On his feet, a punch is thrown or a shot fired, and the
-    /// shot frightens the people around (AmiGTA1's main loop).
-    fn trigger(&mut self, gun_step: bool) {
-        self.shot = false;
-        // Provisional London rule: fire the selected small arm along the
-        // vehicle heading while the mission grants permission.
-        let drive_by = self.doing == Doing::Driving
+    /// The mission grants side fire only while driving with a small arm selected.
+    pub fn can_drive_by(&self) -> bool {
+        self.doing == Doing::Driving
             && self.mission.as_ref().is_some_and(|vm| vm.drive_by)
             && matches!(
                 self.arms.weapon,
                 weapons::weapon::PISTOL | weapons::weapon::MACHINE_GUN
             )
             && !self.driving_tank()
-            && !self.in_model_car();
+            && !self.in_model_car()
+    }
+
+    /// The fire key's tick: a punch in the air runs every tick (`50 Hz`),
+    /// while gun cooldowns and triggers step on the `23.333 Hz` weapon clock
+    /// (`gun_step`). On his feet, a punch is thrown or a shot fired, and the
+    /// shot frightens the people around (AmiGTA1's main loop).
+    fn trigger(&mut self, gun_step: bool, buttons: Buttons, aim: Option<u8>) {
+        self.shot = false;
+        let drive_by = self.can_drive_by();
         let can = self.knocked == 0
             && (drive_by || matches!(self.doing, Doing::OnFoot | Doing::Drowning(_)));
         let p = &self.player;
         let (x, y, layer, angle) = if drive_by && let Some(d) = &self.driven {
-            (d.veh.ox, d.veh.oy, d.layer, d.veh.angle())
+            // Provisional controls: aim selects a window relative to the car.
+            // With no independent aim, use steering, then the driver's side.
+            let face = d.veh.angle();
+            let ci = &self.cars[d.veh.model];
+            let side = match aim.map(|a| (i32::from(a) - face) & 255) {
+                Some(1..=127) => 1,
+                Some(129..=255) => -1,
+                None if buttons.contains(Buttons::LEFT) != buttons.contains(Buttons::RIGHT) => {
+                    if buttons.contains(Buttons::RIGHT) {
+                        1
+                    } else {
+                        -1
+                    }
+                }
+                _ => cars::door_side(ci),
+            };
+            let (x, y) = cars::flank_point(ci, d.veh.ox, d.veh.oy, face, side);
+            (x, y, d.layer, (face + side as i32 * 64) & 255)
         } else {
             (i64::from(p.x), i64::from(p.y), p.layer, p.angle)
         };
@@ -1406,7 +1426,7 @@ impl World {
                 Punch::Nobody => {}
             },
             Some(Trigger::Shot(w)) => {
-                let running = p.anim == Anim::Run;
+                let running = !drive_by && p.anim == Anim::Run;
                 if self.weapons.fire(w, x, y, layer, angle, running, None) {
                     self.shot = true;
                     if let Some(id) = crate::audio::snd::for_weapon(w) {

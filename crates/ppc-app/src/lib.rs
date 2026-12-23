@@ -1237,13 +1237,13 @@ impl App {
                 .as_ref()
                 .map_or_else(Default::default, |g| controls::PlayContext {
                     driving: g.world.doing == ppc_sim::world::Doing::Driving,
-                    driving_tank: g.world.driving_tank(),
+                    vehicle_aim: g.world.driving_tank() || g.world.can_drive_by(),
                 });
         if self.menu.is_none()
             && !pause_open
             && let Some(g) = &self.game
         {
-            let mode = if play_ctx.driving_tank {
+            let mode = if play_ctx.vehicle_aim {
                 touch_pad::Mode::Tank
             } else if play_ctx.driving {
                 touch_pad::Mode::Car

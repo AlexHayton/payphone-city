@@ -621,6 +621,8 @@ Each item is a checkbox in the milestone named, and is tracked in `docs/PARITY.m
 
 ## Decision log
 
+- 2026-12-23 — M7 Phase 5 / M11. The two side-fire paths documented in `docs/M6B_PROBES.md` support firing through the windows. Until measured in play, independent aim selects the nearer side, steering selects a side when there is no aim, and neutral input defaults to the driver's window. The pistol and machine gun retain their existing ammo rules. Exact controls, weapon eligibility, shot origin and ammo use still need comparison with London 1961.
+
 - 2026-12-21 — London best scores use distinct high bits in the existing chapter key. Checkpoint metadata retains the original section number. The optional `DBY1` tail records an active drive-by permission. Old saves default to disabled.
 
 Newest first. 
@@ -975,6 +977,8 @@ Each entry: date, decision, why.
 - **2026-11-20. Rust + wgpu (Metal native, WebGL2 web), one codebase.**
 
 ## Progress log
+
+- 2026-12-23 — M7 Phase 5 / M11. Mission-enabled drive-bys now fire sideways from either window. Modern mouse, gamepad and touch controls share vehicle aiming with the tank. Added a synthetic mission covering both switches across a checkpoint, window choice, ammo use and rocket exclusion. Both London packs passed the chapter checkpoint test. Complete mission playthroughs remain open.
 
 - 2026-12-21 — M11. Added the measured London timelines and five replay probes. See the London cutscene measurements in docs/M6B_PROBES.md. The 24-bit executable did not reach replay in the timing probe.
 
