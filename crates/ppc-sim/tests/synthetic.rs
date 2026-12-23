@@ -2477,6 +2477,75 @@ fn get_driver_info_pays_only_for_a_live_driver_and_valid_destination() {
 }
 
 #[test]
+fn london_drive_by_uses_both_windows_and_expires_after_reload() {
+    use ppc_sim::input::TwinStick;
+    use ppc_sim::weapons::weapon;
+
+    let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n-1\n\
+        0 PLAYER_DRIVE_BY 0 0 0 0 0\n1 SURVIVE 0 0 0 50 0\n\
+        2 PLAYER_DRIVE_BY_OFF 0 0 0 0 7\n3 DONOWT 0 0 0 0 0\n-1\n";
+    let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];
+    let mut b = CmpBuilder::new(1);
+    street(&mut b, 5..25, 5..25);
+    let fresh = || {
+        let mut w = world(&b, south(15, 15));
+        w.cars[0].doors[0].rpx = -24;
+        w.put_in_car(0, 15, 15, 128);
+        w.load_section(section);
+        assert!(w.start_mission());
+        w.arms.give(weapon::PISTOL, 3);
+        w
+    };
+    let mut w = fresh();
+    assert!(!w.can_drive_by());
+    run(&mut w, Buttons::NONE, 4);
+    assert!(w.can_drive_by());
+    let active = w.checkpoint().unwrap();
+    // Facing south, the right window is west. Independent aim overrides steering.
+    for (key, aim, heading) in [
+        (Buttons::NONE, None, 192),
+        (Buttons::LEFT, None, 64),
+        (Buttons::RIGHT, Some(40), 64),
+        (Buttons::LEFT, Some(220), 192),
+    ] {
+        let mut restored = fresh();
+        restored.restore_checkpoint(&active).unwrap();
+        assert_eq!(restored.hash(), w.hash());
+        let mut input = press(Buttons::FIRE.with(key, true));
+        input.twin_stick = aim.map(|angle| TwinStick {
+            aim_angle: Some(angle),
+            ..Default::default()
+        });
+        restored.step(input);
+        restored.step(input);
+        let shot = restored.weapons.shots.iter().find(|s| s.alive).unwrap();
+        assert_eq!(shot.heading, heading);
+        let car = &restored.driven.as_ref().unwrap().veh;
+        assert_eq!(shot.x > car.ox, heading == 64);
+        assert_eq!(restored.arms.ammo[weapon::PISTOL], 2);
+        run(&mut restored, Buttons::NONE, 120);
+        assert_eq!(restored.score.score, 7);
+        assert!(!restored.can_drive_by());
+        run(&mut restored, Buttons::FIRE, 30);
+        assert_eq!(restored.weapons.stats.fired, 1);
+        assert_eq!(restored.arms.ammo[weapon::PISTOL], 2);
+    }
+    w.arms.give(weapon::ROCKET, 1);
+    run(&mut w, Buttons::FIRE, 4);
+    assert_eq!(w.weapons.stats.fired, 0);
+    assert_eq!(w.arms.ammo[weapon::ROCKET], 1);
+    w.arms.give(weapon::MACHINE_GUN, 2);
+    for _ in 0..80 {
+        w.step(press(Buttons::FIRE));
+        if w.weapons.stats.fired == 5 {
+            break;
+        }
+    }
+    assert_eq!(w.weapons.stats.fired, 5);
+    assert_eq!(w.arms.ammo[weapon::MACHINE_GUN], 1);
+}
+
+#[test]
 fn freeze_timed_preserves_car_controls_across_a_checkpoint() {
     let text = "[1]\nT, 22, nyc.cmp, 0,\n1 1\n-1\n0 FREEZE_TIMED 130 -1 0 0 37\n-1\n";
     let section = &ppc_formats::mission::parse(text.as_bytes()).unwrap()[0];

@@ -57,7 +57,7 @@ pub enum InputDevice {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PlayContext {
     pub driving: bool,
-    pub driving_tank: bool,
+    pub vehicle_aim: bool,
 }
 
 /// On-screen aiming reticle drawn over gameplay in Modern mode.
@@ -768,7 +768,7 @@ impl Controls {
             if !e_used && self.held.contains(&KeyCode::KeyE) {
                 b.set(Buttons::ENTER, true);
             }
-            if self.mouse_fire && (!ctx.driving || ctx.driving_tank) {
+            if self.mouse_fire && (!ctx.driving || ctx.vehicle_aim) {
                 b.set(Buttons::FIRE, true);
             }
         }
@@ -843,7 +843,7 @@ impl Controls {
                     Buttons::HANDBRAKE,
                     b.contains(Buttons::HANDBRAKE) || gp.south || gp.rb,
                 );
-                if ctx.driving_tank {
+                if ctx.vehicle_aim {
                     let r_len_sq = gp.right_stick[0] * gp.right_stick[0]
                         + gp.right_stick[1] * gp.right_stick[1];
                     b.set(
@@ -884,7 +884,7 @@ impl Controls {
             } else if self.touch_move[0] > 0.25 {
                 b.set(Buttons::RIGHT, true);
             }
-            if ctx.driving_tank {
+            if ctx.vehicle_aim {
                 let t_len_sq =
                     self.touch_aim[0] * self.touch_aim[0] + self.touch_aim[1] * self.touch_aim[1];
                 if t_len_sq > 0.65 * 0.65 {
@@ -942,7 +942,7 @@ impl Controls {
 
         // Aim angle: priority is touch right stick > gamepad right stick > mouse cursor (when KBM active).
         let mut aim_angle = None;
-        if !ctx.driving || ctx.driving_tank {
+        if !ctx.driving || ctx.vehicle_aim {
             let touch_aim_sq =
                 self.touch_aim[0] * self.touch_aim[0] + self.touch_aim[1] * self.touch_aim[1];
             let gp_aim_sq =
@@ -976,7 +976,7 @@ impl Controls {
 
     /// Screen-space reticle descriptor for the overlay, when aiming in Modern mode.
     pub fn reticle(&self, ctx: PlayContext, size: (u32, u32)) -> Option<Reticle> {
-        if self.classic_controls || self.flying || (ctx.driving && !ctx.driving_tank) {
+        if self.classic_controls || self.flying || (ctx.driving && !ctx.vehicle_aim) {
             return None;
         }
         let firing = self.mouse_fire
@@ -1153,6 +1153,19 @@ mod tests {
         assert_eq!(ts.move_y, -127);
         assert_eq!(ts.aim_angle, Some(64));
 
+        // Only a tank or an enabled drive-by accepts mouse fire in a vehicle.
+        for vehicle_aim in [false, true] {
+            let input = c.input_for(PlayContext {
+                driving: true,
+                vehicle_aim,
+            });
+            assert_eq!(input.held(Buttons::FIRE), vehicle_aim);
+            assert_eq!(
+                input.twin_stick.unwrap().aim_angle,
+                vehicle_aim.then_some(64)
+            );
+        }
+
         // Modern driving with gamepad: RT gas, left stick X steers, no on-foot move vector.
         c.held.clear();
         c.mouse_fire = false;
@@ -1165,7 +1178,7 @@ mod tests {
         });
         let drive = c.input_for(PlayContext {
             driving: true,
-            driving_tank: false,
+            vehicle_aim: false,
         });
         assert!(drive.held(Buttons::UP));
         assert!(drive.held(Buttons::LEFT));
@@ -1182,7 +1195,7 @@ mod tests {
         });
         let tank = c.input_for(PlayContext {
             driving: true,
-            driving_tank: true,
+            vehicle_aim: true,
         });
         assert!(tank.held(Buttons::UP));
         assert!(tank.held(Buttons::FIRE));
