@@ -372,7 +372,7 @@ def main() -> int:
         if not near_road and adj_lot >= 2:
             lot_cands.append((x, y))
 
-    car_kinds = ("sedan", "taxi", "towncar", "muscle", "boxtruck")
+    car_kinds = ("sedan", "taxi", "towncar", "muscle", "boxtruck", "superbike", "chopper")
     for pt in sorted(lot_cands, key=lambda p: (h(p[0], p[1], 731), p[1], p[0])):
         if len(placed_by_cat["parked"]) >= 28:
             break

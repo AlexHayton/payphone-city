@@ -12580,7 +12580,7 @@ x0 = 168
 y0 = 28
 x1 = 175
 y1 = 29
-lid = "lsd_scurve"
+lid = "lsd_asphalt"
 dirs = ["E"]
 
 [[zone]]
@@ -12598,8 +12598,7 @@ x0 = 168
 y0 = 50
 x1 = 175
 y1 = 51
-lid = "lsd_scurve"
-lid_rotation = 1
+lid = "lsd_asphalt"
 dirs = ["W"]
 
 [[zone]]
@@ -12608,8 +12607,7 @@ x0 = 170
 y0 = 52
 x1 = 177
 y1 = 53
-lid = "lsd_scurve"
-lid_rotation = 2
+lid = "lsd_asphalt"
 dirs = ["E"]
 
 [[zone]]
@@ -12627,8 +12625,7 @@ x0 = 170
 y0 = 26
 x1 = 177
 y1 = 27
-lid = "lsd_scurve"
-lid_rotation = 3
+lid = "lsd_asphalt"
 dirs = ["W"]
 
 # LSD South S-Curve (y=176..203, sweeps east to x=174..177)
@@ -12638,7 +12635,7 @@ x0 = 168
 y0 = 178
 x1 = 175
 y1 = 179
-lid = "lsd_scurve"
+lid = "lsd_asphalt"
 dirs = ["E"]
 
 [[zone]]
@@ -12656,8 +12653,7 @@ x0 = 168
 y0 = 200
 x1 = 175
 y1 = 201
-lid = "lsd_scurve"
-lid_rotation = 1
+lid = "lsd_asphalt"
 dirs = ["W"]
 
 [[zone]]
@@ -12666,8 +12662,7 @@ x0 = 170
 y0 = 202
 x1 = 177
 y1 = 203
-lid = "lsd_scurve"
-lid_rotation = 2
+lid = "lsd_asphalt"
 dirs = ["E"]
 
 [[zone]]
@@ -12685,8 +12680,7 @@ x0 = 170
 y0 = 176
 x1 = 177
 y1 = 177
-lid = "lsd_scurve"
-lid_rotation = 3
+lid = "lsd_asphalt"
 dirs = ["W"]
 
 # LSD Chicago River Continuous Bridge (x=168..171, y=74..79)
@@ -60948,13 +60942,35 @@ lid_rotation = 2
 
 [[zone]]
 kind = "road"
+x0 = 170
+y0 = 26
+x1 = 171
+y1 = 26
+dirs = ["N", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 26
+x1 = 175
+y1 = 26
+dirs = ["W"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
 x0 = 176
 y0 = 26
 x1 = 177
 y1 = 26
 dirs = ["W"]
 merge_dirs = false
-lid = "lsd_scurve"
+lid = "road_intersection"
 lid_rotation = 3
 
 [[zone]]
@@ -61169,6 +61185,39 @@ lid_rotation = 2
 
 [[zone]]
 kind = "road"
+x0 = 170
+y0 = 27
+x1 = 171
+y1 = 27
+dirs = ["N", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 27
+x1 = 175
+y1 = 27
+dirs = ["W"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 176
+y0 = 27
+x1 = 177
+y1 = 27
+dirs = ["N", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
 x0 = 24
 y0 = 28
 x1 = 24
@@ -61354,6 +61403,38 @@ y1 = 28
 dirs = ["N"]
 merge_dirs = false
 lid = "road_lane"
+
+[[zone]]
+kind = "road"
+x0 = 168
+y0 = 28
+x1 = 168
+y1 = 28
+dirs = ["E", "S"]
+merge_dirs = false
+lid = "road_intersection_manhole"
+
+[[zone]]
+kind = "road"
+x0 = 169
+y0 = 28
+x1 = 169
+y1 = 28
+dirs = ["E", "S"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 1
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 28
+x1 = 173
+y1 = 28
+dirs = ["E"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 1
 
 [[zone]]
 kind = "road"
@@ -61582,7 +61663,19 @@ x1 = 169
 y1 = 29
 dirs = ["E"]
 merge_dirs = false
-lid = "lsd_scurve"
+lid = "road_intersection"
+lid_rotation = 1
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 29
+x1 = 173
+y1 = 29
+dirs = ["E"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 1
 
 [[zone]]
 kind = "road"
@@ -63113,28 +63206,6 @@ lid_rotation = 3
 kind = "road"
 x0 = 163
 y0 = 32
-x1 = 165
-y1 = 32
-dirs = ["W"]
-merge_dirs = false
-lid = "road_lane"
-lid_rotation = 3
-
-[[zone]]
-kind = "road"
-x0 = 166
-y0 = 32
-x1 = 166
-y1 = 32
-dirs = ["W"]
-merge_dirs = false
-lid = "road_lane_manhole"
-lid_rotation = 3
-
-[[zone]]
-kind = "road"
-x0 = 167
-y0 = 32
 x1 = 167
 y1 = 32
 dirs = ["W"]
@@ -64154,7 +64225,7 @@ x1 = 169
 y1 = 33
 dirs = ["E"]
 merge_dirs = false
-lid = "road_lane"
+lid = "road_lane_manhole"
 lid_rotation = 1
 
 [[zone]]
@@ -70305,8 +70376,41 @@ x1 = 168
 y1 = 50
 dirs = ["S"]
 merge_dirs = false
-lid = "lsd_scurve"
-lid_rotation = 1
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 169
+y0 = 50
+x1 = 169
+y1 = 50
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 50
+x1 = 173
+y1 = 50
+dirs = ["W"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 174
+y0 = 50
+x1 = 175
+y1 = 50
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
 
 [[zone]]
 kind = "road"
@@ -70545,8 +70649,41 @@ x1 = 168
 y1 = 51
 dirs = ["S"]
 merge_dirs = false
-lid = "lsd_scurve"
-lid_rotation = 1
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 169
+y0 = 51
+x1 = 169
+y1 = 51
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 51
+x1 = 173
+y1 = 51
+dirs = ["W"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 174
+y0 = 51
+x1 = 175
+y1 = 51
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
 
 [[zone]]
 kind = "road"
@@ -70801,6 +70938,27 @@ lid_rotation = 2
 
 [[zone]]
 kind = "road"
+x0 = 170
+y0 = 52
+x1 = 171
+y1 = 52
+dirs = ["E", "N"]
+merge_dirs = false
+lid = "road_intersection"
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 52
+x1 = 175
+y1 = 52
+dirs = ["E"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 1
+
+[[zone]]
+kind = "road"
 x0 = 176
 y0 = 52
 x1 = 176
@@ -71051,6 +71209,27 @@ dirs = ["S"]
 merge_dirs = false
 lid = "road_median_lane"
 lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 53
+x1 = 171
+y1 = 53
+dirs = ["E", "N"]
+merge_dirs = false
+lid = "road_intersection"
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 53
+x1 = 175
+y1 = 53
+dirs = ["E"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 1
 
 [[zone]]
 kind = "road"
@@ -71375,22 +71554,12 @@ lid_rotation = 3
 kind = "road"
 x0 = 168
 y0 = 54
-x1 = 168
+x1 = 169
 y1 = 54
 dirs = ["S", "W"]
 merge_dirs = false
 lid = "road_intersection"
 lid_rotation = 2
-
-[[zone]]
-kind = "road"
-x0 = 169
-y0 = 54
-x1 = 169
-y1 = 54
-dirs = ["S", "W"]
-merge_dirs = false
-lid = "road_intersection_manhole"
 
 [[zone]]
 kind = "road"
@@ -116316,13 +116485,35 @@ lid_rotation = 2
 
 [[zone]]
 kind = "road"
+x0 = 170
+y0 = 176
+x1 = 171
+y1 = 176
+dirs = ["N", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 176
+x1 = 175
+y1 = 176
+dirs = ["W"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
 x0 = 176
 y0 = 176
 x1 = 177
 y1 = 176
 dirs = ["W"]
 merge_dirs = false
-lid = "lsd_scurve"
+lid = "road_intersection"
 lid_rotation = 3
 
 [[zone]]
@@ -117336,6 +117527,38 @@ lid_rotation = 1
 
 [[zone]]
 kind = "road"
+x0 = 170
+y0 = 177
+x1 = 171
+y1 = 177
+dirs = ["E", "N", "W"]
+merge_dirs = false
+lid = "road_intersection"
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 177
+x1 = 175
+y1 = 177
+dirs = ["W"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 176
+y0 = 177
+x1 = 177
+y1 = 177
+dirs = ["N", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
 x0 = 24
 y0 = 178
 x1 = 24
@@ -117562,6 +117785,28 @@ dirs = ["N"]
 merge_dirs = false
 lid = "road_crosswalk_stop"
 traffic_hint = 1
+
+[[zone]]
+kind = "road"
+x0 = 168
+y0 = 178
+x1 = 169
+y1 = 178
+dirs = ["E", "S"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 1
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 178
+x1 = 173
+y1 = 178
+dirs = ["E"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 1
 
 [[zone]]
 kind = "road"
@@ -117811,7 +118056,19 @@ x1 = 169
 y1 = 179
 dirs = ["E"]
 merge_dirs = false
-lid = "lsd_scurve"
+lid = "road_intersection"
+lid_rotation = 1
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 179
+x1 = 173
+y1 = 179
+dirs = ["E"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 1
 
 [[zone]]
 kind = "road"
@@ -124914,8 +125171,41 @@ x1 = 168
 y1 = 200
 dirs = ["S"]
 merge_dirs = false
-lid = "lsd_scurve"
-lid_rotation = 1
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 169
+y0 = 200
+x1 = 169
+y1 = 200
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 200
+x1 = 173
+y1 = 200
+dirs = ["W"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 174
+y0 = 200
+x1 = 175
+y1 = 200
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
 
 [[zone]]
 kind = "road"
@@ -125154,8 +125444,41 @@ x1 = 168
 y1 = 201
 dirs = ["S"]
 merge_dirs = false
-lid = "lsd_scurve"
-lid_rotation = 1
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 169
+y0 = 201
+x1 = 169
+y1 = 201
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 201
+x1 = 173
+y1 = 201
+dirs = ["W"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 3
+
+[[zone]]
+kind = "road"
+x0 = 174
+y0 = 201
+x1 = 175
+y1 = 201
+dirs = ["S", "W"]
+merge_dirs = false
+lid = "road_intersection"
+lid_rotation = 2
 
 [[zone]]
 kind = "road"
@@ -125410,6 +125733,27 @@ lid_rotation = 2
 
 [[zone]]
 kind = "road"
+x0 = 170
+y0 = 202
+x1 = 171
+y1 = 202
+dirs = ["E", "N"]
+merge_dirs = false
+lid = "road_intersection"
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 202
+x1 = 175
+y1 = 202
+dirs = ["E"]
+merge_dirs = false
+lid = "road_median_lane"
+lid_rotation = 1
+
+[[zone]]
+kind = "road"
 x0 = 176
 y0 = 202
 x1 = 176
@@ -125658,6 +126002,37 @@ dirs = ["S"]
 merge_dirs = false
 lid = "road_median_lane"
 lid_rotation = 2
+
+[[zone]]
+kind = "road"
+x0 = 170
+y0 = 203
+x1 = 170
+y1 = 203
+dirs = ["E", "N"]
+merge_dirs = false
+lid = "road_intersection_manhole"
+
+[[zone]]
+kind = "road"
+x0 = 171
+y0 = 203
+x1 = 171
+y1 = 203
+dirs = ["E", "N"]
+merge_dirs = false
+lid = "road_intersection"
+
+[[zone]]
+kind = "road"
+x0 = 172
+y0 = 203
+x1 = 175
+y1 = 203
+dirs = ["E"]
+merge_dirs = false
+lid = "road_oneway_r"
+lid_rotation = 1
 
 [[zone]]
 kind = "road"
@@ -202048,22 +202423,6 @@ pixels = true
 rotation = 256
 
 [[object]]
-x = 7954
-y = 3360
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
-x = 6112
-y = 4498
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 5870
 y = 6688
 z = 3
@@ -202248,6 +202607,14 @@ pixels = true
 rotation = 0
 
 [[object]]
+x = 5522
+y = 4256
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 768
+
+[[object]]
 x = 7954
 y = 1888
 z = 3
@@ -202288,14 +202655,6 @@ pixels = true
 rotation = 512
 
 [[object]]
-x = 5600
-y = 4498
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
-
-[[object]]
 x = 9120
 y = 8174
 z = 3
@@ -202320,28 +202679,12 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 4078
-y = 4256
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 256
-
-[[object]]
 x = 6034
 y = 9888
 z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
-
-[[object]]
-x = 7790
-y = 2912
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 256
 
 [[object]]
 x = 4704
@@ -202552,6 +202895,14 @@ pixels = true
 rotation = 768
 
 [[object]]
+x = 8558
+y = 3360
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
+
+[[object]]
 x = 8480
 y = 5486
 z = 3
@@ -202744,14 +203095,6 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 6034
-y = 3296
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
 x = 6880
 y = 6382
 z = 3
@@ -202822,6 +203165,14 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 512
+
+[[object]]
+x = 4242
+y = 4256
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 768
 
 [[object]]
 x = 3168
@@ -202960,6 +203311,14 @@ pixels = true
 rotation = 0
 
 [[object]]
+x = 2926
+y = 4640
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
+
+[[object]]
 x = 4078
 y = 2912
 z = 3
@@ -202986,6 +203345,14 @@ rotation = 512
 [[object]]
 x = 9262
 y = 9824
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
+
+[[object]]
+x = 7022
+y = 4640
 z = 3
 kind = "hydrant"
 pixels = true
@@ -203062,14 +203429,6 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 768
-
-[[object]]
-x = 8416
-y = 3218
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 512
 
 [[object]]
 x = 6034
@@ -203320,14 +203679,6 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 6034
-y = 2912
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 768
-
-[[object]]
 x = 9262
 y = 14048
 z = 3
@@ -203512,14 +203863,6 @@ pixels = true
 rotation = 512
 
 [[object]]
-x = 6432
-y = 3054
-z = 3
-kind = "hydrant"
-pixels = true
-rotation = 0
-
-[[object]]
 x = 2656
 y = 13806
 z = 3
@@ -203566,6 +203909,38 @@ z = 3
 kind = "hydrant"
 pixels = true
 rotation = 0
+
+[[object]]
+x = 7790
+y = 8672
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
+
+[[object]]
+x = 7790
+y = 5280
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
+
+[[object]]
+x = 1518
+y = 7328
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 256
+
+[[object]]
+x = 4896
+y = 12690
+z = 3
+kind = "hydrant"
+pixels = true
+rotation = 512
 
 [[object]]
 x = 11424
@@ -203904,20 +204279,20 @@ pixels = true
 rotation = 256
 
 [[object]]
-x = 6240
-y = 3050
-z = 3
-kind = "bench"
-pixels = true
-rotation = 0
-
-[[object]]
 x = 4320
 y = 12522
 z = 3
 kind = "bench"
 pixels = true
 rotation = 0
+
+[[object]]
+x = 5354
+y = 4576
+z = 3
+kind = "bench"
+pixels = true
+rotation = 256
 
 [[object]]
 x = 4000
@@ -204192,14 +204567,6 @@ pixels = true
 rotation = 768
 
 [[object]]
-x = 6112
-y = 4330
-z = 3
-kind = "bench"
-pixels = true
-rotation = 0
-
-[[object]]
 x = 2272
 y = 2198
 z = 3
@@ -204218,14 +204585,6 @@ rotation = 256
 [[object]]
 x = 7584
 y = 11242
-z = 3
-kind = "bench"
-pixels = true
-rotation = 0
-
-[[object]]
-x = 8352
-y = 3050
 z = 3
 kind = "bench"
 pixels = true
@@ -204528,6 +204887,22 @@ pixels = true
 rotation = 768
 
 [[object]]
+x = 10784
+y = 11542
+z = 3
+kind = "bench"
+pixels = true
+rotation = 512
+
+[[object]]
+x = 6112
+y = 9238
+z = 3
+kind = "bench"
+pixels = true
+rotation = 512
+
+[[object]]
 x = 2926
 y = 5344
 z = 3
@@ -204906,22 +205281,6 @@ rotation = 256
 [[object]]
 x = 7790
 y = 9632
-z = 3
-kind = "trashcan_lid"
-pixels = true
-rotation = 256
-
-[[object]]
-x = 7790
-y = 5280
-z = 3
-kind = "trashcan"
-pixels = true
-rotation = 256
-
-[[object]]
-x = 7790
-y = 5280
 z = 3
 kind = "trashcan_lid"
 pixels = true
@@ -205406,6 +205765,22 @@ z = 3
 kind = "trashcan_lid"
 pixels = true
 rotation = 768
+
+[[object]]
+x = 7790
+y = 12256
+z = 3
+kind = "trashcan"
+pixels = true
+rotation = 256
+
+[[object]]
+x = 7790
+y = 12256
+z = 3
+kind = "trashcan_lid"
+pixels = true
+rotation = 256
 
 [[object]]
 x = 77
@@ -205742,22 +206117,6 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 3424
-y = 7008
-z = 3
-kind = "trashcan"
-pixels = true
-rotation = 0
-
-[[object]]
-x = 3424
-y = 7008
-z = 3
-kind = "trashcan_lid"
-pixels = true
-rotation = 0
-
-[[object]]
 x = 126
 y = 63
 z = 3
@@ -205922,22 +206281,6 @@ pixels = true
 rotation = 0
 
 [[object]]
-x = 3424
-y = 7648
-z = 3
-kind = "trashcan"
-pixels = true
-rotation = 0
-
-[[object]]
-x = 3424
-y = 7648
-z = 3
-kind = "trashcan_lid"
-pixels = true
-rotation = 0
-
-[[object]]
 x = 53
 y = 104
 z = 3
@@ -205980,13 +206323,6 @@ kind = "barrel"
 rotation = 0
 
 [[object]]
-x = 117
-y = 45
-z = 3
-kind = "crate"
-rotation = 0
-
-[[object]]
 x = 140
 y = 201
 z = 3
@@ -206026,6 +206362,36 @@ x = 100
 y = 168
 z = 3
 kind = "barrel"
+rotation = 0
+
+[[object]]
+x = 67
+y = 230
+z = 3
+kind = "crate"
+rotation = 0
+
+[[object]]
+x = 140
+y = 89
+z = 3
+kind = "dumpster"
+rotation = 0
+
+[[object]]
+x = 4960
+y = 1696
+z = 3
+kind = "trashcan"
+pixels = true
+rotation = 0
+
+[[object]]
+x = 4960
+y = 1696
+z = 3
+kind = "trashcan_lid"
+pixels = true
 rotation = 0
 
 [[object]]
@@ -206095,7 +206461,7 @@ rotation = 0
 x = 104
 y = 171
 z = 3
-kind = "muscle"
+kind = "boxtruck"
 remap = 5
 rotation = 256
 
@@ -206103,23 +206469,23 @@ rotation = 256
 x = 30
 y = 136
 z = 3
-kind = "sedan"
-remap = 3
+kind = "taxi"
+remap = 0
 rotation = 768
 
 [[object]]
 x = 29
 y = 131
 z = 3
-kind = "taxi"
-remap = 0
+kind = "sedan"
+remap = 8
 rotation = 768
 
 [[object]]
 x = 34
 y = 136
 z = 3
-kind = "towncar"
+kind = "chopper"
 remap = 9
 rotation = 0
 
@@ -206127,7 +206493,7 @@ rotation = 0
 x = 205
 y = 182
 z = 3
-kind = "muscle"
+kind = "superbike"
 remap = 3
 rotation = 256
 
@@ -206135,7 +206501,7 @@ rotation = 256
 x = 90
 y = 222
 z = 3
-kind = "boxtruck"
+kind = "superbike"
 remap = 3
 rotation = 0
 
@@ -206143,7 +206509,7 @@ rotation = 0
 x = 38
 y = 36
 z = 3
-kind = "towncar"
+kind = "muscle"
 remap = 3
 rotation = 768
 
@@ -206151,7 +206517,7 @@ rotation = 768
 x = 42
 y = 106
 z = 3
-kind = "boxtruck"
+kind = "superbike"
 remap = 8
 rotation = 0
 
@@ -206159,7 +206525,7 @@ rotation = 0
 x = 30
 y = 105
 z = 3
-kind = "taxi"
+kind = "superbike"
 remap = 0
 rotation = 0
 
@@ -206183,7 +206549,7 @@ rotation = 256
 x = 33
 y = 140
 z = 3
-kind = "sedan"
+kind = "towncar"
 remap = 1
 rotation = 256
 
@@ -206191,7 +206557,7 @@ rotation = 256
 x = 43
 y = 136
 z = 3
-kind = "boxtruck"
+kind = "chopper"
 remap = 5
 rotation = 256
 
@@ -206199,15 +206565,15 @@ rotation = 256
 x = 204
 y = 186
 z = 3
-kind = "boxtruck"
-remap = 8
+kind = "taxi"
+remap = 0
 rotation = 512
 
 [[object]]
 x = 120
 y = 29
 z = 3
-kind = "muscle"
+kind = "chopper"
 remap = 3
 rotation = 768
 
@@ -206223,7 +206589,7 @@ rotation = 512
 x = 32
 y = 56
 z = 3
-kind = "sedan"
+kind = "chopper"
 remap = 5
 rotation = 768
 
@@ -206239,7 +206605,7 @@ rotation = 512
 x = 143
 y = 189
 z = 3
-kind = "boxtruck"
+kind = "sedan"
 remap = 10
 rotation = 512
 
@@ -206247,23 +206613,31 @@ rotation = 512
 x = 148
 y = 220
 z = 3
-kind = "taxi"
-remap = 0
+kind = "chopper"
+remap = 8
 rotation = 0
+
+[[object]]
+x = 39
+y = 112
+z = 3
+kind = "superbike"
+remap = 6
+rotation = 256
 
 [[object]]
 x = 43
 y = 110
 z = 3
-kind = "muscle"
-remap = 3
+kind = "taxi"
+remap = 0
 rotation = 512
 
 [[object]]
 x = 35
 y = 131
 z = 3
-kind = "sedan"
+kind = "superbike"
 remap = 4
 rotation = 256
 

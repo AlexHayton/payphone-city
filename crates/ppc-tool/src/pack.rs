@@ -1461,6 +1461,46 @@ fn vehicle_spec(name: &str) -> VehicleSpec {
             radio: 1,
             sound_fn: 1,
         },
+        "superbike" => VehicleSpec {
+            model: 25,
+            vtype: 3,
+            vert: 8,
+            max_speed: 42,
+            min_speed: -6,
+            mass_kg: 5,
+            moment: 650,
+            thrust_tenths: 95,
+            adh_x: 5600,
+            adh_y: 42000,
+            handbrake: 24000,
+            turn_ratio: 13,
+            cy: -2,
+            value: 4500,
+            engine: 0,
+            horn: 3,
+            radio: 3,
+            sound_fn: 0,
+        },
+        "chopper" => VehicleSpec {
+            model: 26,
+            vtype: 3,
+            vert: 8,
+            max_speed: 32,
+            min_speed: -5,
+            mass_kg: 7,
+            moment: 1050,
+            thrust_tenths: 86,
+            adh_x: 6800,
+            adh_y: 44000,
+            handbrake: 26000,
+            turn_ratio: 10,
+            cy: -1,
+            value: 3200,
+            engine: 0,
+            horn: 1,
+            radio: 1,
+            sound_fn: 0,
+        },
         _ => vehicle_spec("boxtruck"),
     }
 }
@@ -1637,10 +1677,20 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
             horn: spec.horn,
             sound_function: spec.sound_fn,
             fast_change: 0,
-            doors: {
+            doors: if spec.vtype == 3 {
+                Vec::new()
+            } else {
+                // `rpy` is longitudinal (+ forward toward nose, source px);
+                // `rpx` is lateral (+ driver's left for US LHD, source px, outside the body edge).
+                let front_rpy: i16 = match name {
+                    "boxtruck" => 16,
+                    "bus" | "fireengine" => 17,
+                    _ => -3,
+                };
+                let side_rpx: i16 = w / 2 + 8;
                 let mut doors = vec![CarDoor {
-                    rpy: -(w / 2 - 2),
-                    rpx: 4,
+                    rpy: front_rpy,
+                    rpx: side_rpx,
                     object: 9,
                     delta: 6,
                 }];
@@ -1656,8 +1706,8 @@ fn pack_style(src_dir: &Path, gtadata: &Path) -> Result<usize> {
                         | "ambulance"
                 ) {
                     doors.push(CarDoor {
-                        rpy: -(w / 2 - 2),
-                        rpx: -10,
+                        rpy: front_rpy - 14,
+                        rpx: side_rpx,
                         object: 9,
                         delta: 7,
                     });
@@ -3033,6 +3083,8 @@ fn object_kind_and_is_car(v: &toml::Value) -> Result<(u8, bool)> {
         "ambulance" => (5, true),
         "towncar" => (18, true),
         "sedan" => (22, true),
+        "superbike" => (25, true),
+        "chopper" => (26, true),
         "fedvan" => (29, true),
         "muscle" => (31, true),
         "fireengine" => (42, true),
@@ -4339,7 +4391,7 @@ mod tests {
         };
         let src = FsSource::new(&dist);
         let style = Style::parse(&src.read("GTADATA/STYLE001.G24").unwrap()).unwrap();
-        assert_eq!(style.cars.len(), 10);
+        assert_eq!(style.cars.len(), 12);
 
         struct Stats {
             model: u8,
@@ -4429,8 +4481,9 @@ mod tests {
 
         // Strict top-speed hierarchy:
         // bus (1) < boxtruck (3) < fedvan (29) < fireengine (42) < sedan (22)
-        // < taxi (70) < ambulance (5) < towncar (18) < cpd (4) < muscle (31).
-        let order = [1u8, 3, 29, 42, 22, 70, 5, 18, 4, 31];
+        // < taxi (70) < ambulance (5) < towncar (18) < chopper (26) < cpd (4)
+        // < muscle (31) < superbike (25).
+        let order = [1u8, 3, 29, 42, 22, 70, 5, 18, 26, 4, 31, 25];
         for win in order.windows(2) {
             let lo = &by_model[&win[0]].1;
             let hi = &by_model[&win[1]].1;
@@ -4513,6 +4566,53 @@ mod tests {
         assert_ne!(sedan_ci.thrust, taxi_ci.thrust);
         assert_ne!(sedan_ci.turn_ratio, taxi_ci.turn_ratio);
         assert_ne!(sedan_ci.tyre_adhesion_y, taxi_ci.tyre_adhesion_y);
+
+        // Both motorbikes use CLASS_BIKE (3), have no car doors, and turn nimbly.
+        let superbike_ci = &by_model[&25].0;
+        let chopper_ci = &by_model[&26].0;
+        assert_eq!(superbike_ci.vtype, 3);
+        assert_eq!(chopper_ci.vtype, 3);
+        assert!(superbike_ci.doors.is_empty());
+        assert!(chopper_ci.doors.is_empty());
+        assert!(
+            by_model[&25].1.circle_blocks < muscle.circle_blocks,
+            "superbike ({:.2}) should turn tighter than muscle ({:.2})",
+            by_model[&25].1.circle_blocks,
+            muscle.circle_blocks
+        );
+
+        // Every car with doors has its door_point strictly outside its hull (so cops
+        // can reach the door to arrest and the player walks up beside the door, not inside).
+        for ci in &style.cars {
+            if ci.vtype == ppc_sim::vehicle::CLASS_BIKE {
+                continue;
+            }
+            let d = ci.doors.first().expect("car should have a driver door");
+            assert!(
+                d.rpx > ci.width / 2,
+                "model {} door rpx ({}) must sit outside half-width ({})",
+                ci.model,
+                d.rpx,
+                ci.width / 2
+            );
+            let (dx, dy) = ppc_sim::cars::door_point(ci, 0, 0, 0);
+            assert!(
+                !ppc_sim::cars::body_hit(
+                    0,
+                    0,
+                    0,
+                    i32::from(ci.length >> 1) / 2,
+                    i32::from(ci.width >> 1) / 2,
+                    dx,
+                    dy,
+                    1,
+                ),
+                "model {} door_point ({},{}) lies inside its own collision hull",
+                ci.model,
+                dx >> 16,
+                dy >> 16
+            );
+        }
     }
 
     #[test]

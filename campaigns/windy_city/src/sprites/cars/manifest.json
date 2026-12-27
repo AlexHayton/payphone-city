@@ -436,6 +436,24 @@
         "fireengine_delta_11_lightbar1.png",
         "fireengine_delta_12_lightbar2.png"
       ]
+    },
+    {
+      "name": "superbike",
+      "file": "superbike.png",
+      "width": 16,
+      "height": 44,
+      "facing": "south",
+      "remappable": true,
+      "deltas": []
+    },
+    {
+      "name": "chopper",
+      "file": "chopper.png",
+      "width": 18,
+      "height": 48,
+      "facing": "south",
+      "remappable": true,
+      "deltas": []
     }
   ],
   "train": [
