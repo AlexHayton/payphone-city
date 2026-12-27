@@ -121,6 +121,33 @@ that the original uses the same rules.
   officers and pending exits against dispatch demand. Tests cover a blocked
   driver door, a courtyard gate and a cancelled exit.
 
+### 7. Drive like the original at close quarters
+
+Based on one recorded NYC chase. See "A recorded chase" in the
+[probe notes](M6B_PROBES.md). Distances and times are fitted by eye.
+The code is in [skid.rs](../crates/ppc-sim/src/traffic/pursuit/skid.rs).
+
+- [x] Skid to a stop about two blocks from a player who slows, with the tail
+  swinging out and tyre marks. A player who has sat still for 25 ticks still
+  gets the measured stop at the five-block edge.
+- [x] Pass a crawling player when the next lane is clear, then skid to a stop
+  across the lane ahead. Stop behind when it is not.
+- [x] Skid through a half turn after overshooting, only on a wide, clear road
+  and at most once in 500 ticks. Otherwise go round as before.
+- [x] Keep officers running at a moving car while they fire, up to 192 px.
+- [x] Knock a police car askew on its first hard hit from behind, then let it
+  recover. Keep the steady shove against a coasting car.
+- [x] Save slides, passes and cooldowns in the optional `SKD1` checkpoint tail
+  and include them in the simulation hash. Older saves still load.
+- [ ] Measure skid length, delays and the hit in DOSBox-X.
+- [x] Raise chase speed. Police reach 9.6, 10.7, 11.9 and 13.0 blocks per
+  second at one to four heads. They used to reach about 5 at four heads. The
+  original's hunter reached 13.5, and the player's cars here reach 6 to 16,
+  so the fastest cars can still outrun them.
+- [ ] Measure police acceleration in the original.
+
+Arrests and reinforcements are unchanged, by the owner's choice.
+
 ## Acceptance checks
 
 - [x] Replace the private replay baseline in the synthetic suite with a same-level arrival,
@@ -138,3 +165,8 @@ that the original uses the same rules.
   civilian traffic. On this machine the release replay measured a median
   simulation step of 0.110 ms, 1.138 ms at the 99th percentile and a
   maximum of 1.184 ms. This excludes rendering.
+- [x] Chase the player down four long streets in each 1997 city at all four
+  wanted levels (48 runs, before chase speed was raised): 76 skid stops, 9 passes of which 3 finished
+  ahead of him, 4 skidding turns and no hard hit. No car slid into a building
+  or the water. Native and WebAssembly runs agreed on 3,735 hashes across
+  49 scripts.

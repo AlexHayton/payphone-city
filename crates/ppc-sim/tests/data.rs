@@ -1474,3 +1474,107 @@ fn sanb_traffic_rests_on_ramps() {
     );
     assert!(seen > 0, "no traffic crossed a ramp");
 }
+
+/// The long straight streets of a map, three lanes wide or more: the middle
+/// block of the near end and the heading along it. At most `most`, well apart.
+fn long_streets(map: &ppc_sim::map::SimMap, len: i32, most: usize) -> Vec<(i32, i32, i32)> {
+    use ppc_sim::map::ground::ROAD;
+    let mut out: Vec<(i32, i32, i32)> = Vec::new();
+    for by in (4..250 - len).step_by(3) {
+        for bx in (4..250 - len).step_by(3) {
+            for (dx, dy, face) in [(1, 0, 64), (0, 1, 128)] {
+                let road = map.stand_layer(bx, by).is_some_and(|z| {
+                    (0..len).all(|k| {
+                        (-1..=1).all(|a| {
+                            let (x, y) = (bx + dx * k + dy * a, by + dy * k + dx * a);
+                            map.stand_layer(x, y) == Some(z) && map.nav_ground(x, y, z) == ROAD
+                        })
+                    })
+                });
+                let apart = |o: &(i32, i32, i32)| (o.0 - bx).abs().max((o.1 - by).abs()) > 24;
+                if road && out.len() < most && out.iter().all(apart) {
+                    out.push((bx, by, face));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Police chases down long streets in the three cities at every wanted level,
+/// with him driving, crawling and stopping by turns: chasers skid and get out
+/// to him, and none slides into a building or the water.
+#[test]
+#[ignore = "needs game data (cargo data-test)"]
+fn police_skid_in_every_city_and_stay_on_the_ground() {
+    use ppc_sim::map::ground;
+    let src = data();
+    let (mut skids, mut outs) = (0, 0);
+    for section in [1, 102, 202] {
+        let l = level_for(&src, Dataset::Gta, section);
+        let mut w = level_world(
+            l.map,
+            l.cars,
+            &l.files.mission,
+            true,
+            SimView::GAME,
+            None,
+            true,
+        )
+        .unwrap();
+        let start = w.checkpoint().unwrap();
+        let streets = long_streets(&w.map, 24, 4);
+        assert!(!streets.is_empty(), "section {section}");
+        let (mut s, mut o, mut turns) = (0, 0, 0);
+        for (i, &(bx, by, face)) in streets.iter().enumerate() {
+            for level in 1..=4 {
+                w.restore_checkpoint(&start).unwrap();
+                w.put_in_car(0, bx, by, face);
+                let mut sliding = std::collections::BTreeSet::new();
+                let mut parked = std::collections::BTreeSet::new();
+                for t in 0..1100u32 {
+                    w.score.force_level(level);
+                    // px a tick, 16.16; his car moves two ticks' worth at once.
+                    let pace = match t % 550 {
+                        0..=299 => 5 << 15,
+                        300..=399 => 1 << 16,
+                        _ => 0,
+                    };
+                    let v = w
+                        .driven
+                        .as_ref()
+                        .map_or(0, |d| d.veh.vx.abs().max(d.veh.vy.abs()) / 2);
+                    let b = match pace {
+                        _ if v < pace => Buttons::UP,
+                        _ => Buttons::NONE,
+                    };
+                    w.step(TickInput::new(b));
+                    for c in w.traffic.live().filter(|c| c.model == 4) {
+                        if c.cop == 2 && c.knock > 0 {
+                            s += i32::from(sliding.insert(c.serial));
+                            let (x, y) = c.block();
+                            let g = w.map.nav_ground(x, y, c.layer);
+                            assert!(
+                                !matches!(g, ground::BUILDING | ground::WATER),
+                                "section {section} street {i} level {level} tick {t}: on {g} at ({x},{y})"
+                            );
+                        } else {
+                            sliding.remove(&c.serial);
+                        }
+                        if c.abandoned && c.cop == 0 {
+                            o += i32::from(parked.insert(c.serial));
+                        }
+                    }
+                }
+                turns += w.traffic.stat_cop_uturns;
+            }
+        }
+        println!(
+            "section {section}: {} streets, {s} slides, {o} cars left by their drivers, {turns} turns",
+            streets.len()
+        );
+        skids += s;
+        outs += o;
+    }
+    assert!(skids > 0 && outs > 0, "{skids} slides, {outs} left");
+}

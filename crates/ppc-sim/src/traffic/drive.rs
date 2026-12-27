@@ -313,6 +313,12 @@ impl Traffic {
         if c.knock > 0 && sp >= KNOCK_REST {
             return;
         }
+        self.settle(map, idx, sp);
+    }
+
+    /// The end of a slide: put car `idx` back on a lane, rolling at `sp`.
+    pub(super) fn settle(&mut self, map: &SimMap, idx: usize, sp: i64) {
+        let c = &mut self.cars[idx];
         c.knock = 0;
         c.kvx = 0;
         c.kvy = 0;
@@ -1055,6 +1061,10 @@ impl Traffic {
         let len = world_len(info);
 
         if self.cars[idx].knock > 0 {
+            if self.skid_step(map, cars, idx) {
+                self.car_layer_track(map, idx);
+                return;
+            }
             self.knock_step(map, cars, idx);
             let c = &mut self.cars[idx];
             if c.abandoned && c.knock == 0 {
@@ -1170,12 +1180,24 @@ impl Traffic {
             // if he sat still while it was far (owner, in the original).
             let c = &self.cars[idx];
             let police = c.cop == 2 && c.hunt == 0 && !c.mdest_on;
-            let exit = if police && c.layer == self.pl_layer && (stop_foot || stop_car) {
+            if police && self.pass_step(map, cars, idx) {
+                return;
+            }
+            // Driving up his street to a man who has only just slowed, it
+            // keeps its foot down and skids to a stop beside him. One who
+            // has sat still gets the stop at the edge of the reach.
+            let c = &self.cars[idx];
+            let closing = police && stop_car && !in_path && self.closes_in(idx);
+            let exit = if police && !closing && c.layer == self.pl_layer && (stop_foot || stop_car)
+            {
                 self.exit_point(map, cars, idx)
             } else {
                 None
             };
             if police && c.layer == self.pl_layer && (exit.is_some() || in_path) {
+                if self.skid_stop(map, cars, idx) {
+                    return;
+                }
                 let c = &mut self.cars[idx];
                 if c.speed > c.brake {
                     c.speed -= c.brake;
@@ -1198,6 +1220,9 @@ impl Traffic {
                     self.cars[idx].cop = 3;
                     self.cars[idx].abandoned = true;
                 }
+                return;
+            }
+            if police && self.skid_turn(map, cars, idx) {
                 return;
             }
             if police && self.drive_pursuit(map, cars, idx) {
@@ -2153,6 +2178,10 @@ impl Traffic {
                 }
                 move_face = if !self.is_junction(bx, by, layer) {
                     Self::steer_along_line(&mut self.cars[idx]).0
+                } else if self.cars[idx].cop == 2 {
+                    // A skid may leave it slanted in a junction, where there
+                    // is no lane to steer by.
+                    Self::straighten(&mut self.cars[idx])
                 } else {
                     self.cars[idx].face
                 };

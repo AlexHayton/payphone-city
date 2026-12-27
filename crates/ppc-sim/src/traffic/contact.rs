@@ -551,6 +551,8 @@ impl Traffic {
             out.dpx -= sx.clamp(-cap, cap);
             out.dpy -= sy.clamp(-cap, cap);
 
+            // The first hard bump on a man driving on knocks a cop askew.
+            let bumped = self.skids.askew(o, (nx, ny));
             // An impulse only for a pair still closing, and once a contact.
             let vrel = ((((pvx - ovx) >> 8) * nx) + (((pvy - ovy) >> 8) * ny)) >> 6;
             if vrel <= 0 || o.hit_latch != 0 {
@@ -580,7 +582,9 @@ impl Traffic {
                 )
             };
             let inertia = i64::from(oi.moment).max(1);
-            if o.cop == 2 || o.hunt != 0 {
+            if bumped {
+                // It is sliding already.
+            } else if o.cop == 2 || o.hunt != 0 {
                 // A chaser is not knocked loose (the original, probed on a long
                 // road, `docs/M6B_PROBES.md`): its speed collapses to the car's at
                 // the touch, then it keeps its foot down and shoves him along,

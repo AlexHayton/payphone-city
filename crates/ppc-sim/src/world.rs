@@ -507,6 +507,10 @@ macro_rules! checkpoint_fields {
                     bytes.extend_from_slice(b"CHS1");
                     bincode::options().serialize_into(&mut bytes, &self.traffic.pursuits)?;
                 }
+                if !self.traffic.skids.is_empty() {
+                    bytes.extend_from_slice(b"SKD1");
+                    bincode::options().serialize_into(&mut bytes, &self.traffic.skids)?;
+                }
                 // Fire hydrants (optional tag so classic checkpoints remain compatible).
                 if !self.hydrants.h.is_empty() {
                     bytes.extend_from_slice(b"HYD1");
@@ -655,6 +659,10 @@ macro_rules! checkpoint_fields {
                 }
                 if let Some(mut tail) = input.strip_prefix(b"CHS1") {
                     self.traffic.pursuits = codec.deserialize_from(&mut tail)?;
+                    input = tail;
+                }
+                if let Some(mut tail) = input.strip_prefix(b"SKD1") {
+                    self.traffic.skids = codec.deserialize_from(&mut tail)?;
                     input = tail;
                 }
                 self.hydrants = Hydrants::from_map(&self.map);

@@ -2950,7 +2950,13 @@ impl Peds {
             p.pulling = 0;
             p.arrest = false;
             p.angle = angle_to(p.x, p.y, self.pl_x, self.pl_y);
-            p.speed = 0;
+            // In GTA8 he runs after the car as he fires, while it is in range
+            // (docs/M6B_PROBES.md, the recorded chase). A roadblock's stay put.
+            p.speed = if !p.post && (41..=192).contains(&d) {
+                3
+            } else {
+                0
+            };
             if p.cop_cool == 0 && d <= 192 {
                 p.shoot_req = true;
                 p.shoot_angle = p.angle;

@@ -8,22 +8,22 @@ use std::collections::BinaryHeap;
 #[cfg(test)]
 mod tests;
 
-fn angle(x: i64, y: i64) -> i32 {
+pub(super) fn angle(x: i64, y: i64) -> i32 {
     (dir16((x >> 8) as i32, (y >> 8) as i32) >> 16) & 255
 }
-fn delta(a: i32, b: i32) -> i32 {
+pub(super) fn delta(a: i32, b: i32) -> i32 {
     ((a - b + 128) & 255) - 128
 }
 
 #[derive(Clone, Copy)]
-struct Body<'a> {
+pub(super) struct Body<'a> {
     map: &'a SimMap,
     hl: i32,
     hw: i32,
 }
 
 impl<'a> Body<'a> {
-    fn new(map: &'a SimMap, info: &CarInfo) -> Self {
+    pub(super) fn new(map: &'a SimMap, info: &CarInfo) -> Self {
         Self {
             map,
             hl: half_len(info),
@@ -33,7 +33,7 @@ impl<'a> Body<'a> {
 
     // The same footprint test as the player vehicle. Sweep the centre as
     // well, since a thin gate can lie wholly between two samples.
-    fn clear(self, from: (i64, i64, i32), to: (i64, i64, i32), face: i32) -> bool {
+    pub(super) fn clear(self, from: (i64, i64, i32), to: (i64, i64, i32), face: i32) -> bool {
         let (x, y, z) = from;
         let (tx, ty, l) = to;
         let (dx, dy) = (tx - x, ty - y);

@@ -94,6 +94,10 @@ pub(crate) const KNOCK_REST: i64 = 13107;
 pub const SPEED_UNIT: i64 = 19660;
 /// The style's `max_speed` to 16.16 px a tick.
 const STYLE_SPEED_UNIT: i64 = 3495;
+/// A chasing police car's speed before the wanted level scales it, 16.16 px
+/// a tick: 13 blocks a second at four heads and 9.6 at one. The original's
+/// hunter ran at 13.5 (`docs/M6B_PROBES.md`, the ram probe).
+const COP_SPEED: i64 = 508_000;
 pub(crate) const SPEED_CRUISE: i64 = 6;
 pub(crate) const SPEED_TURN_TIGHT: i64 = 2;
 pub(crate) const SPEED_TURN_WIDE: i64 = 5;
@@ -591,6 +595,9 @@ pub struct Traffic {
     // Stored separately in the optional CHS1 checkpoint tail.
     #[serde(skip)]
     pub(crate) pursuits: pursuit::Pursuits,
+    // Skidding and passing police cars, in the optional SKD1 checkpoint tail.
+    #[serde(skip)]
+    pub(crate) skids: pursuit::skid::Skids,
     // Supplied by the world before each traffic step.
     #[serde(skip)]
     pub(crate) officers_out: usize,
@@ -671,6 +678,7 @@ impl Traffic {
     pub fn new(map: &SimMap, seed: u64) -> Traffic {
         Traffic {
             pursuits: Default::default(),
+            skids: Default::default(),
             officers_out: 0,
             cars: vec![Car::default(); MAX_CARS],
             n: 0,
@@ -2349,6 +2357,7 @@ impl Traffic {
         self.cam_by = camy;
         self.occ_rebuild(cars);
         self.update_pursuits(map, cars);
+        self.prune_skids();
 
         for i in 0..self.n {
             let (px, py) = (self.cars[i].x, self.cars[i].y);
@@ -2650,6 +2659,7 @@ impl Traffic {
     /// Remove every car (tests that want an empty street).
     pub fn clear(&mut self) {
         self.pursuits = Default::default();
+        self.skids = Default::default();
         self.n = 0;
         self.claim_top = 0;
     }
@@ -2664,8 +2674,7 @@ impl Traffic {
     }
 
     pub fn cop_top(cars: &[CarInfo], c: &Car, level: i32) -> i64 {
-        let max_s = (i64::from(cars[c.model].max_speed) * STYLE_SPEED_UNIT)
-            .max((SPEED_CRUISE + 4) * SPEED_UNIT);
+        let max_s = (i64::from(cars[c.model].max_speed) * STYLE_SPEED_UNIT).max(COP_SPEED);
         let pct = match level {
             1 => 85,
             2 => 95,
@@ -3136,6 +3145,7 @@ impl Traffic {
 
     pub fn police_reset(&mut self) {
         self.pursuits = Default::default();
+        self.skids = Default::default();
         self.roadblock_clear(false);
         self.cop_out_req = None;
         self.cop_countdown = 0;
@@ -3591,5 +3601,6 @@ impl SimHash for Traffic {
         }
         h.u32(self.claim_top as u32);
         self.pursuits.sim_hash(h);
+        self.skids.sim_hash(h);
     }
 }

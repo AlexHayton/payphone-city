@@ -2,6 +2,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
+pub(crate) mod skid;
 mod terrain;
 pub(crate) mod walk;
 

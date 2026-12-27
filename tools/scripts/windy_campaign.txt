@@ -340,10 +340,12 @@ goto 48 136
 wait 60
 goto 84 121
 wait 60
-# Job 4 leaves him two stars. Clear heat before Job 5.
+# Job 4 leaves him two stars. He is on foot, and a crate opens only when driven into.
 crate 0 1 9 0
-goto 84 122
+drive 0 84 122 0
 wait 20
+enter
+wait 60
 # --- Job 5: Lower Wacker Wiretap
 wait 520
 goto 74 86
@@ -366,10 +368,12 @@ goto 64 112
 wait 260
 goto 36 172
 wait 60
-# Job 5 leaves him two stars. Clear heat before Job 6.
+# Job 5 leaves him two stars. Clear heat before Job 6, driving again.
 crate 1 0 9 0
-goto 37 172
+drive 0 37 172 0
 wait 20
+enter
+wait 60
 # --- Job 6: Armored Intercept & Bascule Jump
 wait 520
 goto 194 79
