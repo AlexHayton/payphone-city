@@ -148,6 +148,21 @@ The code is in [skid.rs](../crates/ppc-sim/src/traffic/pursuit/skid.rs).
 
 Arrests and reinforcements are unchanged, by the owner's choice.
 
+### 8. Close the roads with roadblocks
+
+- [x] Choose the roadblock list by position. We took list *n* for district *n*, but
+  the 1997 maps number the two differently, so the exits chosen were usually out of
+  reach. From points all over each city, the first attempt closed a road at 2%
+  (Liberty City), 9% (San Andreas) and 5% (Vice City) of them; now at about a third.
+- [x] Turn cars by the road's own arrows, not its width. Three Liberty City positions
+  would have come out lengthwise.
+- [x] Close the road from kerb to kerb: a car across every other lane, a pair of
+  barriers in the lanes between. The listed block is usually the kerb lane, and one car
+  there left the rest open. **A guess:** how GTA8 fills the road is not yet measured.
+- [x] Make the barriers real. Ordinary traffic stops at them, chasers break through,
+  and the player breaks through at half his speed (ours).
+- [x] Post the cops on the player's side, and close exits that come into reach later.
+
 ## Acceptance checks
 
 - [x] Replace the private replay baseline in the synthetic suite with a same-level arrival,
@@ -170,3 +185,5 @@ Arrests and reinforcements are unchanged, by the owner's choice.
   ahead of him, 4 skidding turns and no hard hit. No car slid into a building
   or the water. Native and WebAssembly runs agreed on 3,735 hashes across
   49 scripts.
+- [x] Set up roadblocks from about 200 places in each 1997 city: every car lies across
+  its road and at least 95% of the lanes are closed (`roadblocks_close_the_roads_of_every_city`).

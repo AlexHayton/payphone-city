@@ -27,6 +27,7 @@ pub mod roads;
 pub use contact::{Ram, Taken, WreckStep};
 
 use ppc_fixed::trig::{cos, sin};
+use ppc_formats::cmp::{Cmp, District, Route};
 use ppc_formats::style::CarInfo;
 
 use crate::hash::{SimHash, StateHasher};
@@ -658,6 +659,13 @@ pub struct Traffic {
     pub rb_timer: i32,
     pub rb_check: i32,
     pub rb_cops: Vec<(i64, i64, i32, i32)>,
+    // Barriers asked for by a new roadblock; the world takes them within
+    // the step.
+    #[serde(skip)]
+    rb_bars: Vec<(i64, i64, i32, i32)>,
+    // The roadblocks' barriers, supplied by the world before each step.
+    #[serde(skip)]
+    bars: Vec<(i64, i64, i32)>,
     pub stat_cops_sent: u64,
     pub stat_cops_made: u64,
     pub stat_cops_released: u64,
@@ -725,6 +733,8 @@ impl Traffic {
             rb_timer: 0,
             rb_check: 0,
             rb_cops: Vec::new(),
+            rb_bars: Vec::new(),
+            bars: Vec::new(),
             stat_cops_sent: 0,
             stat_cops_made: 0,
             stat_cops_released: 0,
@@ -1104,7 +1114,7 @@ impl Traffic {
         if self.next_rand() & 3 != 0 {
             return false;
         }
-        if self.is_junction(cx, cy, z) {
+        if self.is_junction(cx, cy, z) || self.barrier_near(cx, cy, z) {
             return false;
         }
         let (ang, axis) = match self.road_heading(map, cx, cy, z) {
@@ -1341,8 +1351,14 @@ impl Traffic {
         {
             return true;
         }
+        // A barrier stops ordinary traffic, not a chaser.
+        let bars = match self.cars.get(skip) {
+            Some(c) if c.cop == 2 => &[][..],
+            _ => &self.bars,
+        };
         self.walk
             .iter()
+            .chain(bars)
             .any(|&(x, y, l)| l == z && (x >> BS) as i32 == bx && (y >> BS) as i32 == by)
     }
 
@@ -1750,7 +1766,9 @@ impl Traffic {
                 }
             }
         }
-        for &(wx, wy, wl) in &self.walk {
+        // Ordinary traffic stops at a barrier; a chaser goes through it.
+        let bars = if c.cop == 2 { &[][..] } else { &self.bars };
+        for &(wx, wy, wl) in self.walk.iter().chain(bars) {
             if wl != c.layer {
                 continue;
             }
@@ -2450,6 +2468,14 @@ impl Traffic {
             self.cop_dispatch(map, cars);
             self.roadblock_tick(map, cars);
         }
+        if !self.bars.is_empty() {
+            if self.rb_zone < 0 {
+                self.drop_barriers();
+            }
+            let mut bars = std::mem::take(&mut self.bars);
+            bars.retain(|b| self.in_keep_zone((b.0 >> BS) as i32, (b.1 >> BS) as i32));
+            self.bars = bars;
+        }
         self.fleet_collisions(cars);
 
         // Drop cars far from the camera; wrecks stay a while longer.
@@ -3002,6 +3028,13 @@ impl Traffic {
         (bx - px).abs() <= rx && (by - py).abs() <= ry
     }
 
+    /// Forget the barriers he cannot see.
+    fn drop_barriers(&mut self) {
+        let mut bars = std::mem::take(&mut self.bars);
+        bars.retain(|b| self.on_screen((b.0 >> BS) as i32, (b.1 >> BS) as i32));
+        self.bars = bars;
+    }
+
     pub fn roadblock_clear(&mut self, offscreen_only: bool) {
         for i in 0..self.n {
             if self.cars[i].done || self.cars[i].cop != 4 {
@@ -3019,6 +3052,8 @@ impl Traffic {
             self.cars[i].done = true;
         }
         self.rb_cops.clear();
+        self.rb_bars.clear();
+        self.drop_barriers();
         self.rb_zone = -1;
     }
 
@@ -3030,29 +3065,25 @@ impl Traffic {
             self.rb_timer = 0;
             return;
         }
+        let list = roadblock_list(
+            map.cmp(),
+            (self.pl_x >> BS) as i32,
+            (self.pl_y >> BS) as i32,
+        );
         if self.rb_timer > 0 {
             self.rb_timer -= 1;
             if self.rb_check > 0 {
                 self.rb_check -= 1;
-            } else {
-                self.rb_check = ROADBLOCK_CHECK;
-                let pbx = (self.pl_x >> BS) as i32;
-                let pby = (self.pl_y >> BS) as i32;
-                let mut zone = -1;
-                for (zi, d) in map.cmp().districts.iter().enumerate() {
-                    if !d.is_empty()
-                        && pbx >= i32::from(d.x)
-                        && pbx < i32::from(d.x) + i32::from(d.w)
-                        && pby >= i32::from(d.y)
-                        && pby < i32::from(d.y) + i32::from(d.h)
-                    {
-                        zone = zi as i32;
-                        break;
-                    }
+                return;
+            }
+            self.rb_check = ROADBLOCK_CHECK;
+            match list {
+                // Exits that have come into reach since (ours).
+                Some(rt) if i32::from(rt.kind) == self.rb_zone => {
+                    self.roadblocks_place(map, cars, rt);
                 }
-                if zone >= 0 && zone != self.rb_zone {
-                    self.rb_timer = 0;
-                }
+                Some(_) => self.rb_timer = 0,
+                None => {}
             }
             return;
         }
@@ -3060,67 +3091,144 @@ impl Traffic {
         self.roadblock_clear(true);
         self.rb_timer = ROADBLOCK_TICKS;
         self.rb_check = ROADBLOCK_CHECK;
-
-        let pbx = (self.pl_x >> BS) as i32;
-        let pby = (self.pl_y >> BS) as i32;
-        let mut zone = None;
-        for (zi, d) in map.cmp().districts.iter().enumerate() {
-            if !d.is_empty()
-                && pbx >= i32::from(d.x)
-                && pbx < i32::from(d.x) + i32::from(d.w)
-                && pby >= i32::from(d.y)
-                && pby < i32::from(d.y) + i32::from(d.h)
-            {
-                zone = Some(zi as u8);
-                break;
-            }
+        if let Some(rt) = list
+            && self.roadblocks_place(map, cars, rt)
+        {
+            self.rb_zone = i32::from(rt.kind);
+            self.stat_roadblocks += 1;
         }
-        let Some(zone_id) = zone else {
-            return;
-        };
-        let Some(rt) = map
-            .cmp()
-            .routes
-            .iter()
-            .find(|r| r.kind == zone_id && !r.nodes.is_empty())
-        else {
-            return;
-        };
+    }
 
-        let mut placed = 0;
-        let nodes = rt.nodes.clone();
-        for nd in &nodes {
+    /// Close every exit of list `rt` that is off the player's screen, but
+    /// inside the square the fleet keeps: a car beyond it would be dropped
+    /// before he ever got there, its cops left posted alone. True if any
+    /// was closed.
+    ///
+    /// The list gives one block of each road, in Liberty City and Vice City
+    /// its kerb lane. The road is closed from kerb to kerb: a car across
+    /// every other lane, a pair of barriers in the ones between. Ours, a
+    /// guess at the original; AmiGTA1 closes the listed lane only.
+    fn roadblocks_place(&mut self, map: &SimMap, cars: &[CarInfo], rt: &Route) -> bool {
+        let mut any = false;
+        for nd in &rt.nodes {
             let (bx, by) = (i32::from(nd.x), i32::from(nd.y));
-            // Off the player's screen (AmiGTA1: not in front of him), but
-            // inside the square the fleet keeps: a car beyond it would be
-            // dropped before he ever got there, its cops left posted alone.
-            if self.on_screen(bx, by) || !self.in_keep_zone(bx, by) {
-                continue;
-            }
             let Some(z) = roads::road_layer(map, bx, by) else {
                 continue;
             };
-            let axis = roads::road_axis(map, bx, by, z);
-            let ang = (axis + 64) & 255;
-            let Some(ci) = self.cop_place(map, cars, bx, by, z, ang, 4) else {
+            let axis = roads::arrow_axis(map, bx, by, z);
+            let lanes = roads::road_across(map, bx, by, z, axis);
+            if lanes
+                .iter()
+                .any(|&(x, y)| self.on_screen(x, y) || !self.in_keep_zone(x, y))
+                || lanes.iter().any(|&(x, y)| self.roadblock_near(x, y, z))
+            {
                 continue;
-            };
-            self.cars[ci].abandoned = true;
-            self.cars[ci].speed = 0;
-            self.cars[ci].want_route = false;
-            let face = self.cars[ci].face;
-            let cx = self.cars[ci].x - i64::from(cos(face)) * 18 * 4;
-            let cy = self.cars[ci].y - i64::from(sin(face)) * 18 * 4;
-            let ca = (face - 64) & 255;
-            if self.rb_cops.len() < 16 {
-                self.rb_cops.push((cx, cy, z, ca));
             }
-            placed += 1;
+            self.clear_lanes(&lanes, z, axis);
+            // The side of it the player is on, along the road.
+            let toward = if axis == 64 {
+                if self.pl_x < i64::from(bx * 32 + 16) << FP {
+                    192
+                } else {
+                    64
+                }
+            } else if self.pl_y < i64::from(by * 32 + 16) << FP {
+                0
+            } else {
+                128
+            };
+            for (k, &(x, y)) in lanes.iter().enumerate() {
+                let (cx, cy) = (i64::from(x * 32 + 16) << FP, i64::from(y * 32 + 16) << FP);
+                if k % 2 == 1 {
+                    if self.body_on_sq(usize::MAX, x, y, z, false, 0) {
+                        continue;
+                    }
+                    for off in [-(8i64 << FP), 8 << FP] {
+                        let (ox, oy) = if axis == 64 { (0, off) } else { (off, 0) };
+                        self.rb_bars.push((cx + ox, cy + oy, z, axis));
+                    }
+                    any = true;
+                    continue;
+                }
+                let across = (axis + 64) & 255;
+                let Some(ci) = self.cop_place(map, cars, x, y, z, across, 4) else {
+                    continue;
+                };
+                any = true;
+                let c = &mut self.cars[ci];
+                c.abandoned = true;
+                c.speed = 0;
+                c.want_route = false;
+                // Its cop stands on the player's side of it, facing him.
+                let cop = (
+                    c.x + i64::from(sin(toward)) * 18 * 4,
+                    c.y - i64::from(cos(toward)) * 18 * 4,
+                    z,
+                    toward,
+                );
+                if self.rb_cops.len() < 16 {
+                    self.rb_cops.push(cop);
+                }
+            }
         }
-        if placed > 0 {
-            self.rb_zone = i32::from(zone_id);
-            self.stat_roadblocks += 1;
+        any
+    }
+
+    /// Is part of a roadblock already within three blocks of `(bx, by)`?
+    fn roadblock_near(&self, bx: i32, by: i32, z: i32) -> bool {
+        let near = |x: i64, y: i64, l: i32| {
+            l == z && ((x >> BS) as i32 - bx).abs() <= 3 && ((y >> BS) as i32 - by).abs() <= 3
+        };
+        self.live().any(|c| c.cop == 4 && near(c.x, c.y, c.layer))
+            || self.bars.iter().any(|&(x, y, l)| near(x, y, l))
+            || self.rb_bars.iter().any(|&(x, y, l, _)| near(x, y, l))
+    }
+
+    /// Is a barrier within two blocks of `(bx, by)`? No car appears there.
+    fn barrier_near(&self, bx: i32, by: i32, z: i32) -> bool {
+        let new = self.rb_bars.iter().map(|&(x, y, l, _)| (x, y, l));
+        self.bars.iter().copied().chain(new).any(|(x, y, l)| {
+            l == z && ((x >> BS) as i32 - bx).abs() <= 2 && ((y >> BS) as i32 - by).abs() <= 2
+        })
+    }
+
+    /// Take ordinary traffic off `lanes` and a block either side along the
+    /// road, to make room for a roadblock nobody can see going up.
+    fn clear_lanes(&mut self, lanes: &[(i32, i32)], z: i32, axis: i32) {
+        let (ax, ay) = if axis == 64 { (1, 0) } else { (0, 1) };
+        for i in 0..self.n {
+            let c = &self.cars[i];
+            let ambient = c.cop == 0
+                && c.svc == 0
+                && !(c.done || c.mission || c.resident || c.abandoned || c.wrecked);
+            let (bx, by) = c.block();
+            let here = |&(x, y): &(i32, i32)| (bx - x).abs() <= ax && (by - y).abs() <= ay;
+            if ambient && c.layer == z && !self.on_screen(bx, by) && lanes.iter().any(here) {
+                let serial = c.serial;
+                self.cars[i].done = true;
+                for cl in &mut self.claims[..self.claim_top] {
+                    if cl.car == serial {
+                        cl.ttl = 0;
+                    }
+                }
+            }
         }
+    }
+
+    /// The barriers standing in the street, before each step.
+    pub fn set_barriers(&mut self, bars: impl Iterator<Item = (i64, i64, i32)>) {
+        self.bars.clear();
+        self.bars.extend(bars);
+    }
+
+    /// Is the barrier at `(x, y)` still wanted after the step?
+    pub fn keeps_barrier(&self, x: i64, y: i64) -> bool {
+        self.bars.iter().any(|b| (b.0, b.1) == (x, y))
+    }
+
+    /// A barrier a new roadblock wants: where, its layer, and the road's axis.
+    pub fn take_roadblock_barrier(&mut self) -> Option<(i64, i64, i32, i32)> {
+        self.rb_bars.pop()
     }
 
     pub fn take_cop_out(&mut self) -> Option<(i64, i64, i32, i32)> {
@@ -3568,6 +3676,42 @@ fn car_on_block(cars: &[CarInfo], o: &Car, bx: i32, by: i32) -> bool {
         return false;
     }
     box_hit_block(cx, cy, o.x, o.y, o.face, hl, hw)
+}
+
+/// The roadblock list for a player on block `(px, py)`: the one whose
+/// positions surround him most closely. They are the exits of an area, and
+/// their numbers are not the districts' (AmiGTA1; true of every GTA map).
+/// Where none surrounds him, the list numbered as his district, if that
+/// lies wholly inside it, as our own campaigns' do.
+fn roadblock_list(cmp: &Cmp, px: i32, py: i32) -> Option<&Route> {
+    let bounds = |r: &Route| {
+        let xs = r.nodes.iter().map(|n| i32::from(n.x));
+        let ys = r.nodes.iter().map(|n| i32::from(n.y));
+        Some((xs.clone().min()?, ys.clone().min()?, xs.max()?, ys.max()?))
+    };
+    let lists = || {
+        cmp.routes
+            .iter()
+            .filter(|r| r.kind < 0xfe)
+            .filter_map(|r| Some((r, bounds(r)?)))
+    };
+    lists()
+        .filter(|&(_, (x0, y0, x1, y1))| {
+            (x0 - 2..=x1 + 2).contains(&px) && (y0 - 2..=y1 + 2).contains(&py)
+        })
+        .min_by_key(|&(_, (x0, y0, x1, y1))| (x1 - x0 + 5) * (y1 - y0 + 5))
+        .or_else(|| {
+            let inside = |d: &District, x: i32, y: i32| {
+                let (dx, dy) = (i32::from(d.x), i32::from(d.y));
+                (dx..dx + i32::from(d.w)).contains(&x) && (dy..dy + i32::from(d.h)).contains(&y)
+            };
+            let zone = cmp.districts.iter().position(|d| inside(d, px, py))?;
+            let d = &cmp.districts[zone];
+            lists().find(|&(r, (x0, y0, x1, y1))| {
+                usize::from(r.kind) == zone && inside(d, x0, y0) && inside(d, x1, y1)
+            })
+        })
+        .map(|(r, _)| r)
 }
 
 impl SimHash for Traffic {

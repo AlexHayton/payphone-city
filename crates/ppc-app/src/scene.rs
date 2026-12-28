@@ -506,7 +506,7 @@ impl Scene {
             if let Some(inst) = object_sprite(
                 style,
                 &self.atlas,
-                usize::from(bar.kind),
+                bar.object(),
                 bar.frame(),
                 pos,
                 sim_angle(bar.angle + 128),
@@ -777,21 +777,6 @@ impl Scene {
                     let heading = t.pose.draw_angle - std::f32::consts::PI;
                     out.extend(turret(style, &self.atlas, pos, heading));
                 }
-            }
-            if t.cop == 4 {
-                use ppc_sim::ppc_fixed::trig::{cos, sin};
-                let ba = (t.face + 64) & 255;
-                let bx = t.x + i64::from(sin(ba)) * 32 * 4;
-                let by = t.y - i64::from(cos(ba)) * 32 * 4;
-                let bpos = ground(bx, by, t.layer, 0);
-                out.extend(object_sprite(
-                    style,
-                    &self.atlas,
-                    OBJ_BARRIER,
-                    0,
-                    bpos,
-                    sim_angle(t.face + 128),
-                ));
             }
             if t.fuse > 0 {
                 out.extend(fire_sprite(
@@ -1852,7 +1837,6 @@ const OBJ_PHONE: usize = 0x28;
 
 /// The map objects the weapons draw with.
 const OBJ_SPLAT: usize = 0x0d;
-const OBJ_BARRIER: usize = 0x18;
 const OBJ_ROCKET: usize = 0x1f;
 const OBJ_BULLET: usize = 0x4a;
 const OBJ_FLAME: usize = 0x4b;

@@ -208,11 +208,7 @@ pub struct TrafficCar {
     pub has_driver: bool,
     /// Horizontal velocity in world pixels per second (for render-only effects like splashes).
     pub vel_xy: [f32; 2],
-    pub cop: u8,
-    pub face: i32,
     pub layer: i32,
-    pub x: i64,
-    pub y: i64,
 }
 
 /// A running level.
@@ -522,11 +518,7 @@ impl Game {
                     wrecked: c.wrecked,
                     has_driver: (!c.abandoned || c.driver) && !c.wrecked,
                     vel_xy: [(p1[0] - p0[0]) * SIM_HZ_F32, (p1[1] - p0[1]) * SIM_HZ_F32],
-                    cop: c.cop,
-                    face: c.face,
                     layer: c.layer,
-                    x: c.x,
-                    y: c.y,
                 }
             })
             .collect()

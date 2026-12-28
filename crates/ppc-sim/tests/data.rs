@@ -1578,3 +1578,62 @@ fn police_skid_in_every_city_and_stay_on_the_ground() {
     }
     assert!(skids > 0 && outs > 0, "{skids} slides, {outs} left");
 }
+
+/// Roadblocks on the real maps: from road blocks all over each city, many
+/// get one, every car stands across its road, and no lane is left open.
+#[test]
+#[ignore = "needs game data (cargo data-test)"]
+fn roadblocks_close_the_roads_of_every_city() {
+    use ppc_sim::map::ground::ROAD;
+    use ppc_sim::traffic::roads;
+    let src = data();
+    std::thread::scope(|s| {
+        for section in [1, 102, 202] {
+            let src = &src;
+            s.spawn(move || {
+                let l = level_for(src, Dataset::Gta, section);
+                let view = SimView::GAME;
+                let mut w =
+                    level_world(l.map, l.cars, &l.files.mission, true, view, None, true).unwrap();
+                let start = w.checkpoint().unwrap();
+                let (mut tried, mut got, mut lanes, mut open) = (0, 0, 0, 0);
+                for by in (4..252).step_by(9) {
+                    for bx in (4..252).step_by(9) {
+                        let Some(z) = w.map.stand_layer(bx, by) else {
+                            continue;
+                        };
+                        if w.map.nav_ground(bx, by, z) != ROAD {
+                            continue;
+                        }
+                        w.restore_checkpoint(&start).unwrap();
+                        w.put_in_car(0, bx, by, roads::road_axis(&w.map, bx, by, z));
+                        w.score.force_level(3);
+                        w.step(TickInput::default());
+                        tried += 1;
+                        let on = |c: &ppc_sim::traffic::Car| (c.block(), c.layer, c.face & 127);
+                        let cars: Vec<_> =
+                            w.traffic.live().filter(|c| c.cop == 4).map(on).collect();
+                        got += i32::from(!cars.is_empty());
+                        let bar = |x: i32, y: i32, z: i32| {
+                            w.barricades.b.iter().filter(|b| b.blocks()).any(|b| {
+                                ((b.x >> 21) as i32, (b.y >> 21) as i32, b.layer) == (x, y, z)
+                            })
+                        };
+                        for &((x, y), z, face) in &cars {
+                            let axis = roads::arrow_axis(&w.map, x, y, z);
+                            assert_eq!(face, (axis + 64) & 127, "{section}: ({x},{y})");
+                            for (lx, ly) in roads::road_across(&w.map, x, y, z, axis) {
+                                lanes += 1;
+                                let car = cars.iter().any(|c| c.0 == (lx, ly) && c.1 == z);
+                                open += i32::from(!car && !bar(lx, ly, z));
+                            }
+                        }
+                    }
+                }
+                println!("{section}: {got} of {tried} places, {open} of {lanes} lanes open");
+                assert!(got * 5 >= tried, "{section}: {got} of {tried}");
+                assert!(open * 20 <= lanes, "{section}: {open} of {lanes} open");
+            });
+        }
+    });
+}

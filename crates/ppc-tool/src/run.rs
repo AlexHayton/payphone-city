@@ -244,6 +244,13 @@ pub fn world_sprites(
             out.extend(scene.mission_object_sprite(o.object, o.at, o.turn));
         }
     }
+    // Police roadblocks' barriers (the map's own are drawn with it).
+    for b in &world.barricades.b {
+        if b.kind == ppc_sim::barricades::ROADBLOCK {
+            let pos = at(b.x, b.y, b.layer, 0);
+            out.extend(scene.object_sprite(b.object(), b.frame(), pos, b.angle + 128));
+        }
+    }
     for s in &world.pickups.smashes {
         if let Some(frame) = s.frame() {
             out.extend(scene.object_sprite(
@@ -334,13 +341,6 @@ pub fn world_sprites(
             if world.is_tank(c.model) {
                 push_turret(scene, &mut out, c.x, c.y, pos[2], c.face);
             }
-        }
-        if c.cop == 4 {
-            use ppc_sim::ppc_fixed::trig::{cos, sin};
-            let ba = (c.face + 64) & 255;
-            let bx = c.x + i64::from(sin(ba)) * 32 * 4;
-            let by = c.y - i64::from(cos(ba)) * 32 * 4;
-            out.extend(scene.object_sprite(0x18, 0, at(bx, by, c.layer, 0), c.face + 128));
         }
         let fire = if c.fuse > 0 { c.fuse } else { c.fire_ticks };
         if fire > 0 {

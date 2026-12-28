@@ -6288,6 +6288,42 @@ fn vehicles_knock_over_cones() {
     assert_eq!(w.cones.stat_knocked, 2);
 }
 
+/// A roadblock's barrier holds ordinary traffic; he breaks through it at the
+/// cost of half his speed, and a restored checkpoint plays on the same.
+#[test]
+fn a_roadblock_barrier_stops_traffic_and_slows_the_player() {
+    let mut w = city_world(FAR_STATION, south(28, 28));
+    w.peds.clear();
+    w.score.force_level(3);
+    w.step(TickInput::default());
+    let bars = w.barricades.standing();
+    assert!(bars > 0);
+    let saved = w.checkpoint().unwrap();
+    run(&mut w, Buttons::NONE, 250);
+    assert_eq!(w.barricades.standing(), bars, "traffic waits at them");
+    let hash = w.hash();
+    w.restore_checkpoint(&saved).unwrap();
+    run(&mut w, Buttons::NONE, 250);
+    assert_eq!(w.hash(), hash);
+
+    let b = *w.barricades.b.iter().find(|b| b.angle == 64).unwrap();
+    let (bx, by) = ((b.x >> 21) as i32, (b.y >> 21) as i32);
+    w.traffic.clear();
+    w.peds.clear();
+    w.put_in_car(0, bx - 5, by, 64);
+    let mut fell = None;
+    for _ in 0..400 {
+        let before = w.driven.as_ref().unwrap().veh.vx;
+        w.step(TickInput::new(Buttons::UP));
+        if w.barricades.b.iter().any(|b| b.crashed) {
+            fell = Some((before, w.driven.as_ref().unwrap().veh.vx));
+            break;
+        }
+    }
+    let (before, after) = fell.expect("he breaks through");
+    assert!(after > 0 && after < before * 3 / 4, "{before} -> {after}");
+}
+
 #[test]
 fn vehicles_crash_through_barricades() {
     use ppc_formats::cmp::StartupObject;
@@ -7233,6 +7269,8 @@ fn with_no_station_near_a_reinforcement_comes_from_just_outside_the_view() {
     // The same reinforcement stays in the chase until it reaches him and
     // puts its driver out.
     for _ in 0..200 {
+        // The first cop, already there, would shoot him before it arrives.
+        w.health = 100;
         w.step(TickInput::default());
         let car = w.traffic.cars[..w.traffic.n]
             .iter()
@@ -7287,6 +7325,23 @@ fn wanted_level_three_puts_up_roadblocks_with_posted_cops_until_the_heat_is_drop
     assert!(w.peds.cops_out() >= 1, "cops are posted at the roadblock");
     let blocks = cops(&w, 4);
     assert!(blocks >= 2, "cars across the exits: {blocks}");
+    // Two lanes each: a car across one, a pair of barriers in the other.
+    assert_eq!(w.barricades.standing(), 2 * blocks);
+    for c in w.traffic.live().filter(|c| c.cop == 4) {
+        let near = |b: &&ppc_sim::barricades::Barricade| {
+            (b.x - c.x).abs().max((b.y - c.y).abs()) < 48 << 16
+        };
+        let along_x = c.face & 127 == 64;
+        for b in w.barricades.b.iter().filter(near) {
+            // Beside it across the road, not up the road from it.
+            let (up, over) = if along_x {
+                (b.y - c.y, b.x - c.x)
+            } else {
+                (b.x - c.x, b.y - c.y)
+            };
+            assert!(up.abs() < 8 << 16 && over.abs() > 16 << 16, "{up} {over}");
+        }
+    }
 
     // The cars stand across the road, eighteen blocks out, and stay there.
     let across = |w: &World| -> Vec<(i32, i32)> {
@@ -7314,6 +7369,8 @@ fn wanted_level_three_puts_up_roadblocks_with_posted_cops_until_the_heat_is_drop
     assert_eq!(w.traffic.rb_zone, -1);
     assert_eq!(w.traffic.wanted, 0);
     assert_eq!(cops(&w, 4), 0, "the roadblock cars are gone");
+    w.step(TickInput::default());
+    assert_eq!(w.barricades.standing(), 0, "and their barriers");
     assert_eq!(cops(&w, 2), 0, "the chasers are recalled or dropped");
     w.step(TickInput::default());
     assert_eq!(w.score.level, 0);

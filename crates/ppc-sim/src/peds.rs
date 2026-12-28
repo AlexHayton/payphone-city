@@ -3238,6 +3238,17 @@ impl Peds {
         }
     }
 
+    /// Is a cop already posted within a block of `(x, y)`?
+    pub fn posted_near(&self, x: i64, y: i64, layer: i32) -> bool {
+        self.p.iter().any(|p| {
+            p.alive
+                && p.post
+                && p.layer == layer
+                && (p.x - x).abs() < 32 << 16
+                && (p.y - y).abs() < 32 << 16
+        })
+    }
+
     /// Turn ped `i` (such as a driver dragged out of a police car) into a policeman.
     pub fn make_cop(&mut self, i: usize) {
         if let Some(p) = self.p.get_mut(i)

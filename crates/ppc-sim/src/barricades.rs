@@ -16,6 +16,10 @@ pub const OBJ_BARRICADE: u8 = 6;
 /// Alternate style object index sharing the barricade sprite (`0x18`).
 pub const OBJ_BARRICADE_ALT: u8 = 24;
 
+/// [`Barricade::kind`] of a police roadblock's barrier: drawn as
+/// [`OBJ_BARRICADE_ALT`], gone with the roadblock.
+pub const ROADBLOCK: u8 = 0x80 | OBJ_BARRICADE_ALT;
+
 /// Barricade half-thickness in sim pixels (`32×16` original px = `16×8` sim px).
 pub const BARRICADE_MARGIN: i32 = 4;
 /// Offset along the barricade's long axis for the end test points (sim px).
@@ -53,6 +57,16 @@ pub struct Barricade {
 }
 
 impl Barricade {
+    /// The style object it is drawn as.
+    pub fn object(self) -> usize {
+        usize::from(self.kind & 0x7f)
+    }
+
+    /// A roadblock's barrier, still standing?
+    pub fn blocks(&self) -> bool {
+        self.kind == ROADBLOCK && !self.crashed
+    }
+
     /// Sprite frame within [`OBJ_BARRICADE`]: `0` upright, `8..=11` tumbling,
     /// settling on `9` (lying flat on its side).
     pub fn frame(self) -> usize {
@@ -116,6 +130,23 @@ impl Barricades {
             })
             .collect();
         Self { b, stat_crashed: 0 }
+    }
+
+    /// Put up a police roadblock's barrier across a road running along `axis`.
+    pub fn put_up(&mut self, x: i64, y: i64, layer: i32, axis: i32) {
+        self.b.push(Barricade {
+            x,
+            y,
+            layer,
+            kind: ROADBLOCK,
+            angle: axis,
+            ..Barricade::default()
+        });
+    }
+
+    /// Roadblock barriers still standing.
+    pub fn standing(&self) -> usize {
+        self.b.iter().filter(|b| b.blocks()).count()
     }
 
     /// Advance sliding barricades and tumble animations by one 50 Hz tick.

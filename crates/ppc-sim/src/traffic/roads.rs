@@ -97,6 +97,48 @@ pub fn road_axis(map: &SimMap, bx: i32, by: i32, z: i32) -> i32 {
     if nx > ny { 64 } else { 0 }
 }
 
+/// The way the block's own arrows run, 64 east-west or 0 north-south; where
+/// they allow both or neither, [`road_axis`].
+pub fn arrow_axis(map: &SimMap, bx: i32, by: i32, z: i32) -> i32 {
+    let d = raw_dirs(map, bx, by, z).unwrap_or(0);
+    match (d & 0x03 != 0, d & 0x0c != 0) {
+        (true, false) => 0,
+        (false, true) => 64,
+        _ => road_axis(map, bx, by, z),
+    }
+}
+
+/// Most lanes [`road_across`] gives.
+pub const ROAD_WIDEST: usize = 8;
+
+/// The blocks from kerb to kerb across the road through `(bx, by)`, which
+/// runs along `axis`, in order. A block whose arrows run the other way only
+/// is another road's, and ends it.
+pub fn road_across(map: &SimMap, bx: i32, by: i32, z: i32, axis: i32) -> Vec<(i32, i32)> {
+    let (dx, dy) = if axis == 64 { (0, 1) } else { (1, 0) };
+    let other = if axis == 64 { 0x03 } else { 0x0c };
+    let ours = |&(x, y): &(i32, i32)| {
+        let d = raw_dirs(map, x, y, z).unwrap_or(0) & 0x0f;
+        ground_at(map, x, y, z) == ground::ROAD && (d == 0 || d & !other != 0)
+    };
+    let side = |s: i32| {
+        (1..ROAD_WIDEST as i32)
+            .map(move |k| (bx + dx * k * s, by + dy * k * s))
+            .take_while(ours)
+            .collect::<Vec<_>>()
+    };
+    let mut out = side(-1);
+    out.reverse();
+    let low = out.len();
+    out.push((bx, by));
+    out.extend(side(1));
+    if out.len() > ROAD_WIDEST {
+        let from = low.min(out.len() - ROAD_WIDEST);
+        out = out[from..from + ROAD_WIDEST].to_vec();
+    }
+    out
+}
+
 /// Does a vehicle `length` world px long fit at `(bx, by)` along `axis`
 /// (0 north-south, 64 east-west)? Its block must be road, and the blocks
 /// its ends reach road or pavement.

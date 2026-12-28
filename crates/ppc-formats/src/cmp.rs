@@ -146,7 +146,8 @@ pub struct StartupObject {
 }
 
 /// A route: a police patrol (`kind` 0xff), another class (0xfe), or the
-/// roadblock positions for the district with that index.
+/// roadblock positions round one area. Those kinds number the lists only: in
+/// the GTA maps they are not the districts' indices.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
     pub kind: u8,
@@ -154,7 +155,7 @@ pub struct Route {
 }
 
 /// A named rectangle of the map. Records with zero size are kept so that
-/// indices match the roadblock zone numbers (AmiGTA1 `gta_map.h`).
+/// indices match the file's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct District {
     pub x: u8,

@@ -1666,6 +1666,10 @@ impl World {
         self.peds.set_player(x, y, layer, car, door, slow);
         self.traffic.set_player(true, x, y, speed, layer, hl);
         self.traffic.set_walkers(self.peds.walkers());
+        self.traffic
+            .set_barriers(self.barricades.b.iter().filter_map(|b| {
+                (b.kind == crate::barricades::ROADBLOCK).then_some((b.x, b.y, b.layer))
+            }));
         let view_now = self.view_now();
         self.traffic.set_view(view_now);
         if self.view.follows {
@@ -1674,6 +1678,12 @@ impl World {
         let centre = self.view_centre();
         self.traffic.officers_out = self.peds.pursuing_officers();
         self.traffic.step(&self.map, &self.cars, centre.0, centre.1);
+        self.barricades.b.retain(|b| {
+            b.kind != crate::barricades::ROADBLOCK || self.traffic.keeps_barrier(b.x, b.y)
+        });
+        while let Some((x, y, layer, axis)) = self.traffic.take_roadblock_barrier() {
+            self.barricades.put_up(x, y, layer, axis);
+        }
         for i in 0..self.traffic.n {
             let c = &self.traffic.cars[i];
             if !c.done && !c.wrecked && c.knock > 0 {
@@ -1759,6 +1769,10 @@ impl World {
             });
         }
         while let Some((cx, cy, cl, ca)) = self.traffic.take_roadblock_cop() {
+            // The one posted here before the roadblock was renewed stays on.
+            if self.peds.posted_near(cx, cy, cl) {
+                continue;
+            }
             if self.peds.spawn_cop(cx, cy, cl, ca) {
                 let gun = if self.score.level >= 4 { 2 } else { 0 };
                 self.peds.post_last_cop(gun);
@@ -2006,10 +2020,11 @@ impl World {
         if self.barricades.b.is_empty() {
             return;
         }
-        if let Some(d) = &self.driven
+        let standing = self.barricades.standing();
+        if let Some(d) = &mut self.driven
             && (d.veh.vx != 0 || d.veh.vy != 0)
         {
-            let v = &d.veh;
+            let v = &mut d.veh;
             let crashed = self.barricades.hit_vehicle(
                 v.ox,
                 v.oy,
@@ -2020,13 +2035,14 @@ impl World {
                 v.vx,
                 v.vy,
             );
+            // Breaking through a roadblock costs him half his speed (ours).
+            if self.barricades.standing() < standing {
+                v.vx /= 2;
+                v.vy /= 2;
+            }
+            let (x, y, layer) = (v.ox as i32, v.oy as i32, d.layer);
             if crashed > 0 {
-                self.emit_sfx(
-                    crate::audio::snd::IMPACT_MED,
-                    v.ox as i32,
-                    v.oy as i32,
-                    d.layer,
-                );
+                self.emit_sfx(crate::audio::snd::IMPACT_MED, x, y, layer);
             }
         }
         for i in 0..self.traffic.n {

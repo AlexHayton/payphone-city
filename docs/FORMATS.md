@@ -15,7 +15,7 @@ Carnage3D `GameMapManager.cpp` and AmiGTA1 `gta_map.c`.
 | columns | header | `u16` words. Per column: the number of empty layers `e`, then `6 − e` block indices, **top block first** |
 | blocks | header | 8-byte records: `u16` type, `u8` extended type, faces W E N S lid |
 | objects | header | 14-byte startup objects: `i16` x y z, `u8` type, `u8` remap, `i16` rotation pitch roll |
-| routes | header | `u8` count, `u8` type (0xff police patrol, 0xfe other, else roadblock list for district *n*), `count` × `(x, y, z)` |
+| routes | header | `u8` count, `u8` type (0xff police patrol, 0xfe other, else roadblock list *n*, the exits round one area), `count` × `(x, y, z)` |
 | locations | 108 | 6 groups × 6 × `(x, y, z)`: police, hospitals, unused, unused, fire, unused; all-zero = absent |
 | navigation | header | 35-byte districts: `x y w h sample name[30]` |
 
@@ -39,7 +39,7 @@ Carnage3D `GameMapManager.cpp` and AmiGTA1 `gta_map.c`.
   | 6 | flip left/right |
   | 7 | railway |
 - Ground and direction bits describe the block *below* the one that draws them (cds.doc; Carnage3D `FixShiftedBits`). The parser keeps the raw records; the sim decides (M3, following AmiGTA1's `gta_map_ground_type`).
-- Empty district records are kept: roadblock route type *n* refers to district index *n* (AmiGTA1).
+- Empty district records are kept, so indices match the file's. Roadblock list *n* is **not** district *n*: in all three 1997 cities the numberings differ (Liberty City's districts 0–6 are empty but its lists 0–6 are not). The list that applies is the one whose positions surround the player (AmiGTA1).
 - Startup objects contain duplicate car records. Carnage3D removes them; we keep the raw list and leave that choice to the sim.
 - Startup object fields (settled in M2, by rendering them):
   - `x`, `y` are map pixels (64 per block) at the object's centre.
